@@ -1,8 +1,8 @@
-# Written by Irmak Hakman — 2026-11-19 15:30
+# Written by Irmak Hakman — 2026-11-19 15:51
 # App settings: the single source of truth for the version and runtime pins. Do not duplicate these values elsewhere.
 
 app:
-  name: cc                        # codename; final name not decided
+  name: Character Creator         # app name (decided 2026-11-19); "cc" stays the short name for folder, container, compose
   version: 0.0.1                  # semver; every release bumps it and adds a CHANGELOG.md entry (CLAUDE.md 6a)
   port: 3000                      # HTTP port inside the dev container; compose.yaml publishes it on host port 3100
 

@@ -6,8 +6,8 @@
 
 ## Next
 
-1. Settle the campaign settings list and the 2024 book list (`context/project.md` Open questions).
-2. Decide the app layout and libraries; write `context/architecture.md`.
+1. Write `context/architecture.md` (layout, libraries, char-sheet login, book import) for the user to review.
+2. Set up the app skeleton once the architecture is approved.
 3. Write the run/test goals (`goals/`), with permission.
 4. Milestone 1: log in with a char-sheet account, import 2024 books, create a level-1 character.
 5. Milestone 2: level-ups.

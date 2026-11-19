@@ -12,7 +12,7 @@
 
 ## Key Facts
 
-- cc (codename): private, non-commercial, multi-user web app for D&D 5e character creation and level-ups. Node.js + SQLite. Local only for now. Created 2026-11-19 at E:\cc.
+- Character Creator (short name cc): private, non-commercial, multi-user web app for D&D 5e character creation and level-ups. Node.js + SQLite. Local only for now. Created 2026-11-19 at E:\cc.
 - Reference project on the same stack/framework: char-sheet at F:\proj\char_sheet (never change it from here).
 - Git: local repo, branch main, no remote yet.
 - "Download book" = char-sheet's "Import from books": the user imports books from the public 5etools GitHub repo (5etools-mirror-3/5etools-src) into the app's SQLite DB. 5ETOOLS DATA NEVER IN THE PROJECT: fetch in memory only, no cache files, never stored or committed (same rule as char-sheet).
@@ -22,12 +22,13 @@
 - char-sheet API changes cc needs are made by the user in char-sheet later: record each in context/charsheet_api_requests.md AND note it in char-sheet memory with its own tool (ask first).
 - DM ROLE (user, 2026-11-19): the DM can add/update (and level up) any character in their campaign; players work on their own characters. Roles follow char-sheet.
 - Decided 2026-11-19: players cannot see each other characters; cc keeps its own character copy in SQLite and syncs with char-sheet; creation is a multi-step wizard (earlier choices shape later steps); admin campaign settings screen per campaign (HP method, average by default); frontend plain HTML/JS just like char-sheet, reusing its design elements (copied, never changed there).
+- Decided 2026-11-19: app name is Character Creator (cc stays the short name for folder/container/compose). Campaign settings screen covers HP method (average default), ability score methods, multiclassing on/off, feats, allowed books. NO FIXED BOOK LIST: decide which books are 2024 from the 5etools data each time books are fetched; nothing hard-coded.
 
 ## Learned Behaviors
 
 ## Current Projects
 
-- Project setup done 2026-11-19. Next: answer the open questions in context/project.md (campaign settings list, 2024 book list), then the app layout.
+- Project setup done 2026-11-19. Next: answer the open questions in context/project.md write context/architecture.md for review.
 
 ## Technical Context
 

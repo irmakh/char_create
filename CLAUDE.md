@@ -2,15 +2,15 @@
 
 ## **The Project**
 
-**cc** (codename): a **private, multi-user web app for creating and levelling up D&D 5e characters**. It is for the user and their group only, not commercial (`context/project.md`).
+**Character Creator** (short name **cc**): a **private, multi-user web app for creating and levelling up D&D 5e characters**. It is for the user and their group only, not commercial (`context/project.md`).
 
 | Decision | Choice |
 |---|---|
 | Language / framework | **Node.js + SQLite** (server), **plain HTML/JS frontend just like char-sheet, reusing its design elements** (copied in, never changed there). Exact libraries still open |
-| Characters | cc keeps **its own copy** in SQLite and syncs with char-sheet. Creation is a **multi-step wizard** (earlier choices shape later steps). **Campaign settings screen** (admin, per campaign): HP method on level-up, **average by default**. Players see only their own characters |
+| Characters | cc keeps **its own copy** in SQLite and syncs with char-sheet. Creation is a **multi-step wizard** (earlier choices shape later steps). **Campaign settings screen** (admin, per campaign): HP method on level-up (**average by default**), ability score methods, multiclassing on/off, feats, allowed books. Players see only their own characters |
 | Users | Private multi-user. **Same accounts as char-sheet**: users log in through char-sheet's HTTP API; the admin creates accounts (in char-sheet) |
 | Scope | Character **creation** and **level-ups** for D&D 5e, plus **add / update / download** characters to and from char-sheet over its HTTP API (server URL configurable). Players work on their own characters; the **DM can add or update any character in their campaign** |
-| Rules content | **2024 rules only**: every data type 5e.tools has, from 2024 books only. **"Download book"**: like char-sheet's "Import from books", the user imports books from the public 5etools GitHub repo (`5etools-mirror-3/5etools-src`) into the app's SQLite database. Non-commercial, personal use |
+| Rules content | **2024 rules only**: every data type 5e.tools has, from 2024 books only. **No fixed book list**: which books are 2024 is decided from the 5etools data each time books are fetched. **"Download book"**: like char-sheet's "Import from books", the user imports books from the public 5etools GitHub repo (`5etools-mirror-3/5etools-src`) into the app's SQLite database. Non-commercial, personal use |
 | char-sheet API | Changes cc needs are made by the user in the char-sheet project: record each in `context/charsheet_api_requests.md` **and** note it in char-sheet's memory (ask first) |
 | Hosting | **Local only for now** (Docker on this PC). Deployment decided later |
 | Dev environment | **Windows PC + Docker** (repo at `E:\cc`): the `dev` container in `compose.yaml` (Node + Python for the tools) |

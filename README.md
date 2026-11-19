@@ -1,4 +1,4 @@
-# cc
+# Character Creator
 
 A private web app for creating and levelling up D&D 5e characters. Non-commercial, for personal use.
 

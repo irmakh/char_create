@@ -1,4 +1,4 @@
-# Project: cc (codename)
+# Project: Character Creator (cc)
 
 > Everything decided so far and every open question. Status tags: **[decided]**, **[open]**, **[proposed]** (an
 > option Claude suggested that the user has not confirmed). Keep in step with `CLAUDE.md` and `roadmap.md`.
@@ -57,10 +57,20 @@
   components, look) so the two apps feel the same. Copy what is needed into cc; never change char-sheet from here.
   (2026-11-19)
 
+- **[decided]** The campaign settings screen also covers: **ability score methods** (point buy / standard array /
+  rolled), **multiclassing on/off**, **feats**, and **which books are allowed**. (2026-11-19)
+
+## Name
+
+- **[decided]** The app is called **Character Creator**. `cc` stays as the short name for the folder, container and
+  compose project. (2026-11-19)
+
+## Book list
+
+- **[decided]** **No fixed book list.** Each time cc reads the book list from the 5etools repo, it decides from the
+  5etools data itself which books are 2024 and offers only those. Nothing about books is hard-coded in `args/` or the
+  code. (2026-11-19)
+
 ## Open questions
 
-- **[open]** How does a 2024 book get recognized as 2024 for the import list (a fixed list of book ids in `args/`, or
-  5etools metadata)?
-- **[open]** Which other options go on the campaign settings screen besides the HP method: ability score methods
-  (point buy / standard array / rolled), multiclassing on/off, feats, which books are allowed?
-- **[open]** Final name of the app.
+- *(none right now: the next step is `context/architecture.md`)*
