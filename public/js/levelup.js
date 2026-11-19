@@ -86,8 +86,23 @@
           const sel = el('select', null, el('option', { value: '' }, 'Choose a feat'),
             el('optgroup', { label: 'From allowed books' }, ...o.featOptions.filter((f) => !f.homemade).map((f) => el('option', { value: `${f.name}|${f.source}`, selected: choice.asi.feat && same(f, choice.asi.feat) ? true : null }, `${f.name}${f.prerequisite ? ` (${f.prerequisite})` : ''}`))),
             el('optgroup', { label: 'Homemade by your DM' }, ...o.featOptions.filter((f) => f.homemade).map((f) => el('option', { value: `${f.name}|${f.source}`, selected: choice.asi.feat && same(f, choice.asi.feat) ? true : null }, `${f.name}${f.prerequisite ? ` (${f.prerequisite})` : ''}`))));
-          sel.addEventListener('change', () => { const [name, source] = sel.value.split('|'); choice.asi = { mode: 'feat', feat: sel.value ? { name, source } : null }; });
+          sel.addEventListener('change', () => { const [name, source] = sel.value.split('|'); choice.asi = { mode: 'feat', feat: sel.value ? { name, source } : null, featAbility: null }; render(); });
           items.push(el('label', { class: 'cc-field', style: 'max-width:480px' }, o.boon ? 'Epic Boon' : 'Feat', sel));
+          // The feat's own ability increase (most 2024 feats give +1): fixed, or chosen here.
+          const picked = choice.asi.feat && o.featOptions.find((f) => same(f, choice.asi.feat));
+          const ab = picked && picked.ability;
+          if (ab && ab.fixed) {
+            items.push(el('p', { style: 'margin:0' }, `${picked.name} raises ${Object.entries(ab.fixed).map(([k, v]) => `${ABN[k]} by ${v} (${data.character.abilities.scores[k]} → ${data.character.abilities.scores[k] + v})`).join(', ')}.`));
+          } else if (ab && ab.choose) {
+            items.push(el('div', { class: 'cc-field' }, `${picked.name}: choose the ability that goes up by ${ab.amount} (max ${ab.max})`,
+              el('div', { class: 'lu-chips' }, ab.choose.map((k) => {
+                const score = data.character.abilities.scores[k];
+                return el('button', { type: 'button', 'aria-pressed': String(choice.asi.featAbility === k), disabled: score + ab.amount > ab.max ? true : null,
+                  onclick: () => { choice.asi.featAbility = k; render(); } }, `${ABN[k]} ${score}${choice.asi.featAbility === k ? ` → ${score + ab.amount}` : ''}`);
+              }))));
+          } else if (picked) {
+            items.push(el('p', { class: 'cc-muted cc-small', style: 'margin:0' }, `${picked.name} does not raise an ability score.`));
+          }
         }
         parts.push(panel(o.boon ? 'Epic Boon' : 'Ability Score Improvement or a feat', ...items));
       }
@@ -124,8 +139,23 @@
   }
 
   async function apply(send) {
-    showMsg($('msg'), 'Applying…');
+    showMsg($('msg'), 'Working out the changes…');
     try {
+      // First the preview (nothing saved), shown in a separate window; only "Confirm" applies it.
+      const pv = await api('POST', `/api/characters/${encodeURIComponent(id)}/levelup`, { ...choice, preview: true, withSend: send });
+      showMsg($('msg'), '');
+      const sheetSec = !send ? null
+        : pv.sheet && pv.sheet.error ? { heading: 'char-sheet', note: `Will not be sent: ${pv.sheet.error}`, warn: true }
+          : { heading: 'Added to the char-sheet sheet', lines: (pv.sheet && pv.sheet.changes) || [], note: 'Only these are written; everything else on the sheet stays as it is.' };
+      const ok = await window.CC.confirmChanges({
+        title: `Level up ${data.character.name}?`,
+        intro: 'Nothing has been changed yet. Check the changes, then confirm.',
+        sections: [{ heading: 'In Character Creator', rows: pv.changes }, sheetSec],
+        confirmText: send ? 'Confirm and update char-sheet' : 'Confirm level up',
+      });
+      if (!ok) { showMsg($('msg'), 'Level up cancelled. Nothing was changed.', ''); return; }
+      if (send && pv.sheet && pv.sheet.error) send = false;
+      showMsg($('msg'), 'Applying…');
       const out = await api('POST', `/api/characters/${encodeURIComponent(id)}/levelup`, choice);
       let sent = '';
       if (send) {

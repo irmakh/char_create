@@ -69,5 +69,38 @@
     node.className = 'cc-msg' + (kind ? ' ' + kind : '');
   }
 
-  window.CC = { api, el, page, showMsg, ICON };
+  // A separate confirmation window listing changes before anything is saved or sent. Resolves true only when the
+  // user presses the confirm button; Escape, Cancel and the backdrop resolve false.
+  // sections: [{ heading, rows: [{ label, before, after }] } | { heading, lines: ['…'] } | { heading, note: '…', warn }]
+  function confirmChanges({ title, intro, sections, confirmText = 'Confirm' }) {
+    return new Promise((resolve) => {
+      const dlg = el('dialog', { class: 'cc-dialog', 'aria-labelledby': 'cc-dlg-title' });
+      const body = sections.filter(Boolean).map((s) => el('section', { class: 'cc-dlg-sec' },
+        el('h3', null, s.heading),
+        s.rows ? (s.rows.length
+          ? el('table', { class: 'cc-dlg-table' }, el('tbody', null, s.rows.map((r) => el('tr', null,
+            el('th', { scope: 'row' }, r.label),
+            el('td', { class: 'cc-muted' }, r.before || ''),
+            el('td', { 'aria-hidden': 'true' }, r.before ? '→' : '+'),
+            el('td', null, el('strong', null, r.after))))))
+          : el('p', { class: 'cc-muted' }, 'No changes.')) : null,
+        s.lines ? (s.lines.length ? el('ul', null, s.lines.map((l) => el('li', null, l))) : el('p', { class: 'cc-muted' }, 'Nothing.')) : null,
+        s.note ? el('p', { class: s.warn ? 'cc-msg err' : 'cc-muted' }, s.note) : null));
+      const done = (v) => { dlg.close(); dlg.remove(); resolve(v); };
+      const ok = el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => done(true) }, confirmText);
+      dlg.append(
+        el('h2', { id: 'cc-dlg-title' }, title),
+        intro ? el('p', { class: 'cc-muted', style: 'margin:0' }, intro) : null,
+        ...body,
+        el('div', { class: 'cc-actions', style: 'justify-content:flex-end' },
+          el('button', { type: 'button', class: 'lt-btn', onclick: () => done(false) }, 'Cancel'), ok));
+      dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(false); });
+      dlg.addEventListener('click', (e) => { if (e.target === dlg) done(false); });
+      document.body.append(dlg);
+      dlg.showModal();
+      ok.focus();
+    });
+  }
+
+  window.CC = { api, el, page, showMsg, ICON, confirmChanges };
 })();

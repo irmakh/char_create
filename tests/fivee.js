@@ -20,7 +20,7 @@ export function fakeFivee(overrides = {}) {
       { name: 'Treefolk', source: 'NSB', _copy: { name: 'Elf', source: 'XPHB', _mod: { entries: { mode: 'appendArr', items: 'Extra trait' } } }, entries: [] },
     ] },
     'backgrounds.json': { background: [{ name: 'Sage', source: 'XPHB', ability: [{ choose: { weighted: { from: ['con', 'int', 'wis'], weights: [2, 1] } } }], feats: [{ 'magic initiate; wizard|xphb': true }], skillProficiencies: [{ arcana: true, history: true }], toolProficiencies: [{ "calligrapher's supplies": true }], startingEquipment: [{ A: [], B: [] }] }] },
-    'feats.json': { feat: [{ name: 'Alert', source: 'XPHB', category: 'O' }, { name: 'Magic Initiate; Wizard', source: 'XPHB', category: 'O' }, { name: 'Grappler', source: 'XPHB', category: 'G' }, { name: 'Old Feat', source: 'PHB' }] },
+    'feats.json': { feat: [{ name: 'Alert', source: 'XPHB', category: 'O' }, { name: 'Magic Initiate; Wizard', source: 'XPHB', category: 'O' }, { name: 'Grappler', source: 'XPHB', category: 'G', ability: [{ choose: { from: ['str', 'dex'] } }] }, { name: 'Ability Score Improvement', source: 'XPHB', category: 'G', repeatable: true, ability: [{ choose: { from: ['str', 'dex', 'con', 'int', 'wis', 'cha'], amount: 2 }, hidden: true }] }, { name: 'Old Feat', source: 'PHB' }] },
     'optionalfeatures.json': { optionalfeature: [] },
     'items.json': { item: [] },
     'items-base.json': { baseitem: [{ name: 'Dagger', source: 'XPHB' }] },

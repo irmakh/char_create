@@ -57,13 +57,22 @@ describe('character versions', () => {
     expect(back.body.mismatches).toEqual([]); // read back and checked
   });
 
+  it('a send preview lists what would be written and changes nothing', async () => {
+    const { app, dm } = await setup();
+    const ch = cs.state.characters.find((c) => c.id === 'ch1');
+    ch.data = { name: 'Arwil' };
+    const pv = await request(app).post('/api/characters/ch1/push').set('Cookie', dm).send({ preview: true });
+    expect(pv.body).toMatchObject({ preview: true, changes: ['the whole character (the sheet was empty)'] });
+    expect(ch.data).toEqual({ name: 'Arwil' });
+  });
+
   it('does not save a version when nothing changed since the last one', async () => {
     const { app, dm } = await setup();
-    // 1st send: the sheet is empty (cc copy only). 2nd: the sheet now holds the character (differs). 3rd: nothing
-    // changed since the 2nd, so no new version.
+    // 1st send writes the character. The 2nd and 3rd have nothing new to send, so they change nothing and save no
+    // version either.
     for (let i = 0; i < 3; i++) await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
     const reasons = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body.map((x) => x.reason);
-    expect(reasons.filter((r) => r === 'Before sending to char-sheet')).toHaveLength(2);
+    expect(reasons.filter((r) => r === 'Before sending to char-sheet')).toHaveLength(1);
   });
 
   it('saves a version by hand, also for a char-sheet character cc never touched', async () => {

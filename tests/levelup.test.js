@@ -63,6 +63,27 @@ describe('level up', () => {
     expect(wiz.spells).toMatchObject({ cantrips: 0, prepared: 1, maxLevel: 1 });
   });
 
+  it('a preview lists the changes and saves nothing', async () => {
+    const { app, dm, up } = await setup();
+    const before = (await request(app).get('/api/characters/ch1').set('Cookie', dm)).body.character;
+    const pv = await up({ class: W, spells: { prepared: [{ name: 'Shield', source: 'XPHB' }] }, preview: true });
+    expect(pv.body.preview).toBe(true);
+    expect(pv.body.changes).toEqual(expect.arrayContaining([
+      { label: 'Level', before: '1', after: '2' },
+      { label: 'Max HP', before: '8', after: '14' },
+      { label: 'New spell', before: '', after: 'Shield' },
+    ]));
+    const after = (await request(app).get('/api/characters/ch1').set('Cookie', dm)).body.character;
+    expect(after).toEqual(before);
+    expect((await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body.some((v) => /level up/.test(v.reason))).toBe(false);
+  });
+
+  it('a rolled-HP preview does not roll: the die is rolled on confirm', async () => {
+    const { up } = await setup({ hpMethod: 'roll' });
+    const pv = await up({ class: W, preview: true });
+    expect(pv.body.changes.find((x) => x.label === 'Max HP').after).toMatch(/d6 \+ 2 \(rolled when you confirm\)/);
+  });
+
   it('adds average HP by default and grows spells', async () => {
     const { up } = await setup();
     const res = await up({ class: W, spells: { prepared: [{ name: 'Shield', source: 'XPHB' }] } });
@@ -103,6 +124,19 @@ describe('level up', () => {
     expect(o4.featOptions.map((f) => [f.name, f.homemade])).toEqual([['Grappler', false], ['Night Eyes', true]]);
     const ok = await up({ class: W, asi: { mode: 'feat', feat: { name: 'Night Eyes', source: 'Homemade' } } });
     expect(ok.body.character.feats.at(-1)).toMatchObject({ name: 'Night Eyes', from: 'Level 4' });
+  });
+
+  it('a feat’s own +1 is applied (chosen or fixed); "Ability Score Improvement" is not offered as an other feat', async () => {
+    const { up, opts } = await setup();
+    await up({ class: W }); await up({ class: W, subclass: { name: 'Evoker', source: 'XPHB' } });
+    const o4 = (await opts()).body.options.find((x) => x.name === 'Wizard');
+    expect(o4.featOptions.map((f) => f.name)).not.toContain('Ability Score Improvement');
+    expect(o4.featOptions.find((f) => f.name === 'Grappler').ability).toEqual({ choose: ['str', 'dex'], amount: 1, max: 20 });
+    expect((await up({ class: W, asi: { mode: 'feat', feat: { name: 'Grappler', source: 'XPHB' } } })).body.errors.join(' ')).toMatch(/choose which ability/);
+    const ok = await up({ class: W, asi: { mode: 'feat', feat: { name: 'Grappler', source: 'XPHB' }, featAbility: 'dex' } });
+    expect(ok.status).toBe(200);
+    expect(ok.body.character.abilities.scores.dex).toBe(14);
+    expect(ok.body.character.feats.at(-1)).toMatchObject({ name: 'Grappler', increases: { dex: 1 } });
   });
 
   it('refuses a feat when the campaign turned feats off', async () => {

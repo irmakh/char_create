@@ -39,9 +39,21 @@
   }
 
   async function sync(path, c, user) {
-    if (path === 'download' && c.cc && !confirm(`Replace ${c.name}'s copy here with the sheet from char-sheet?`)) return;
-    showMsg($('msg'), path === 'push' ? 'Sending to char-sheet…' : 'Downloading from char-sheet…');
+    if (path === 'download' && c.cc && !confirm(`Replace ${c.name}'s copy here with the sheet from char-sheet? char-sheet itself does not change.`)) return;
     try {
+      if (path === 'push') {
+        // Show what would be written to char-sheet in a separate window first; only "Confirm" sends.
+        const pv = await api('POST', `/api/characters/${encodeURIComponent(c.charsheetId)}/push`, { preview: true });
+        if (pv.nothing) { showMsg($('msg'), `${c.name}: nothing new to send; char-sheet already has it.`, 'ok'); return; }
+        const ok = await window.CC.confirmChanges({
+          title: `Send ${c.name} to char-sheet?`,
+          intro: 'Nothing has been sent yet. Only these are written; everything else on the sheet stays as it is.',
+          sections: [{ heading: 'Added to the char-sheet sheet', lines: pv.changes }],
+          confirmText: 'Confirm and send',
+        });
+        if (!ok) { showMsg($('msg'), 'Not sent. Nothing was changed.', ''); return; }
+      }
+      showMsg($('msg'), path === 'push' ? 'Sending to char-sheet…' : 'Downloading from char-sheet…');
       const out = await api('POST', `/api/characters/${encodeURIComponent(c.charsheetId)}/${path}`);
       const what = out && out.changes && out.changes.length ? ` Added: ${out.changes.join('; ')}.` : '';
       showMsg($('msg'), path === 'push' ? `${c.name} sent to char-sheet.${what || ' Nothing new to add.'}` : `${c.name} downloaded from char-sheet.`, 'ok');

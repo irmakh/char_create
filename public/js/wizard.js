@@ -285,6 +285,25 @@
   }
 
   async function save(send) {
+    const c = cls(), b = bg(), s = sp();
+    const sc = scores();
+    const ok = await window.CC.confirmChanges({
+      title: `Save ${d.name || 'this character'}?`,
+      intro: 'Nothing has been saved yet. Check the character, then confirm.',
+      sections: [
+        { heading: 'New level 1 character', rows: [
+          { label: 'Class', after: c ? c.name : '–' }, { label: 'Background', after: b ? b.name : '–' },
+          { label: 'Species', after: s ? s.name + (d.speciesVersion ? ` (${d.speciesVersion})` : '') : '–' },
+          { label: 'Max HP', after: c ? String(Math.max(1, c.hd + mod(sc.con || 10))) : '–' },
+          ...AB.map((a) => ({ label: ABN[a], after: sc[a] ? String(sc[a]) : '–' })),
+          { label: 'Skills', after: [...(b ? b.skills : []), ...(d.skills || []), ...(d.speciesSkills || [])].join(', ') || '–' },
+          { label: 'Spells', after: [...d.spells.cantrips, ...d.spells.prepared].map((x) => x.name).join(', ') || '–' },
+        ] },
+        send ? { heading: 'char-sheet', note: 'The whole character is written into this empty char-sheet slot.' } : null,
+      ],
+      confirmText: send ? 'Confirm, save and send' : 'Confirm and save',
+    });
+    if (!ok) { showMsg($('msg'), 'Not saved. Nothing was changed.', ''); return; }
     showMsg($('msg'), 'Saving…');
     try {
       await api('PUT', `/api/characters/${encodeURIComponent(id)}/build`, { draft: d });

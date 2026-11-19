@@ -8,7 +8,7 @@ import { csAuth } from '../lib/charsheet.js';
 import { requireSignIn, requireDm } from '../lib/sessions.js';
 import { buildContext, classSpells, checkDraft } from '../lib/rules/build.js';
 import { toSheet, mergeIntoSheet, fromSheet, levelUpDelta, newSpellRefs } from '../lib/rules/sheet.js';
-import { levelUpOptions, applyLevelUp } from '../lib/rules/levelup.js';
+import { levelUpOptions, applyLevelUp, describeChanges } from '../lib/rules/levelup.js';
 import { proposeAdoption, applyAdoption } from '../lib/rules/adopt.js';
 import { createVersionStore } from '../lib/versions.js';
 
@@ -191,8 +191,22 @@ export function characterRoutes({ charsheet, db }) {
     if (!row) return res.status(404).json({ error: 'Build the character here first', code: 'NOT_BUILT' });
     const ch = JSON.parse(row.data_json);
     if (ch.importedFromSheet) return res.status(409).json({ error: 'Confirm this character’s details first.', code: 'NEEDS_ADOPT' });
-    const out = applyLevelUp(db, user.campaignId, ch, req.body || {});
+    const preview = !!(req.body && req.body.preview);
+    const out = applyLevelUp(db, user.campaignId, ch, req.body || {}, preview ? null : undefined);
     if (out.errors.length) return res.status(400).json({ error: out.errors[0], errors: out.errors, code: 'BAD_LEVELUP' });
+    if (preview) {
+      // Nothing is saved: the confirmation window shows these first.
+      const changes = describeChanges(ch, out.character);
+      if (out.rollLater) changes.unshift({ label: 'Max HP', before: String(ch.derived.hpMax), after: `+ d${out.hpDie.faces}${out.hpDie.conMod ? ` ${out.hpDie.conMod > 0 ? '+' : '−'} ${Math.abs(out.hpDie.conMod)}` : ''} (rolled when you confirm)` });
+      let sheetPlan = null;
+      if (req.body.withSend) {
+        const got = await charsheet.getCharacter(csAuth(req.session), req.params.id).catch(() => null);
+        const baseline = row.synced_json || (row.synced_hash === hashData(row.data_json) ? row.data_json : null);
+        sheetPlan = planSend((got && got.data) || {}, baseline ? JSON.parse(baseline) : null, out.character, false);
+        if (out.rollLater && sheetPlan.changes) sheetPlan.changes = sheetPlan.changes.map((x) => (x.startsWith('max HP') ? 'max HP + the rolled amount' : x));
+      }
+      return res.json({ preview: true, changes, sheet: sheetPlan });
+    }
     await snapshot(req, `Before level up to ${out.character.derived.level}`);
     // Characters that were in sync before cc kept a "last matched" copy get one now, so a send adds only this.
     if (!row.synced_json && row.synced_hash === hashData(row.data_json)) {
@@ -211,38 +225,43 @@ export function characterRoutes({ charsheet, db }) {
     const ch = JSON.parse(row.data_json);
     const auth = csAuth(req.session);
     const current = await charsheet.getCharacter(auth, req.params.id);
-    await snapshot(req, 'Before sending to char-sheet', (current && current.data) || null);
+    const sheet = (current && current.data) || {};
     if (ch.adopted && !ch.sheetText) {
       // Adopted before cc kept the sheet's text: keep what char-sheet has now, add cc's new lines below it.
-      ch.sheetText = { feats: String((current && current.data && current.data.feats) || ''), features: String((current && current.data && current.data.features) || '') };
-      db.prepare('UPDATE characters SET data_json = ? WHERE id = ?').run(JSON.stringify(ch), row.id);
-      row.data_json = JSON.stringify(ch);
+      ch.sheetText = { feats: String(sheet.feats || ''), features: String(sheet.features || '') };
     }
-    const sheet = (current && current.data) || {};
-    let changes = null;
+    const inSync = row.synced_hash === hashData(row.data_json);
+    const plan = planSend(sheet, row.synced_json ? JSON.parse(row.synced_json) : null, ch, inSync);
+    if (plan.error) return res.status(409).json({ error: plan.error, code: plan.code });
+    // Preview: what would be written, nothing sent (the confirmation window shows it first).
+    if (req.body && req.body.preview) return res.json({ preview: true, changes: plan.changes, nothing: !!plan.nothing });
+    if (plan.nothing) return res.json({ ok: true, status: 'synced', changes: [] });
+    await snapshot(req, 'Before sending to char-sheet', sheet);
+    await charsheet.putCharacter(auth, req.params.id, plan.sheet);
+    const json = JSON.stringify(ch);
+    db.prepare('UPDATE characters SET data_json = ?, synced_hash = ?, synced_json = ? WHERE id = ?').run(json, hashData(json), json, row.id);
+    res.json({ ok: true, status: 'synced', changes: plan.changes });
+  });
+
+  // What a send would write: { sheet, changes } | { nothing } | { error, code }. Never recalculates values already
+  // on a sheet: a sheet with stats only gets what changed since cc's copy last matched it (prev).
+  function planSend(sheet, prev, ch, inSync) {
     if (sheetHasStats(sheet)) {
-      // The sheet already holds the character: write only what changed since cc's copy last matched it.
-      if (row.synced_hash === hashData(row.data_json)) return res.json({ ok: true, status: 'synced', changes: [] });
-      if (!row.synced_json) {
-        return res.status(409).json({
+      if (inSync) return { nothing: true, changes: [] };
+      if (!prev) {
+        return {
           error: 'Character Creator cannot tell which changes are new for this sheet, so it will not overwrite it. Download the sheet again (char-sheet stays as it is), then level up here and send.',
           code: 'NO_BASELINE',
-        });
+        };
       }
-      const prev = JSON.parse(row.synced_json);
       const out = levelUpDelta(sheet, prev, ch, spellObjectsFor(db, newSpellRefs(prev, ch)));
-      if (out.error) return res.status(409).json({ error: out.error, code: 'OLDER_THAN_SHEET' });
-      await charsheet.putCharacter(auth, req.params.id, out.sheet);
-      changes = out.changes;
-    } else {
-      // An empty slot: the whole character goes in.
-      const spellObjs = spellObjectsFor(db, [...(ch.spells.cantrips || []), ...(ch.spells.prepared || []), ...(ch.spells.known || [])]);
-      await charsheet.putCharacter(auth, req.params.id, mergeIntoSheet(sheet, toSheet(ch, spellObjs)));
-      changes = ['the whole character (the sheet was empty)'];
+      if (out.error) return { error: out.error, code: 'OLDER_THAN_SHEET' };
+      return { sheet: out.sheet, changes: out.changes };
     }
-    db.prepare('UPDATE characters SET synced_hash = ?, synced_json = ? WHERE id = ?').run(hashData(row.data_json), row.data_json, row.id);
-    res.json({ ok: true, status: 'synced', changes });
-  });
+    // An empty slot: the whole character goes in.
+    const spellObjs = spellObjectsFor(db, [...(ch.spells.cantrips || []), ...(ch.spells.prepared || []), ...(ch.spells.known || [])]);
+    return { sheet: mergeIntoSheet(sheet, toSheet(ch, spellObjs)), changes: ['the whole character (the sheet was empty)'] };
+  }
 
   // Take the sheet from char-sheet into cc (replaces cc's copy).
   r.post('/:id/download', requireSignIn, async (req, res) => {

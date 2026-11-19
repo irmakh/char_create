@@ -83,6 +83,19 @@ html.lamplit button:disabled{opacity:.5; cursor:not-allowed}
 .cc-login .foot{display:flex; flex-direction:column; gap:4px; padding-top:var(--s4); border-top:1px solid var(--rule); color:var(--ash); font-size:var(--t-sm)}
 [hidden]{display:none !important}
 
+/* ── Confirmation window ────────────────────────────────────────────────── */
+.cc-dialog{width:min(640px, calc(100vw - 32px)); max-height:calc(100vh - 48px); overflow-y:auto; padding:var(--s5);
+  color:var(--bone); background:var(--slate); border:1px solid var(--rule-hi); border-radius:var(--r-md); box-shadow:var(--cast)}
+.cc-dialog::backdrop{background:var(--scrim)}
+.cc-dialog h2{font-size:var(--t-xl); margin:0 0 var(--s2)}
+.cc-dlg-sec{margin-top:var(--s4)}
+.cc-dlg-sec h3{font-size:var(--t-md); margin:0 0 var(--s2)}
+.cc-dlg-sec ul{margin:0; padding-left:var(--s5)}
+.cc-dlg-table{width:100%; border-collapse:collapse}
+.cc-dlg-table th, .cc-dlg-table td{padding:6px var(--s2); border-top:1px solid var(--rule); text-align:left; vertical-align:top}
+.cc-dlg-table th{font-weight:600; color:var(--ash); white-space:nowrap}
+.cc-dialog .cc-actions{margin-top:var(--s5)}
+
 @media (max-width:640px){
   .cc-hdr{padding:var(--s2) var(--s4)}
   .cc-main{padding:var(--s5) var(--s4) var(--s6)}
