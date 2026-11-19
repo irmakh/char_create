@@ -27,6 +27,9 @@ export function loadConfig(env = process.env) {
     port: Number(env.PORT) || args.port,
     // Inside the dev container, char-sheet on the host is reached through host.docker.internal.
     charsheetUrl: (env.CHARSHEET_URL || 'http://host.docker.internal:3000').replace(/\/+$/, ''),
+    // In the dev container compose.yaml sets /appdata/cc.db (a Docker volume, outside the project folder).
     dbPath: env.CC_DB_PATH || path.join(ROOT, 'var', 'cc.db'),
+    // Public 5etools data (read in memory only, never saved).
+    fiveeDataUrl: env.FIVEE_DATA_URL || 'https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data',
   };
 }

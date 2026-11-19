@@ -7,7 +7,7 @@
 ```
 browser ──HTTP──▶ cc server (Node 22, Express 4, better-sqlite3) ──HTTP──▶ char-sheet API
                         │                                     └──HTTPS──▶ 5etools raw files (GitHub)
-                        └── var/cc.db (SQLite)
+                        └── /appdata/cc.db (SQLite, Docker volume)
 ```
 
 - The browser only ever talks to cc. char-sheet has no CORS, and its session token must not reach the browser, so cc
@@ -28,7 +28,7 @@ server/lib/rules/         deterministic 5e calculations (modifiers, HP, proficie
 server/routes/            auth, books, campaign settings, homebrew, characters
 public/                   plain HTML/JS pages in char-sheet's look (tokens/fonts/base/templates CSS + template.js)
 tests/                    Vitest + Supertest; char-sheet and 5etools are faked, never called
-var/cc.db                 app database (git-ignored)
+/appdata/cc.db            app database, in the appdata Docker volume (kept out of the project: it holds imported book data)
 ```
 
 ## Sign-in and roles

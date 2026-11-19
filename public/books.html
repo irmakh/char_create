@@ -1,0 +1,49 @@
+<!doctype html>
+<!-- Written by Irmak Hakman — 2026-11-19 17:55 -->
+<html lang="en" class="lamplit" data-keep-template>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Books · Character Creator</title>
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/templates.css">
+<link rel="stylesheet" href="/css/app.css">
+<script src="/js/lib/template.js"></script>
+<style>
+.bk-list{display:flex; flex-direction:column; border:1px solid var(--rule); border-radius:var(--r-md); overflow:hidden; background:var(--slate)}
+.bk-row{display:flex; flex-wrap:wrap; align-items:center; gap:var(--s3) var(--s5); padding:var(--s4); border-bottom:1px solid var(--rule)}
+.bk-row:last-child{border-bottom:0}
+.bk-main{flex:1 1 280px; min-width:0; display:flex; flex-direction:column; gap:6px}
+.bk-types{display:flex; flex-wrap:wrap; gap:6px}
+.bk-types span{padding:1px 8px; border-radius:var(--r-full); font-size:var(--t-xs); color:var(--ash); background:var(--wash)}
+</style>
+</head>
+<body>
+<main class="cc-main">
+  <div class="cc-title">
+    <div>
+      <h1>Books</h1>
+      <p>Books imported into Character Creator. Characters can use content from the books a campaign allows.</p>
+    </div>
+    <div class="cc-actions" id="dm-actions" hidden>
+      <button type="button" id="check" class="lt-btn">Check 5etools for books</button>
+    </div>
+  </div>
+  <div id="msg" class="cc-msg" role="status"></div>
+  <section aria-labelledby="h-imp" style="display:flex;flex-direction:column;gap:var(--s3)">
+    <h2 id="h-imp" style="font-size:var(--t-lg)">Imported</h2>
+    <div id="imported" class="bk-list"></div>
+  </section>
+  <section id="avail-sec" aria-labelledby="h-av" hidden style="display:flex;flex-direction:column;gap:var(--s3)">
+    <h2 id="h-av" style="font-size:var(--t-lg)">2024 books in 5etools</h2>
+    <div class="cc-bar cc-muted" id="avail-info"></div>
+    <div id="available" class="bk-list"></div>
+  </section>
+  <p class="cc-muted cc-small">Imported data goes straight into the Character Creator database: nothing is saved as files and nothing from 5etools is stored in the project. Removing a book does not change characters that already use it.</p>
+</main>
+<script src="/js/shell.js"></script>
+<script src="/js/books.js"></script>
+</body>
+</html>

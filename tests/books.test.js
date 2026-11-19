@@ -1,0 +1,102 @@
+// Written by Irmak Hakman — 2026-11-19 17:40
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import request from 'supertest';
+import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
+import { fakeFivee } from './fivee.js';
+import { list2024Books, parseUniversesBeyond } from '../server/lib/fivee/books.js';
+import { resolveCopy, applyMods } from '../server/lib/fivee/copy.js';
+
+let cs;
+beforeAll(async () => { cs = await startFakeCharsheet(); });
+afterAll(async () => { await cs.close(); });
+
+describe('2024 book list', () => {
+  it('keeps sources published on or after the 2024 PHB and drops Universes Beyond', async () => {
+    const out = await list2024Books(fakeFivee());
+    expect(out.threshold).toBe('2024-09-17');
+    expect(out.books.map((b) => b.code)).toEqual(['XPHB', 'NA', 'NSB']);
+    expect(out.excluded).toEqual(['XO']);
+  });
+
+  it('reads the Universes Beyond set from parser.js, literal or by constant', () => {
+    expect([...parseUniversesBeyond('Parser.SRC_A = "A"; Parser.SOURCES_UNIVERSES_BEYOND = new Set([Parser.SRC_A, "B"]);')]).toEqual(['A', 'B']);
+    expect(parseUniversesBeyond('nothing here')).toBeNull();
+  });
+});
+
+describe('_copy resolution', () => {
+  it('copies the base, lays own fields over it and applies _mod', () => {
+    const base = { name: 'Elf', source: 'XPHB', speed: 30, entries: ['A'], srd52: true };
+    const copy = { name: 'Treefolk', source: 'NSB', _copy: { name: 'Elf', source: 'XPHB', _mod: { entries: { mode: 'appendArr', items: 'B' } } } };
+    const out = resolveCopy(copy, () => base);
+    expect(out).toEqual({ name: 'Treefolk', source: 'NSB', speed: 30, entries: ['A', 'B'] });
+  });
+
+  it('supports replaceTxt, insertArr, removeArr and counts unknown modes', () => {
+    const stats = { skipped: 0 };
+    const o = applyMods({ entries: ['the elf', { name: 'X' }, { name: 'Y' }] }, {
+      entries: [{ mode: 'replaceTxt', replace: 'elf', with: 'tree' }, { mode: 'removeArr', names: 'X' }, { mode: 'insertArr', index: 0, items: 'first' }, { mode: 'mystery' }],
+    }, stats);
+    expect(o.entries).toEqual(['first', 'the tree', { name: 'Y' }]);
+    expect(stats.skipped).toBe(1);
+  });
+});
+
+describe('book import', () => {
+  it('imports a book: its own entities only, copies resolved, class features kept apart by level', async () => {
+    const fivee = fakeFivee();
+    const { app, db } = makeApp({ charsheetUrl: cs.url, fivee });
+    const cookie = await signIn(request, app);
+    const res = await request(app).post('/api/books/XPHB/import').set('Cookie', cookie);
+    expect(res.status).toBe(200);
+    const rows = db.prepare('SELECT type, key FROM entities WHERE source = ? ORDER BY type, key').all('XPHB');
+    expect(rows.filter((r) => r.type === 'classFeature').map((r) => r.key)).toEqual([
+      'Ability Score Improvement|Wizard|XPHB|4', 'Ability Score Improvement|Wizard|XPHB|8',
+    ]);
+    expect(rows.map((r) => r.type)).not.toContain('subspecies');
+    expect(rows.filter((r) => r.type === 'subclass').map((r) => r.key)).toEqual(['Evoker|Wizard|XPHB']);
+    const spell = JSON.parse(db.prepare("SELECT data_json FROM entities WHERE type='spell'").get().data_json);
+    expect(spell._classes).toEqual([{ name: 'Wizard', source: 'XPHB' }]);
+
+    const nsb = await request(app).post('/api/books/NSB/import').set('Cookie', cookie);
+    expect(nsb.body.count).toBe(1);
+    const tree = JSON.parse(db.prepare("SELECT data_json FROM entities WHERE name='Treefolk'").get().data_json);
+    expect(tree.speed).toBe(30);
+
+    const list = await request(app).get('/api/books').set('Cookie', cookie);
+    expect(list.body.map((b) => b.code)).toEqual(['XPHB', 'NSB']);
+  });
+
+  it('refuses books that are not 2024 or are Universes Beyond', async () => {
+    const { app } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
+    const cookie = await signIn(request, app);
+    expect((await request(app).post('/api/books/PHB/import').set('Cookie', cookie)).status).toBe(404);
+    expect((await request(app).post('/api/books/XO/import').set('Cookie', cookie)).status).toBe(404);
+  });
+
+  it('re-import replaces, remove deletes the book and its entities', async () => {
+    const { app, db } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
+    const cookie = await signIn(request, app);
+    await request(app).post('/api/books/XPHB/import').set('Cookie', cookie);
+    const n = db.prepare('SELECT COUNT(*) n FROM entities').get().n;
+    await request(app).post('/api/books/XPHB/import').set('Cookie', cookie);
+    expect(db.prepare('SELECT COUNT(*) n FROM entities').get().n).toBe(n);
+    await request(app).delete('/api/books/XPHB').set('Cookie', cookie);
+    expect(db.prepare('SELECT COUNT(*) n FROM entities').get().n).toBe(0);
+  });
+
+  it('lets only the DM import; anyone signed in can list', async () => {
+    const { app } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
+    const cookie = await signIn(request, app, { type: 'character', characterId: 'ch1', password: 'pw1' });
+    expect((await request(app).post('/api/books/XPHB/import').set('Cookie', cookie)).status).toBe(403);
+    expect((await request(app).get('/api/books').set('Cookie', cookie)).status).toBe(200);
+  });
+
+  it('shows the available list with import state', async () => {
+    const { app } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
+    const cookie = await signIn(request, app);
+    await request(app).post('/api/books/XPHB/import').set('Cookie', cookie);
+    const res = await request(app).get('/api/books/available').set('Cookie', cookie);
+    expect(res.body.books.map((b) => [b.code, b.imported])).toEqual([['XPHB', true], ['NA', false], ['NSB', false]]);
+  });
+});

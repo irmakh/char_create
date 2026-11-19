@@ -65,6 +65,21 @@ const MIGRATIONS = [
     expires_at TEXT NOT NULL
   );
   `,
+  // 2: entities get a key: class features and subclasses share names, so (type, name, source) is not unique.
+  `
+  DROP TABLE entities;
+  CREATE TABLE entities (
+    id        INTEGER PRIMARY KEY,
+    type      TEXT NOT NULL,
+    key       TEXT NOT NULL,                -- name, plus parent class/subclass/level where names repeat
+    name      TEXT NOT NULL,
+    source    TEXT NOT NULL REFERENCES books(code) ON DELETE CASCADE,
+    data_json TEXT NOT NULL,                -- the 5etools object whole, _copy already resolved
+    UNIQUE (type, key, source)
+  );
+  CREATE INDEX entities_type ON entities(type, source);
+  CREATE INDEX entities_name ON entities(type, name);
+  `,
 ];
 
 export function openDb(file) {

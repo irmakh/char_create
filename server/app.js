@@ -9,9 +9,12 @@ import { createCharsheetClient } from './lib/charsheet.js';
 import { createSessionStore, sessionMiddleware } from './lib/sessions.js';
 import { authRoutes } from './routes/auth.js';
 import { characterRoutes } from './routes/characters.js';
+import { bookRoutes } from './routes/books.js';
+import { createFiveeSource } from './lib/fivee/source.js';
 
-export function createApp({ db, config, charsheet, sessions }) {
+export function createApp({ db, config, charsheet, sessions, fivee }) {
   charsheet = charsheet || createCharsheetClient({ baseUrl: config.charsheetUrl });
+  fivee = fivee || createFiveeSource({ dataUrl: config.fiveeDataUrl });
   sessions = sessions || createSessionStore(db);
 
   const app = express();
@@ -34,6 +37,7 @@ export function createApp({ db, config, charsheet, sessions }) {
   });
   app.use('/api/auth', authRoutes({ charsheet, sessions }));
   app.use('/api/characters', characterRoutes({ charsheet, db }));
+  app.use('/api/books', bookRoutes({ db, fivee }));
 
   app.use(express.static(path.join(config.root, 'public'), { extensions: ['html'] }));
 

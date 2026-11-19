@@ -100,7 +100,7 @@ export async function startFakeCharsheet() {
   return { url, state, close: () => new Promise((r) => server.close(r)) };
 }
 
-export function makeApp({ charsheetUrl = 'http://127.0.0.1:9', fivee } = {}) {
+export function makeApp({ charsheetUrl = 'http://127.0.0.1:9', fivee } = {}) { // fivee: fake 5etools source (tests/fivee.js)
   const config = loadConfig({ CC_DB_PATH: ':memory:', CHARSHEET_URL: charsheetUrl });
   const db = openDb(':memory:');
   const charsheet = createCharsheetClient({ baseUrl: config.charsheetUrl });
