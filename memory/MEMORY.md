@@ -39,6 +39,7 @@
 - History/versions are DM-only (2026-11-19): players cannot list, view, save, restore or delete versions; versions are still saved before every change, including players changes.
 - Sync before anything (2026-11-19): characters.synced_sheet_hash = fingerprint of the char-sheet sheet at the last sync (migration 5). On list load (after sign-in), before level up/edit/send: if the sheet changed and cc has nothing unsent -> refreshFromSheet pulls scores/HP/skills/spells/feats text into cc (version saved first); level/class changed -> confirm details again; both changed -> no overwrite, notice. Status shown per card + summary.
 - FINAL char-sheet Feats format (user example, 2026-11-20): names one per line OUTSIDE dashed sections (e.g. feat1 / feat2*homemade / feat3); a section between two dashed lines is the description of the name just above it. Real sheets also have a name followed directly by its text then one closing dash line; category/prerequisite lines are description. Supersedes earlier pairs/blocks notes. Reader: public/js/lib/feattext.js.
+- char-sheet profbonus field is a NUMBER input: write a plain "3", never "+3" (2026-11-20). cc writes it on creation and on every level-up send (when missing/different/not a plain number).
 
 ## Learned Behaviors
 - Fixture tests are not enough for 5etools: always dry-run new rules code against real data in an in-memory DB (found _versions templates and empty 2024 multiclassing requirements that way, 2026-11-19).
