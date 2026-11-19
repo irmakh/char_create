@@ -19,3 +19,7 @@
 | Tool | Purpose |
 |---|---|
 | `upload.sh` | Stages the app files only (git-tracked `server.js`, `server/`, `public/`, `package*.json`, `.npmrc`, plus `app.yaml` and `env.production.example`) and uploads them with pscp to `/home/ubuntu/hdd1/cc` on the char-sheet server (`--dry-run`: stage and list only); runs on the Windows host in Git Bash. Server steps: `context/deploy.md`. |
+
+## Vendored char-sheet code
+
+`server/lib/vendor/charsheet-spell-data.js` is an unchanged copy of char-sheet's `Application/public/js/lib/spell-data.js`, loaded by `server/lib/charsheet-spells.js` so spells cc writes to a sheet match what char-sheet makes. When char-sheet changes that file, copy it again (never edit the copy).

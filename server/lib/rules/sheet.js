@@ -6,10 +6,27 @@
 import { ABILITIES, SKILLS, mod, signed, skillName } from './core.js';
 import { featLines } from './adopt.js';
 import { appendFeatText, removeFeatText } from '../../../public/js/lib/feattext.js';
+import { sheetSpellFrom5e, classesOf } from '../charsheet-spells.js';
 
 const UNIT = { action: 'Action', bonus: 'Bonus Action', reaction: 'Reaction', minute: 'minute', hour: 'hour' };
 
 // A 5etools spell → char-sheet's sheet spell (normalizeSpell in char-sheet fills the rest).
+// A spell as char-sheet's own "Add from library" makes it (its spellFrom5e), with prepared state and source:
+// a granted spell (domain, oath…) is always prepared with its subclass as source; otherwise the character's class
+// when the spell is on its list, or the subclass that casts it (Eldritch Knight, Arcane Trickster).
+export function spellFor(ch, raw, preparedSet) {
+  const key = `${raw.name}|${raw.source}`;
+  const granted = ((ch.spells && ch.spells.granted) || []).find((g) => g.name === raw.name && g.source === raw.source);
+  const on = classesOf(raw);
+  const own = ch.classes.find((k) => on.some((c) => c.toLowerCase() === String(k.name).toLowerCase()));
+  const caster = ch.classes.find((k) => k.subclass && k.subclass.name);
+  const source = granted ? { kind: 'subclass', detail: granted.from || '' }
+    : own ? { kind: 'class', detail: own.name }
+      : caster ? { kind: 'subclass', detail: caster.subclass.name } : undefined;
+  return sheetSpellFrom5e(raw, { prepared: raw.level === 0 || preparedSet.has(key) || !!granted, always: !!granted, source });
+}
+
+// (Older, slimmer sheet spell; kept for reference. Sends use spellFor.)
 export function sheetSpell(s, prepared) {
   const t = (s.time || [])[0];
   const r = s.range || {};
@@ -80,7 +97,7 @@ export function toSheet(ch, spellObjects = []) {
   });
   const prepared = new Set([...(ch.spells.prepared || []), ...(ch.spells.granted || [])].map((s) => `${s.name}|${s.source}`));
   // Cantrips and prepared spells are ticked; known-only spells (ch.spells.known) are not.
-  out._spells = spellObjects.map((s) => sheetSpell(s, s.level === 0 || prepared.has(`${s.name}|${s.source}`)));
+  out._spells = spellObjects.map((s) => spellFor(ch, s, prepared));
 
   // An adopted character keeps the sheet's own text: new feats and features go below it, and keys cc knows nothing
   // about (empty here) never blank what char-sheet has.
@@ -230,7 +247,7 @@ export function levelUpDelta(sheet, prev, next, newSpellObjects = []) {
   try { onSheet = JSON.parse(s._spells || '[]'); } catch { onSheet = []; }
   const have = new Set(onSheet.filter(Boolean).map((x) => String(x.name || '').toLowerCase()));
   const prepared = new Set([...(next.spells.prepared || []), ...(next.spells.granted || [])].map((x) => `${x.name}|${x.source}`));
-  const add = newSpellObjects.filter((x) => !have.has(x.name.toLowerCase())).map((x) => sheetSpell(x, x.level === 0 || prepared.has(`${x.name}|${x.source}`)));
+  const add = newSpellObjects.filter((x) => !have.has(x.name.toLowerCase())).map((x) => spellFor(next, x, prepared));
   if (add.length) { s._spells = JSON.stringify([...onSheet, ...add]); changes.push(`spells: ${add.map((x) => x.name).join(', ')}`); onSheet = [...onSheet, ...add]; }
   // Spells cc's copy no longer has (a step back): removed from the sheet's list.
   const allSp = (c) => [...(c.spells.cantrips || []), ...(c.spells.prepared || []), ...(c.spells.known || []), ...(c.spells.granted || [])].map((x) => x.name.toLowerCase());

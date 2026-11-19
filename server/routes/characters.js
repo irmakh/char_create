@@ -11,6 +11,7 @@ import { toSheet, mergeIntoSheet, fromSheet, levelUpDelta, newSpellRefs, refresh
 import { levelUpOptions, applyLevelUp, describeChanges } from '../lib/rules/levelup.js';
 import { proposeAdoption, applyAdoption } from '../lib/rules/adopt.js';
 import { createVersionStore } from '../lib/versions.js';
+import { linkSheetSpell } from '../lib/charsheet-spells.js';
 
 // The full 5etools objects of chosen spells (for the char-sheet sheet).
 function spellObjectsFor(db, refs) {
@@ -296,7 +297,7 @@ export function characterRoutes({ charsheet, db }) {
     // Spells on the sheet without a link to the campaign's spell library get one (same name and book); a spell the
     // library lacks is added to it first. In a preview nothing is added or linked, only listed.
     const preview = !!(req.body && req.body.preview);
-    const link = await linkSpellLibrary(auth, plan.nothing ? sheet : plan.sheet, preview);
+    const link = await linkSpellLibrary(auth, plan.nothing ? sheet : plan.sheet, preview, ch.classes.map((k) => k.name));
     if (link.changes.length) {
       plan.sheet = link.sheet;
       plan.changes = [...(plan.nothing ? [] : plan.changes), ...link.changes];
@@ -319,7 +320,7 @@ export function characterRoutes({ charsheet, db }) {
   // Links sheet spells to char-sheet's campaign spell library (libId), by name and book (the first word of "book",
   // e.g. "XPHB p245"). Spells the library lacks are imported into it first, from cc's 5etools data. Spells that
   // already have a link, or no book, are left as they are. dryRun: only list what would happen.
-  async function linkSpellLibrary(auth, sheetObj, dryRun) {
+  async function linkSpellLibrary(auth, sheetObj, dryRun, charClassNames) {
     let spells;
     try { spells = JSON.parse((sheetObj && sheetObj._spells) || '[]'); } catch { return { sheet: sheetObj, changes: [] }; }
     const bookOf = (s) => String(s.book || '').trim().split(/\s+/)[0].toUpperCase();
@@ -341,16 +342,26 @@ export function characterRoutes({ charsheet, db }) {
       }
       changes.push(`added to the campaign's spell library: ${toImport.map((o) => o.name).join(', ')}`);
     }
+    // Linked the way char-sheet links: the library's facts (name, book, text, casting, range…) come in; prepared,
+    // notes, uses and source stay. Library rows carry the 5etools object in .data; a just-imported one uses cc's copy.
+    const ccData = new Map(toImport.map((o) => [key(o.name, o.source), o]));
+    const classNames = (charClassNames || []);
     const linked = [];
-    for (const s of spells) {
-      if (!s || s.libId || !bookOf(s)) continue;
+    const out = spells.map((s) => {
+      if (!s || s.libId || !bookOf(s)) return s;
       const k = key(s.name, bookOf(s));
       const hit = byKey.get(k);
-      if (hit && hit.id) { if (!dryRun) s.libId = String(hit.id); linked.push(s.name); }
-      else if (dryRun && willHave.has(k)) linked.push(s.name);
-    }
+      if (hit && hit.id) {
+        linked.push(s.name);
+        const own = q.get(s.name, bookOf(s));
+        const data = (hit.data && hit.data.name ? hit.data : null) || ccData.get(k) || (own ? JSON.parse(own.data_json) : null);
+        return dryRun ? s : linkSheetSpell(s, { id: String(hit.id), data }, classNames);
+      }
+      if (dryRun && willHave.has(k)) linked.push(s.name);
+      return s;
+    });
     if (linked.length) changes.push(`linked to the spell library: ${linked.join(', ')}`);
-    return { sheet: { ...sheetObj, _spells: JSON.stringify(spells) }, changes };
+    return { sheet: { ...sheetObj, _spells: JSON.stringify(out) }, changes };
   }
 
   // What a send would write: { sheet, changes } | { nothing } | { error, code }. Never recalculates values already
