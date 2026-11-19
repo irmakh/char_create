@@ -92,6 +92,15 @@
       const cur = await api('GET', `/api/characters/${encodeURIComponent(id)}`);
       if (cur.character) $('title').textContent = `History of ${cur.character.name}`;
     } catch { /* title stays */ }
+    $('save-now').addEventListener('click', async () => {
+      try {
+        const before = (await api('GET', `/api/characters/${encodeURIComponent(id)}/versions`)).length;
+        await api('POST', `/api/characters/${encodeURIComponent(id)}/versions`);
+        const after = (await api('GET', `/api/characters/${encodeURIComponent(id)}/versions`)).length;
+        showMsg($('msg'), after > before ? 'Version saved.' : 'Nothing changed since the last version, so no new one was needed.', 'ok');
+        load();
+      } catch (err) { showMsg($('msg'), err.message, 'err'); }
+    });
     load();
   });
 })();

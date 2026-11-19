@@ -236,6 +236,13 @@ export function characterRoutes({ charsheet, db }) {
     res.json(versions.list(req.session.user.campaignId, req.params.id));
   });
 
+  // Save a version now, on purpose (no change made).
+  r.post('/:id/versions', requireSignIn, async (req, res) => {
+    if (!guard(req, res)) return;
+    await snapshot(req, 'Saved by hand');
+    res.status(201).json(versions.list(req.session.user.campaignId, req.params.id)[0] || null);
+  });
+
   r.get('/:id/versions/:vid', requireSignIn, (req, res) => {
     if (!guard(req, res)) return;
     const v = versions.get(req.session.user.campaignId, req.params.id, req.params.vid);

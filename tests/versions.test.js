@@ -65,6 +65,13 @@ describe('character versions', () => {
     expect(reasons.filter((r) => r === 'Before sending to char-sheet')).toHaveLength(2);
   });
 
+  it('saves a version by hand, also for a char-sheet character cc never touched', async () => {
+    const { app, dm } = await setup();
+    const res = await request(app).post('/api/characters/ch3/versions').set('Cookie', dm);
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ reason: 'Saved by hand', hasCc: false, hasSheet: true, level: 5 });
+  });
+
   it('keeps players to their own history; only the DM deletes versions', async () => {
     const { app, dm } = await setup();
     await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
