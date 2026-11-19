@@ -28,11 +28,13 @@
 - char-sheet has NO user accounts (2026-11-19): DM password per campaign, password per character, super-admin password. cc login = campaign + DM or character password + char-sheet captcha (shown by cc). DM creates empty character slots for players; player signs in to the slot, builds it in cc, cc PUTs it. Campaign DM manages settings, books, homemade. 2024 books = published >= XPHB date, Universes Beyond excluded. API details: context/charsheet_api_requests.md.
 
 ## Learned Behaviors
+- Fixture tests are not enough for 5etools: always dry-run new rules code against real data in an in-memory DB (found _versions templates and empty 2024 multiclassing requirements that way, 2026-11-19).
 
 ## Current Projects
 
 - Project setup done 2026-11-19. Next: answer the open questions in context/project.md write context/architecture.md for review.
 - UI/UX mockup (2026-11-19): https://claude.ai/artifact/Kc5vZpysBjCePyfaPGQcWN (6 screens: Login, Characters, Wizard, Level up, Books, Campaign settings; char-sheet lamplit look). NO APP CODE until the user approves the UI (user, 2026-11-19).
+- First working app done 2026-11-19 (unreleased 0.0.1): sign-in, characters/slots, books import, settings, homemade, wizard, level up, char-sheet sync, theme picker. Waiting for the user to try it at http://localhost:3100; then fix findings. Known gaps in context/roadmap.md Next.
 
 ## Technical Context
 
