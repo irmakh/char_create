@@ -5,6 +5,7 @@
 
 import { ABILITIES, mod, proficiencyBonus, entriesText } from './core.js';
 import { readSettings, allowedBookCodes } from '../../routes/settings.js';
+import { parseFeatText } from '../../../public/js/lib/feattext.js';
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
 
@@ -30,28 +31,13 @@ export function featName(line) {
   if (!s || s.length > 50 || s.split(/\s+/).length > 6 || /[.!?]$/.test(s)) return '';
   return s;
 }
-// A line of dashes ("-------") separates feat blocks: first line = the feat name, the rest = its explanation.
-export const FEAT_SEPARATOR = /^\s*-{3,}\s*$/;
-
 // The sheet's Feats text → candidate feats: { line (the name line), name, description }.
-// Block format (dashed separator lines): one feat per block. Otherwise one per line (comma lists split).
+// With dashed lines: the shared reader (public/js/lib/feattext.js: "pairs" or "blocks"). Without: one per line
+// (comma lists split).
 export function featLines(text) {
+  const parsed = parseFeatText(text);
+  if (parsed.style !== 'lines') return parsed.feats;
   const lines = String(text || '').split('\n');
-  if (lines.some((l) => FEAT_SEPARATOR.test(l))) {
-    const blocks = [];
-    let cur = [];
-    for (const l of lines) {
-      if (FEAT_SEPARATOR.test(l)) { if (cur.length) blocks.push(cur); cur = []; } else cur.push(l);
-    }
-    if (cur.length) blocks.push(cur);
-    return blocks.map((b) => b.map((l) => l.trim())).map((b) => {
-      const i = b.findIndex(Boolean);
-      if (i < 0) return null;
-      const first = b[i];
-      const name = first.replace(/^[•\-*–—·]+\s*/, '').replace(/\s*\([^)]*\)\s*$/, '').trim();
-      return { line: first, name: name.length <= 80 ? name : '', description: b.slice(i + 1).filter(Boolean).join('\n') };
-    }).filter(Boolean);
-  }
   const out = [];
   for (const raw of lines) {
     const line = raw.trim();

@@ -1,6 +1,8 @@
-// Written by Irmak Hakman — 2026-11-19 23:45
+// Written by Irmak Hakman — 2026-11-20 00:30
 // Printable character sheet: the char-sheet sheet's values first (the live state), Character Creator's copy where
-// the sheet has nothing. Print / Save as PDF uses the browser's own print dialog.
+// the sheet has nothing. Print / Save as PDF uses the browser's own print dialog. (Loaded as a module.)
+
+import { parseFeatText } from './lib/feattext.js';
 
 (function () {
   const { api, el } = window.CC;
@@ -15,22 +17,13 @@
   const has = (v) => v !== undefined && v !== null && String(v).trim() !== '';
   const parse = (s) => { try { return JSON.parse(s || '[]'); } catch { return []; } };
 
-  // Feats/features text: blocks between "-------" lines (first line = name, the rest = explanation), the same
-  // rule the confirm screen uses. Text without dashed lines is shown as it is.
-  const SEP = /^\s*-{3,}\s*$/;
+  // Feats/features text read by the shared reader (feattext.js: name above, explanation between dashed lines; or
+  // blocks), the same rule the confirm screen and sends use. Text without dashed lines is shown as it is.
   function textBlocks(text) {
-    const lines = String(text || '').split('\n');
-    if (!lines.some((l) => SEP.test(l))) return el('div', { class: 'text' }, text);
-    const blocks = [];
-    let cur = [];
-    for (const l of lines) { if (SEP.test(l)) { if (cur.some((x) => x.trim())) blocks.push(cur); cur = []; } else cur.push(l); }
-    if (cur.some((x) => x.trim())) blocks.push(cur);
-    return el('div', null, blocks.map((b) => {
-      const rows = b.map((x) => x.trim());
-      const i = rows.findIndex(Boolean);
-      const rest = rows.slice(i + 1).filter(Boolean).join('\n');
-      return el('div', { class: 'blk' }, el('strong', null, rows[i]), rest ? el('div', { class: 'text' }, rest) : null);
-    }));
+    const parsed = parseFeatText(text);
+    if (parsed.style === 'lines') return el('div', { class: 'text' }, text);
+    return el('div', null, parsed.feats.map((f) => el('div', { class: 'blk' },
+      el('strong', null, f.line), f.description ? el('div', { class: 'text' }, f.description) : null)));
   }
 
   function render(file) {

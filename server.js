@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 20:40
+// Written by Irmak Hakman — 2026-11-20 00:40
 // Entry point: loads .env, opens the database and starts the HTTP server, or the HTTPS server when SSL_KEY and
 // SSL_CERT point at certificate files (production: cc.kimse.me on port 8443, next to char-sheet on 443).
 
@@ -9,9 +9,12 @@ import https from 'node:https';
 import { loadConfig } from './server/config.js';
 import { openDb } from './server/db.js';
 import { createApp } from './server/app.js';
+import { repairSheetFeats } from './server/lib/repair.js';
 
 const config = loadConfig();
 const db = openDb(config.dbPath);
+const repaired = repairSheetFeats(db);
+if (repaired) console.log(`[repair] re-read feats from the sheet text for ${repaired} character(s)`);
 const app = createApp({ db, config });
 
 let server;

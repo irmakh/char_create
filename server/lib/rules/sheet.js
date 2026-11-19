@@ -5,6 +5,7 @@
 
 import { ABILITIES, SKILLS, mod, signed, skillName } from './core.js';
 import { featLines } from './adopt.js';
+import { appendFeatText } from '../../../public/js/lib/feattext.js';
 
 const UNIT = { action: 'Action', bonus: 'Bonus Action', reaction: 'Reaction', minute: 'minute', hour: 'hour' };
 
@@ -150,13 +151,11 @@ export function levelUpDelta(sheet, prev, next, newSpellObjects = []) {
   // New feats and features: appended below what the sheet has.
   const key = (f) => `${f.name}|${f.from}`;
   const oldFeats = new Set((prev.feats || []).map(key));
-  const newFeatLines = (next.feats || []).filter((f) => !oldFeats.has(key(f))).map((f) => `${f.name} (${f.from})`);
-  if (newFeatLines.length) {
-    const before = String(s.feats || '').trim();
-    // A sheet that keeps feats as blocks separated by "-------" lines gets new feats as new blocks.
-    const blocks = /^\s*-{3,}\s*$/m.test(before);
-    s.feats = blocks ? [before, ...newFeatLines].filter(Boolean).join('\n-------\n') : [before, ...newFeatLines].filter(Boolean).join('\n');
-    changes.push(`feats: ${newFeatLines.join(', ')}`);
+  const newFeats = (next.feats || []).filter((f) => !oldFeats.has(key(f)));
+  if (newFeats.length) {
+    // In the sheet's own style (name above, explanation between dashed lines; or blocks; or lines).
+    s.feats = appendFeatText(s.feats, newFeats.map((f) => ({ name: f.name, note: f.from })));
+    changes.push(`feats: ${newFeats.map((f) => f.name).join(', ')}`);
   }
   const oldFeatures = new Set(prev.derived.features || []);
   const newFeatures = (next.derived.features || []).filter((f) => !oldFeatures.has(f));

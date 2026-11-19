@@ -105,7 +105,7 @@ describe('a char-sheet character with stats', () => {
     expect(JSON.parse(db.prepare("SELECT data_json FROM homebrew WHERE name = 'Storm Born'").get().data_json).benefits).toBe('You resist lightning.');
     await request(app).post('/api/characters/ch3/levelup').set('Cookie', dm).send({ class: { name: 'Wizard', source: 'XPHB' }, asi: { mode: 'asi', increases: { int: 2 } } });
     await request(app).post('/api/characters/ch3/push').set('Cookie', dm);
-    expect(cs.state.characters.find((c) => c.id === 'ch3').data.feats).toBe(`${feats}\n-------\nAbility Score Improvement (Level 4)`);
+    expect(cs.state.characters.find((c) => c.id === 'ch3').data.feats).toBe(`${feats}\n-------\nAbility Score Improvement\nLevel 4`);
   });
 
   it('adds nothing to Homemade when nothing is ticked', async () => {
