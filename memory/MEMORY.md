@@ -23,6 +23,7 @@
 - DM ROLE (user, 2026-11-19): the DM can add/update (and level up) any character in their campaign; players work on their own characters. Roles follow char-sheet.
 - Decided 2026-11-19: players cannot see each other characters; cc keeps its own character copy in SQLite and syncs with char-sheet; creation is a multi-step wizard (earlier choices shape later steps); admin campaign settings screen per campaign (HP method, average by default); frontend plain HTML/JS just like char-sheet, reusing its design elements (copied, never changed there).
 - Decided 2026-11-19: app name is Character Creator (cc stays the short name for folder/container/compose). Campaign settings screen covers HP method (average default), ability score methods, multiclassing on/off, feats, allowed books. NO FIXED BOOK LIST: decide which books are 2024 from the 5etools data each time books are fetched; nothing hard-coded.
+- Campaign settings allowed books (user, 2026-11-19): chosen by book code from the books already imported into Character Creator; the settings screen never fetches from 5etools.
 
 ## Learned Behaviors
 

@@ -59,6 +59,8 @@
 
 - **[decided]** The campaign settings screen also covers: **ability score methods** (point buy / standard array /
   rolled), **multiclassing on/off**, **feats**, and **which books are allowed**. (2026-11-19)
+- **[decided]** **Allowed books** are chosen by **book code** (e.g. XPHB) **from the books already imported into
+  Character Creator**. The settings screen never fetches from 5etools; a book must be imported first. (2026-11-19)
 
 ## Name
 
