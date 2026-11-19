@@ -35,7 +35,7 @@ describe('wizard options', () => {
     const o = (await request(app).get('/api/build/options').set('Cookie', dm)).body;
     const wiz = o.classes.find((c) => c.name === 'Wizard');
     expect(wiz).toMatchObject({ hd: 6, primary: 'Intelligence', cantrips: 3, prepared: 4, caster: true, skillChoice: { count: 2 } });
-    expect(o.classes.map((c) => c.name)).toEqual(['Fighter', 'Wizard']); // the PHB Wizard is not imported
+    expect(o.classes.map((c) => c.name)).toEqual(['Cleric', 'Fighter', 'Rogue', 'Wizard']); // the PHB Wizard is not imported
     expect(o.backgrounds[0]).toMatchObject({ name: 'Sage', abilities: ['con', 'int', 'wis'], skills: ['Arcana', 'History'], feat: { name: 'Magic Initiate; Wizard', source: 'XPHB' } });
     expect(o.species.find((s) => s.name === 'Elf')).toMatchObject({ versions: ['Wood Lineage', 'High Lineage'], skillChoice: { from: ['Insight', 'Perception', 'Survival'], count: 1 } });
     expect(o.species.find((s) => s.name === 'Human').originFeat).toBe(true);

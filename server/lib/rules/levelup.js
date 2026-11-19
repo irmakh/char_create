@@ -2,7 +2,7 @@
 // Level up (2024 rules): what the next level offers for a character in a campaign, and applying the chosen options.
 
 import crypto from 'node:crypto';
-import { ABILITIES, ABILITY_NAMES, mod, proficiencyBonus, averageHitDie, levelUpHp, entriesText } from './core.js';
+import { ABILITIES, ABILITY_NAMES, mod, proficiencyBonus, averageHitDie, levelUpHp, entriesText, skillName } from './core.js';
 import { readSettings, allowedBookCodes } from '../../routes/settings.js';
 import { shownHomebrew } from '../../routes/homebrew.js';
 
@@ -70,6 +70,135 @@ function firstSubclassLevel(classData) {
   return lv.length ? Math.min(...lv) : 3;
 }
 
+// ── Spellcasting from a class or a subclass ────────────────────────────────
+
+// The class a subclass takes its spell list from: additionalSpells.expanded {"3": [{ all: "level=0|class=Wizard" }]}.
+function expandedListClass(sub) {
+  for (const a of (sub && sub.additionalSpells) || []) {
+    for (const list of Object.values(a.expanded || {})) {
+      for (const x of list) {
+        const m = typeof x === 'object' && typeof x.all === 'string' && x.all.match(/class=([^|]+)/i);
+        if (m) return m[1].replace(/\b\w/g, (c) => c.toUpperCase());
+      }
+    }
+  }
+  return null;
+}
+
+// New cantrips / prepared spells at a class level, the highest spell level, and which class list to choose from.
+// The class's own casting wins; a class without it can cast through its subclass (Eldritch Knight, Arcane Trickster).
+export function spellConfig(cls, sub, lvl) {
+  const src = cls.casterProgression ? cls : (sub && sub.casterProgression ? sub : null);
+  if (!src) return { caster: false, cantrips: 0, prepared: 0, maxLevel: 0, ability: null, listClass: cls.name };
+  const at = (arr, l) => (l >= 1 ? (arr || [])[l - 1] || 0 : 0);
+  const cNow = at(src.cantripProgression, lvl), pNow = at(src.preparedSpellsProgression || src.spellsKnownProgression, lvl);
+  return {
+    caster: !!(cNow || pNow),
+    cantrips: Math.max(0, cNow - at(src.cantripProgression, lvl - 1)),
+    prepared: Math.max(0, pNow - at(src.preparedSpellsProgression || src.spellsKnownProgression, lvl - 1)),
+    maxLevel: maxSpellLevel(src.casterProgression, lvl),
+    ability: src.spellcastingAbility || null,
+    listClass: src === cls ? cls.name : (expandedListClass(sub) || cls.name),
+    fromSubclass: src !== cls ? sub.name : null,
+  };
+}
+
+// Spells a subclass grants outright (always prepared) for class levels from..to:
+// additionalSpells.prepared / .known {"3": ["aid|xphb", …]}. Choices ({ choose: … }) are not granted here.
+export function grantedSpells(sub, from, to, spellIndex) {
+  const out = [];
+  for (const a of (sub && sub.additionalSpells) || []) {
+    for (const kind of ['prepared', 'known']) {
+      for (const [lv, list] of Object.entries(a[kind] || {})) {
+        const n = Number(lv);
+        if (!Number.isInteger(n) || n < from || n > to) continue;
+        for (const ref of list) {
+          if (typeof ref !== 'string') continue;
+          const [name, src] = ref.split('|');
+          const hit = spellIndex.find((s) => s.name.toLowerCase() === name.toLowerCase() && (!src || s.source.toLowerCase() === src.toLowerCase()))
+            || spellIndex.find((s) => s.name.toLowerCase() === name.toLowerCase());
+          out.push({ name: hit ? hit.name : name.replace(/\b\w/g, (c) => c.toUpperCase()), source: hit ? hit.source : (src || '').toUpperCase(), level: hit ? hit.level || 0 : null, from: sub.name });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// ── Skills and expertise ───────────────────────────────────────────────────
+
+const NUM = { one: 1, two: 2, three: 3, four: 4 };
+
+// { choose: { from, count } } / { any: n } → { count, from (null = any skill) }.
+function skillChoiceOf(list) {
+  const first = (list || [])[0];
+  if (!first) return null;
+  if (first.any) return { count: first.any, from: null };
+  if (first.choose) return { count: first.choose.count || 1, from: (first.choose.from || []).map(skillName).filter(Boolean) };
+  return null;
+}
+
+// Expertise a feature grants, read from its text: "Expertise in two of your skill proficiencies", "Expertise in one
+// of the following skills: Arcana, History, …". later: counts from "At <Class> level N, … two more" lines.
+export function expertiseFrom(features, later = 0) {
+  let count = 0;
+  let from = null;
+  const listOf = (s) => s.split(/,\s*|\s+or\s+/).map((x) => skillName(x.replace(/^(or|and)\s+/i, '').trim())).filter(Boolean);
+  let found = false;
+  for (const f of features) {
+    const t = f.text || '';
+    // "Expertise in two of your skill proficiencies" / "Expertise in one of the following skills: …"
+    const m = t.match(/Expertise\b[^.]*?\bin\s+(one|two|three|four)\b[^.]*?skill/i);
+    // "Choose one of the following skills in which you have proficiency: Arcana, … You have Expertise in the chosen skill."
+    const c = t.match(/Choose (one|two|three|four) of the following skills[^:]*:\s*([^.]+)\.[^.]*\bExpertise\b/i);
+    // "Choose one of your skill proficiencies with which you lack Expertise. You gain Expertise in that skill." (Ranger)
+    const y = t.match(/Choose (one|two|three|four) of your skill proficiencies[^.]*\.\s*You gain Expertise/i);
+    if (m && !/\bmore\b/.test(m[0])) {
+      count += NUM[m[1].toLowerCase()];
+      found = true;
+      const list = t.match(/following skills?:\s*([^.]+)/i);
+      if (list) from = listOf(list[1]);
+    } else if (c) {
+      count += NUM[c[1].toLowerCase()];
+      found = true;
+      from = listOf(c[2]);
+    } else if (y) {
+      count += NUM[y[1].toLowerCase()];
+      found = true;
+    }
+  }
+  // "At Rogue level 6, … two more" in an earlier feature counts only when no feature at this level says it itself.
+  if (!found) count += later;
+  return count ? { count, from } : null;
+}
+
+// "At Rogue level 6, you gain Expertise in two more of your skill proficiencies" inside an earlier feature.
+function laterExpertise(db, codes, cls, lvl) {
+  let n = 0;
+  for (const f of rows(db, 'classFeature', codes, `AND json_extract(data_json, '$.className') = ?`, [cls.name])) {
+    if (f.classSource && f.classSource !== cls.source) continue;
+    const t = entriesText(f.entries).join(' ');
+    const re = /At [A-Za-z]+ level (\d+), you gain Expertise in (one|two|three|four) more/gi;
+    let m;
+    while ((m = re.exec(t))) if (Number(m[1]) === lvl && f.level < lvl) n += NUM[m[2].toLowerCase()];
+  }
+  return n;
+}
+
+// Skills / expertise a feat grants: skillProficiencies [{ any: 1 }], skillToolLanguageProficiencies (Skilled:
+// three skills or tools), expertise [{ anyProficientSkill: 1 }].
+export function featSkills(f) {
+  let skills = skillChoiceOf(f.skillProficiencies);
+  const stl = (f.skillToolLanguageProficiencies || [])[0];
+  if (!skills && stl && Array.isArray(stl.choose)) {
+    const c = stl.choose.find((x) => (x.from || []).includes('anySkill'));
+    if (c) skills = { count: c.count || 1, from: null, orTools: (c.from || []).includes('anyTool') };
+  }
+  const exp = (f.expertise || [])[0];
+  const expertise = exp && exp.anyProficientSkill ? { count: exp.anyProficientSkill, from: null } : null;
+  return skills || expertise ? { skills, expertise } : null;
+}
+
 export function levelUpOptions(db, campaignId, ch) {
   const settings = readSettings(db, campaignId);
   const codes = allowedBookCodes(db, settings);
@@ -100,11 +229,32 @@ export function levelUpOptions(db, campaignId, ch) {
     }
   }
 
+  const allSubclasses = rows(db, 'subclass', codes);
+  const subEntity = (cls, s) => s && allSubclasses.find((x) => x.className === cls.name && x.classSource === cls.source && x.name === s.name && x.source === s.source);
+  const spellIndex = rows(db, 'spell', codes);
+  const proficient = new Set(ch.skills || []);
+  const expert = new Set(ch.expertise || []);
+
   const detail = paths.filter((p) => p.ok).map((p) => {
     const data = classes.find((c) => c.name === p.name && c.source === p.source);
     const own = ch.classes.find((c) => c.name === p.name);
     const lvl = p.newClassLevel;
     const feats = classFeaturesAt(db, codes, data, lvl);
+    const ownSub = own && own.subclass ? subEntity(data, own.subclass) : null;
+    const ownSubFeats = subclassFeaturesAt(db, codes, data, own && own.subclass, lvl);
+    // Per subclass that can be chosen at this level: its spellcasting, granted spells, features and expertise.
+    const bySubclass = {};
+    if (gainsSubclassAt(data, lvl) && !(own && own.subclass)) {
+      for (const s of allSubclasses.filter((x) => x.className === data.name && x.classSource === data.source)) {
+        const f = subclassFeaturesAt(db, codes, data, { shortName: s.shortName, source: s.source }, lvl);
+        bySubclass[`${s.name}|${s.source}`] = {
+          spells: spellConfig(data, s, lvl), granted: grantedSpells(s, 1, lvl, spellIndex),
+          expertise: expertiseFrom(f), features: f,
+        };
+      }
+    }
+    const classExpertise = expertiseFrom([...feats, ...ownSubFeats], laterExpertise(db, codes, data, lvl));
+    const mcSkills = p.multiclass ? skillChoiceOf(data.multiclassing && data.multiclassing.proficienciesGained && data.multiclassing.proficienciesGained.skills) : null;
     const asi = feats.some((f) => /ability score improvement/i.test(f.name));
     const boon = feats.some((f) => /epic boon/i.test(f.name));
     const subNow = gainsSubclassAt(data, lvl) && !(own && own.subclass);
@@ -120,21 +270,24 @@ export function levelUpOptions(db, campaignId, ch) {
     // "Ability Score Improvement" is itself a feat in the 2024 data; it is the main option, not an "other feat".
     const featOptions = !asi && !boon ? [] : [
       ...featsAll.filter((f) => (boon ? f.category === 'EB' : f.category === 'G') && !/^ability score improvement$/i.test(f.name) && (f.repeatable || !taken.has(f.name)))
-        .map((f) => ({ name: f.name, source: f.source, homemade: false, prerequisite: prereqText(f), ability: featAbility(f.ability) })),
+        .map((f) => ({ name: f.name, source: f.source, homemade: false, prerequisite: prereqText(f), ability: featAbility(f.ability), skills: featSkills(f) })),
       ...homeFeats.filter((f) => (boon ? f.category === 'EB' : f.category === 'G') && f.minLevel <= featLevel && (f.repeatable || !taken.has(f.name)))
         .map((f) => ({ name: f.name, source: 'Homemade', homemade: true, prerequisite: f.prerequisite, ability: homeFeatAbility(f, boon) })),
     ];
     return {
       name: p.name, source: p.source, newClassLevel: lvl, multiclass: p.multiclass,
       hp: { faces, average: averageHitDie(faces), conMod, firstLevel: false },
-      features: [...feats, ...subclassFeaturesAt(db, codes, data, sub, lvl)],
+      features: [...feats, ...ownSubFeats],
       subclassChoice: subNow ? { title: data.subclassTitle || 'Subclass', options: subclasses } : null,
       firstSubclassLevel: firstSubclassLevel(data),
       asi, boon, featsAllowed: settings.feats, featOptions,
-      spells: {
-        caster: !!(cantripsNow || prepNow), cantrips: Math.max(0, cantripsNow - cantripsBefore), prepared: Math.max(0, prepNow - prepBefore),
-        maxLevel: maxSpellLevel(data.casterProgression, lvl), ability: data.spellcastingAbility || null,
-      },
+      // Spells: the class's own casting, or (Eldritch Knight, Arcane Trickster…) the subclass's.
+      spells: spellConfig(data, ownSub, lvl),
+      granted: ownSub ? grantedSpells(ownSub, lvl, lvl, spellIndex) : [],
+      bySubclass,
+      skillChoice: mcSkills ? { ...mcSkills, label: `${data.name} (multiclass)` } : null,
+      expertise: classExpertise,
+      proficientSkills: [...proficient], expertSkills: [...expert],
     };
   });
   return { settings, total, newTotal: total + 1, proficiencyBonus: proficiencyBonus(total + 1), paths, options: detail };
@@ -158,8 +311,15 @@ export function describeChanges(prev, next) {
   const hadF = new Set(prev.derived.features || []);
   for (const f of (next.derived.features || []).filter((x) => !hadF.has(x))) out.push({ label: 'New feature', before: '', after: f });
   const sp = (c) => [...(c.spells.cantrips || []), ...(c.spells.prepared || []), ...(c.spells.known || [])].map((s) => s.name);
+  const gr = (c) => (c.spells.granted || []).map((s) => s.name);
   const hadS = new Set(sp(prev));
   for (const s of sp(next).filter((x) => !hadS.has(x))) out.push({ label: 'New spell', before: '', after: s });
+  const hadG = new Set(gr(prev));
+  for (const s of (next.spells.granted || []).filter((x) => !hadG.has(x.name))) out.push({ label: 'Spell, always prepared', before: '', after: `${s.name}${s.from ? ` (${s.from})` : ''}` });
+  const hadSk = new Set(prev.skills || []);
+  for (const s of (next.skills || []).filter((x) => !hadSk.has(x))) out.push({ label: 'New skill', before: '', after: s });
+  const hadE = new Set(prev.expertise || []);
+  for (const s of (next.expertise || []).filter((x) => !hadE.has(x))) out.push({ label: 'Expertise', before: '', after: s });
   return out;
 }
 
@@ -265,17 +425,56 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
     }
   }
 
-  // Spells: new cantrips / prepared spells, from the class list up to the highest level it can prepare.
+  // What this level brings with the chosen subclass (spells from a subclass, granted spells, expertise).
+  const picked = subclass ? o.bySubclass[`${subclass.name}|${subclass.source}`] : null;
+  const sp = picked && !o.spells.caster ? picked.spells : o.spells;
+  const granted = [...(o.granted || []), ...((picked && picked.granted) || [])];
+  const expertiseRule = picked && picked.expertise
+    ? { count: ((o.expertise && o.expertise.count) || 0) + picked.expertise.count, from: picked.expertise.from || (o.expertise && o.expertise.from) || null }
+    : o.expertise;
+
+  // Spells: new cantrips / prepared spells, from the class (or subclass) list up to the highest level it can prepare.
   const addC = (c.spells && c.spells.cantrips) || [];
   const addP = (c.spells && c.spells.prepared) || [];
-  if (addC.length > o.spells.cantrips) errors.push(`Choose at most ${o.spells.cantrips} new cantrips.`);
-  if (addP.length > o.spells.prepared) errors.push(`Choose at most ${o.spells.prepared} new spells.`);
+  if (addC.length > sp.cantrips) errors.push(`Choose at most ${sp.cantrips} new cantrips.`);
+  if (addP.length > sp.prepared) errors.push(`Choose at most ${sp.prepared} new spells.`);
   if (addC.length || addP.length) {
     const codes = allowedBookCodes(db, opts.settings);
-    const list = rows(db, 'spell', codes).filter((s) => (s._classes || []).some((k) => k.name === o.name));
+    const list = rows(db, 'spell', codes).filter((s) => (s._classes || []).some((k) => k.name === sp.listClass));
     const ok = (s, lvlOk) => list.some((x) => x.name === s.name && x.source === s.source && lvlOk(x.level));
-    if (addC.some((s) => !ok(s, (l) => l === 0))) errors.push('New cantrips must be from the class list.');
-    if (addP.some((s) => !ok(s, (l) => l >= 1 && l <= o.spells.maxLevel))) errors.push(`New spells must be from the class list, level ${o.spells.maxLevel} or lower.`);
+    if (addC.some((s) => !ok(s, (l) => l === 0))) errors.push(`New cantrips must be from the ${sp.listClass} list.`);
+    if (addP.some((s) => !ok(s, (l) => l >= 1 && l <= sp.maxLevel))) errors.push(`New spells must be from the ${sp.listClass} list, level ${sp.maxLevel} or lower.`);
+  }
+
+  // Skills: from multiclassing (e.g. Rogue: one skill) and from a feat (Skilled, Skill Expert…); then expertise.
+  const chosenFeat = c.asi && c.asi.mode === 'feat' && c.asi.feat ? o.featOptions.find((x) => x.name === c.asi.feat.name && x.source === c.asi.feat.source) : null;
+  const featGrants = (chosenFeat && chosenFeat.skills) || null;
+  const have = new Set(ch.skills || []);
+  const newSkills = [];
+  const takeSkills = (picks, rule, label) => {
+    const list = Array.isArray(picks) ? picks.map(skillName).filter(Boolean) : [];
+    if (!rule) { if (list.length) errors.push(`${label} gives no skill choice.`); return; }
+    if (list.length !== rule.count) errors.push(`${label}: choose ${rule.count} skill${rule.count > 1 ? 's' : ''}.`);
+    for (const s of list) {
+      if (rule.from && !rule.from.includes(s)) errors.push(`${label}: ${s} is not on its list.`);
+      else if (have.has(s) || newSkills.includes(s)) errors.push(`${label}: you already have ${s}.`);
+      else newSkills.push(s);
+    }
+  };
+  if (o.skillChoice) takeSkills(c.mcSkills, o.skillChoice, o.skillChoice.label);
+  else if (c.mcSkills && c.mcSkills.length) errors.push('This level gives no multiclass skill choice.');
+  if (featGrants && featGrants.skills) takeSkills(c.featSkills, featGrants.skills, chosenFeat.name);
+  const expCount = ((expertiseRule && expertiseRule.count) || 0) + ((featGrants && featGrants.expertise && featGrants.expertise.count) || 0);
+  const expPicks = Array.isArray(c.expertise) ? c.expertise.map(skillName).filter(Boolean) : [];
+  if (expCount || expPicks.length) {
+    if (expPicks.length !== expCount) errors.push(`Expertise: choose ${expCount} skill${expCount === 1 ? '' : 's'}.`);
+    const prof = new Set([...have, ...newSkills]);
+    const already = new Set(ch.expertise || []);
+    for (const s of expPicks) {
+      if (!prof.has(s)) errors.push(`Expertise needs proficiency: ${s}.`);
+      else if (already.has(s) || expPicks.filter((x) => x === s).length > 1) errors.push(`Expertise in ${s} is already there.`);
+      else if (expertiseRule && expertiseRule.from && !(featGrants && featGrants.expertise) && !expertiseRule.from.includes(s)) errors.push(`Expertise: ${s} is not one of ${expertiseRule.from.join(', ')}.`);
+    }
   }
   if (errors.length) return { errors };
 
@@ -287,12 +486,17 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
   own.hpGains = [...(own.hpGains || []), { level: own.level, method, rolled, gain }];
   next.abilities.scores = scores;
   next.feats = [...(next.feats || []), ...newFeats];
+  const known = new Set([...(next.spells.cantrips || []), ...(next.spells.prepared || []), ...(next.spells.known || []), ...(next.spells.granted || [])].map((s) => `${s.name}|${s.source}`.toLowerCase()));
   next.spells = {
     ...next.spells,
     cantrips: [...(next.spells.cantrips || []), ...addC.map((s) => ({ name: s.name, source: s.source }))],
     prepared: [...(next.spells.prepared || []), ...addP.map((s) => ({ name: s.name, source: s.source }))],
-    ability: next.spells.ability || o.spells.ability,
+    // Always prepared, from the subclass (domain, oath, patron… spells).
+    granted: [...(next.spells.granted || []), ...granted.filter((s) => !known.has(`${s.name}|${s.source}`.toLowerCase())).map((s) => ({ name: s.name, source: s.source, from: s.from }))],
+    ability: next.spells.ability || sp.ability,
   };
+  next.skills = [...(next.skills || []), ...newSkills];
+  next.expertise = [...(next.expertise || []), ...expPicks];
   // A Constitution increase raises hit points for every level already gained (2024 rule).
   const conBefore = mod(ch.abilities.scores.con);
   const conAfter = mod(scores.con);

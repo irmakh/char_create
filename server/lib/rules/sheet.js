@@ -78,7 +78,7 @@ export function toSheet(ch, spellObjects = []) {
     if (exp) out[`sk-exp-${i}`] = true;
     out[`sk-${i}`] = signed(mod(ch.abilities.scores[ab]) + (prof ? pb : 0) * (exp ? 2 : 1));
   });
-  const prepared = new Set((ch.spells.prepared || []).map((s) => `${s.name}|${s.source}`));
+  const prepared = new Set([...(ch.spells.prepared || []), ...(ch.spells.granted || [])].map((s) => `${s.name}|${s.source}`));
   // Cantrips and prepared spells are ticked; known-only spells (ch.spells.known) are not.
   out._spells = spellObjects.map((s) => sheetSpell(s, s.level === 0 || prepared.has(`${s.name}|${s.source}`)));
 
@@ -167,11 +167,26 @@ export function levelUpDelta(sheet, prev, next, newSpellObjects = []) {
   const newFeatures = (next.derived.features || []).filter((f) => !oldFeatures.has(f));
   if (newFeatures.length) { s.features = [String(s.features || '').trim(), ...newFeatures].filter(Boolean).join('\n'); changes.push(`${newFeatures.length} new feature line(s)`); }
 
+  // New skill proficiencies and expertise: the box is ticked and the bonus goes on top of the sheet's own value.
+  const pb = next.derived.proficiencyBonus;
+  const num = (v) => { const n = Number(String(v ?? '').replace('+', '').trim()); return Number.isFinite(n) && String(v ?? '').trim() !== '' ? n : null; };
+  SKILLS.forEach(([n, ab], i) => {
+    const gotProf = (next.skills || []).includes(n) && !(prev.skills || []).includes(n);
+    const gotExp = (next.expertise || []).includes(n) && !(prev.expertise || []).includes(n);
+    if (!gotProf && !gotExp) return;
+    const base = num(s[`sk-${i}`]) ?? mod(next.abilities.scores[ab]) + ((prev.skills || []).includes(n) ? pb : 0);
+    const add = (gotProf ? pb : 0) + (gotExp ? pb : 0);
+    if (gotProf) s[`sk-prof-${i}`] = true;
+    if (gotExp) s[`sk-exp-${i}`] = true;
+    s[`sk-${i}`] = signed(base + add);
+    changes.push(`${n}: ${gotExp && gotProf ? 'proficiency and expertise' : gotExp ? 'expertise' : 'proficiency'} (+${add})`);
+  });
+
   // New spells: added when the sheet does not have them; spells already there stay untouched.
   let onSheet = [];
   try { onSheet = JSON.parse(s._spells || '[]'); } catch { onSheet = []; }
   const have = new Set(onSheet.filter(Boolean).map((x) => String(x.name || '').toLowerCase()));
-  const prepared = new Set((next.spells.prepared || []).map((x) => `${x.name}|${x.source}`));
+  const prepared = new Set([...(next.spells.prepared || []), ...(next.spells.granted || [])].map((x) => `${x.name}|${x.source}`));
   const add = newSpellObjects.filter((x) => !have.has(x.name.toLowerCase())).map((x) => sheetSpell(x, x.level === 0 || prepared.has(`${x.name}|${x.source}`)));
   if (add.length) { s._spells = JSON.stringify([...onSheet, ...add]); changes.push(`spells: ${add.map((x) => x.name).join(', ')}`); }
 
@@ -180,7 +195,7 @@ export function levelUpDelta(sheet, prev, next, newSpellObjects = []) {
 
 // Spells in next that prev did not have (cantrips, prepared and known lists).
 export function newSpellRefs(prev, next) {
-  const all = (c) => [...(c.spells.cantrips || []), ...(c.spells.prepared || []), ...(c.spells.known || [])];
+  const all = (c) => [...(c.spells.cantrips || []), ...(c.spells.prepared || []), ...(c.spells.known || []), ...(c.spells.granted || [])];
   const had = new Set(all(prev).map((x) => `${x.name}|${x.source}`.toLowerCase()));
   return all(next).filter((x) => !had.has(`${x.name}|${x.source}`.toLowerCase()));
 }
@@ -277,6 +292,7 @@ export function refreshFromSheet(ch, sheet) {
   next.feats = sheetFeats;
   next.sheetText = fresh.sheetText;
   next.derived.features = [];
+  next.spells.granted = [];   // granted spells are on the sheet now (in its spell list)
   next.details = { ...next.details, ...fresh.details };
   return { character: next, changes };
 }

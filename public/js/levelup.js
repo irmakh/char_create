@@ -9,7 +9,7 @@
   const ABN = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
   const id = new URLSearchParams(location.search).get('id');
   let data = null;
-  let choice = { class: null, hpMethod: 'average', subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] } };
+  let choice = { class: null, hpMethod: 'average', subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] }, mcSkills: [], featSkills: [], expertise: [] };
   const spellCache = {};
   const pickers = {};  // one spell picker per class (reused across redraws)
   const same = (a, b) => a && b && a.name === b.name && a.source === b.source;
@@ -28,7 +28,7 @@
 
     parts.push(panel('1. Which class gains the level?',
       el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(calc(240px*var(--fs,1)),1fr))' }, data.paths.map((p) => {
-        const b = opt(same(p, choice.class), () => { if (!p.ok) return; choice = { ...choice, class: { name: p.name, source: p.source }, subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] } }; for (const k in pickers) delete pickers[k]; render(); },
+        const b = opt(same(p, choice.class), () => { if (!p.ok) return; choice = { ...choice, class: { name: p.name, source: p.source }, subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] }, mcSkills: [], featSkills: [], expertise: [] }; for (const k in pickers) delete pickers[k]; render(); },
           el('strong', null, p.multiclass ? `${p.name} 1 (multiclass)` : `${p.name} ${p.newClassLevel}`),
           el('small', null, p.ok ? (p.multiclass ? 'Take level 1 of a new class.' : 'Keep going in your class.') : p.why));
         if (!p.ok) b.disabled = true;
@@ -56,9 +56,60 @@
 
       if (o.subclassChoice) {
         parts.push(panel(`Choose your ${o.subclassChoice.title}`, o.subclassChoice.options.length
-          ? el('div', { class: 'cc-pick' }, o.subclassChoice.options.map((s) => opt(same(s, choice.subclass), () => { choice.subclass = { name: s.name, source: s.source }; render(); }, el('strong', null, s.name), el('small', null, s.source))))
+          ? el('div', { class: 'cc-pick' }, o.subclassChoice.options.map((s) => opt(same(s, choice.subclass), () => {
+            // A subclass can bring its own spells and expertise: those choices start fresh.
+            choice.subclass = { name: s.name, source: s.source };
+            choice.spells = { cantrips: [], prepared: [] };
+            choice.expertise = [];
+            for (const k in pickers) delete pickers[k];
+            render();
+          }, el('strong', null, s.name), el('small', null, s.source))))
           : el('p', { class: 'cc-muted' }, 'No subclasses in the allowed books.')));
+        const picked = choice.subclass && o.bySubclass[`${choice.subclass.name}|${choice.subclass.source}`];
+        if (picked && picked.features.length) {
+          parts.push(panel(`${choice.subclass.name} features`, ...picked.features.map((f) => el('div', { class: 'lu-feature' }, el('strong', null, f.name), f.text ? el('div', { class: 'cc-muted cc-small' }, f.text) : null))));
+        }
       }
+
+      // Spells this level grants outright (domain, oath, patron… spells): always prepared, nothing to choose.
+      const pickedSub = choice.subclass && o.bySubclass[`${choice.subclass.name}|${choice.subclass.source}`];
+      const granted = [...(o.granted || []), ...((pickedSub && pickedSub.granted) || [])];
+      if (granted.length) {
+        parts.push(panel('Spells you gain (always prepared)', el('ul', { style: 'margin:0' }, granted.map((s) => el('li', null, `${s.name}${s.level !== null && s.level !== undefined ? ` (${s.level === 0 ? 'cantrip' : `level ${s.level}`})` : ''} · ${s.from}`)))));
+      }
+
+      // Skills: a multiclass skill, skills from the chosen feat, and expertise.
+      const featPick = choice.asi && choice.asi.mode === 'feat' && choice.asi.feat ? o.featOptions.find((f) => same(f, choice.asi.feat)) : null;
+      const featGrants = featPick && featPick.skills;
+      const expRule = {
+        count: ((o.expertise && o.expertise.count) || 0) + ((pickedSub && pickedSub.expertise && pickedSub.expertise.count) || 0) + ((featGrants && featGrants.expertise && featGrants.expertise.count) || 0),
+        from: (pickedSub && pickedSub.expertise && pickedSub.expertise.from) || (o.expertise && o.expertise.from) || null,
+      };
+      const skillRows = [];
+      const ALL = ['Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception', 'History', 'Insight', 'Intimidation', 'Investigation', 'Medicine', 'Nature', 'Perception', 'Performance', 'Persuasion', 'Religion', 'Sleight of Hand', 'Stealth', 'Survival'];
+      const owned = new Set(o.proficientSkills || []);
+      const chips = (key, rule, label, pool) => {
+        choice[key] = (choice[key] || []).filter((s) => pool.includes(s));
+        return el('div', { class: 'cc-field' }, `${label}: ${choice[key].length} of ${rule.count}`,
+          el('div', { class: 'lu-chips' }, pool.map((s) => {
+            const on = choice[key].includes(s);
+            return el('button', { type: 'button', 'aria-pressed': String(on), disabled: !on && choice[key].length >= rule.count ? true : null,
+              onclick: () => { if (on) choice[key] = choice[key].filter((x) => x !== s); else choice[key].push(s); render(); } }, s);
+          })));
+      };
+      if (!o.skillChoice) choice.mcSkills = [];
+      if (!(featGrants && featGrants.skills)) choice.featSkills = [];
+      const taken = () => new Set([...(choice.mcSkills || []), ...(choice.featSkills || [])]);
+      if (o.skillChoice) skillRows.push(chips('mcSkills', o.skillChoice, `${o.skillChoice.label} skill`, (o.skillChoice.from || ALL).filter((s) => !owned.has(s) && !(choice.featSkills || []).includes(s))));
+      if (featGrants && featGrants.skills) skillRows.push(chips('featSkills', featGrants.skills, `${featPick.name} skills${featGrants.skills.orTools ? ' (tools: add them in char-sheet)' : ''}`, (featGrants.skills.from || ALL).filter((s) => !owned.has(s) && !(choice.mcSkills || []).includes(s))));
+      if (!expRule.count) choice.expertise = [];
+      if (expRule.count) {
+        choice.expertise = (choice.expertise || []).slice(0, expRule.count);
+        const pool = [...owned, ...taken()].filter((s) => !(o.expertSkills || []).includes(s) && (!expRule.from || (featGrants && featGrants.expertise) || expRule.from.includes(s)));
+        skillRows.push(chips('expertise', expRule, `Expertise (double proficiency)${expRule.from ? ` — one of ${expRule.from.join(', ')}` : ''}`, [...new Set(pool)].sort()));
+      }
+      if (skillRows.length) parts.push(panel('Skills', ...skillRows));
+      else { choice.mcSkills = []; choice.featSkills = []; choice.expertise = []; }
 
       if (o.asi || o.boon) {
         const featMode = o.boon || choice.asi.mode === 'feat';
@@ -108,26 +159,30 @@
         parts.push(panel(o.boon ? 'Epic Boon' : 'Ability Score Improvement or a feat', ...items));
       }
 
-      if (o.spells.caster && (o.spells.cantrips || o.spells.prepared)) {
-        const list = spellCache[o.name + o.spells.maxLevel];
+      // Spells: the class's own casting, or the chosen/owned subclass's (Eldritch Knight, Arcane Trickster: Wizard list).
+      const sp = !o.spells.caster && pickedSub ? pickedSub.spells : o.spells;
+      if (sp.caster && (sp.cantrips || sp.prepared)) {
+        const cacheKey = `${sp.listClass}|${sp.maxLevel}`;
+        const list = spellCache[cacheKey];
+        const title = sp.fromSubclass ? `New spells (${sp.fromSubclass}: ${sp.listClass} list)` : 'New spells';
         if (!list) {
-          api('GET', `/api/build/spells?class=${encodeURIComponent(o.name)}&maxLevel=${o.spells.maxLevel}`).then((l) => { spellCache[o.name + o.spells.maxLevel] = l; render(); });
-          parts.push(panel('New spells', el('p', { class: 'cc-muted' }, 'Loading spells…')));
+          api('GET', `/api/build/spells?class=${encodeURIComponent(sp.listClass)}&maxLevel=${sp.maxLevel}`).then((l) => { spellCache[cacheKey] = l; render(); });
+          parts.push(panel(title, el('p', { class: 'cc-muted' }, 'Loading spells…')));
         } else {
-          // The picker keeps its own DOM (search focus, open details), so it is made once per class and reused.
-          const pkKey = `${o.name}|${o.spells.maxLevel}`;
+          // The picker keeps its own DOM (search focus, open details), so it is made once per spell setup and reused.
+          const pkKey = `${o.name}|${cacheKey}|${sp.cantrips}|${sp.prepared}`;
           if (!pickers[pkKey]) {
-            const have = new Set([...(data.character.spells.cantrips || []), ...(data.character.spells.prepared || []), ...(data.character.spells.known || [])].map((s) => `${s.name}|${s.source}`));
+            const have = new Set([...(data.character.spells.cantrips || []), ...(data.character.spells.prepared || []), ...(data.character.spells.known || []), ...(data.character.spells.granted || []), ...granted].map((s) => `${s.name}|${s.source}`));
             const groups = [
-              o.spells.cantrips ? { key: 'cantrips', label: 'New cantrips', max: o.spells.cantrips, test: (s) => s.level === 0 } : null,
-              o.spells.prepared ? { key: 'prepared', label: `New spells (up to level ${o.spells.maxLevel})`, max: o.spells.prepared, test: (s) => s.level >= 1 } : null,
+              sp.cantrips ? { key: 'cantrips', label: 'New cantrips', max: sp.cantrips, test: (s) => s.level === 0 } : null,
+              sp.prepared ? { key: 'prepared', label: `New spells (up to level ${sp.maxLevel})`, max: sp.prepared, test: (s) => s.level >= 1 } : null,
             ].filter(Boolean);
             pickers[pkKey] = window.CCSpellPicker({
               spells: list.filter((s) => !have.has(`${s.name}|${s.source}`) && groups.some((g) => g.test(s))),
               groups, chosen: choice.spells,
             });
           }
-          parts.push(panel('New spells', pickers[pkKey].el));
+          parts.push(panel(title, pickers[pkKey].el));
         }
       }
     }

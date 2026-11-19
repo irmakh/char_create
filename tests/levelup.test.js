@@ -56,7 +56,7 @@ describe('level up', () => {
   it('offers the class, multiclass options with requirements, and the next level’s features', async () => {
     const { opts } = await setup();
     const o = (await opts()).body;
-    expect(o.paths.map((p) => [p.name, p.ok])).toEqual([['Wizard', true], ['Fighter', true]]);
+    expect(o.paths.map((p) => [p.name, p.ok])).toEqual([['Wizard', true], ['Cleric', false], ['Fighter', true], ['Rogue', true]]); // Cleric needs Wisdom 13
     const wiz = o.options.find((x) => x.name === 'Wizard');
     expect(wiz.features.map((f) => f.name)).toEqual(['Scholar']);
     expect(wiz.hp).toMatchObject({ faces: 6, average: 4, conMod: 2 });
@@ -109,7 +109,7 @@ describe('level up', () => {
     expect(three.body.character.derived.features).toContain('Wizard 3: Evocation Savant');
     const o4 = (await opts()).body.options.find((x) => x.name === 'Wizard');
     expect(o4.asi).toBe(true);
-    expect(o4.featOptions.map((f) => f.name)).toEqual(['Grappler']);
+    expect(o4.featOptions.map((f) => f.name)).toEqual(['Grappler', 'Skill Expert', 'Skilled']);
     expect((await up({ class: W, asi: { mode: 'asi', increases: { int: 3 } } })).status).toBe(400);
     const four = await up({ class: W, asi: { mode: 'asi', increases: { int: 2 } } });
     expect(four.body.character.abilities.scores.int).toBe(19);
@@ -121,7 +121,7 @@ describe('level up', () => {
     await request(app).post('/api/homebrew').set('Cookie', dm).send({ kind: 'feat', name: 'Night Eyes', category: 'G', shown: true });
     await up({ class: W }); await up({ class: W, subclass: { name: 'Evoker', source: 'XPHB' } });
     const o4 = (await opts()).body.options.find((x) => x.name === 'Wizard');
-    expect(o4.featOptions.map((f) => [f.name, f.homemade])).toEqual([['Grappler', false], ['Night Eyes', true]]);
+    expect(o4.featOptions.map((f) => [f.name, f.homemade])).toEqual([['Grappler', false], ['Skill Expert', false], ['Skilled', false], ['Night Eyes', true]]);
     const ok = await up({ class: W, asi: { mode: 'feat', feat: { name: 'Night Eyes', source: 'Homemade' } } });
     expect(ok.body.character.feats.at(-1)).toMatchObject({ name: 'Night Eyes', from: 'Level 4' });
   });

@@ -54,7 +54,7 @@ describe('book import', () => {
       'Ability Score Improvement|Wizard|XPHB|4', 'Ability Score Improvement|Wizard|XPHB|8',
     ]);
     expect(rows.map((r) => r.type)).not.toContain('subspecies');
-    expect(rows.filter((r) => r.type === 'subclass').map((r) => r.key)).toEqual(['Evoker|Wizard|XPHB']);
+    expect(rows.filter((r) => r.type === 'subclass').map((r) => r.key)).toEqual(['Eldritch Knight|Fighter|XPHB', 'Evoker|Wizard|XPHB', 'Life Domain|Cleric|XPHB']); // 'Old School' (PHB) is not imported
     const spell = JSON.parse(db.prepare("SELECT data_json FROM entities WHERE type='spell' AND name='Magic Missile'").get().data_json);
     expect(spell._classes).toEqual([{ name: 'Wizard', source: 'XPHB' }]);
 

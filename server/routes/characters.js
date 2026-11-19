@@ -322,7 +322,7 @@ export function characterRoutes({ charsheet, db }) {
       return { sheet: out.sheet, changes: out.changes };
     }
     // An empty slot: the whole character goes in.
-    const spellObjs = spellObjectsFor(db, [...(ch.spells.cantrips || []), ...(ch.spells.prepared || []), ...(ch.spells.known || [])]);
+    const spellObjs = spellObjectsFor(db, [...(ch.spells.cantrips || []), ...(ch.spells.prepared || []), ...(ch.spells.known || []), ...(ch.spells.granted || [])]);
     return { sheet: mergeIntoSheet(sheet, toSheet(ch, spellObjs)), changes: ['the whole character (the sheet was empty)'] };
   }
 
