@@ -15,10 +15,15 @@
   function cardFor(c, user) {
     const [label, kind] = STATUS[c.status] || [c.status, ''];
     const built = !!c.cc;
+    const q = encodeURIComponent(c.charsheetId);
+    const act = (label, path, primary) => el('button', { type: 'button', class: primary ? 'lt-btn lt-btn-primary' : 'lt-btn', onclick: () => sync(path, c, user) }, label);
     const actions = built
-      ? [el('a', { class: 'lt-btn', href: `/wizard?id=${encodeURIComponent(c.charsheetId)}` }, 'Edit'),
-         el('a', { class: 'lt-btn', href: `/levelup?id=${encodeURIComponent(c.charsheetId)}` }, 'Level up')]
-      : [el('a', { class: 'lt-btn lt-btn-primary', href: `/wizard?id=${encodeURIComponent(c.charsheetId)}` }, 'Build character')];
+      ? [c.cc.level === 1 ? el('a', { class: 'lt-btn', href: `/wizard?id=${q}` }, 'Edit') : null,
+         el('a', { class: 'lt-btn', href: `/levelup?id=${q}` }, 'Level up'),
+         c.status === 'changed' ? act('Send to char-sheet', 'push', true) : null,
+         act('Download from char-sheet', 'download')]
+      : [el('a', { class: 'lt-btn lt-btn-primary', href: `/wizard?id=${q}` }, 'Build character'),
+         c.status === 'charsheet-only' ? act('Download from char-sheet', 'download') : null];
     return el('article', { class: 'lt-panel cc-card' },
       el('div', { style: 'display:flex;gap:var(--s3);align-items:center' },
         el('span', { class: 'cc-level', 'aria-label': built ? `Level ${c.cc.level}` : 'Not built' }, built ? String(c.cc.level) : '–'),
@@ -28,6 +33,18 @@
           user.role === 'dm' && !c.hasPassword ? el('div', { class: 'cc-muted cc-small' }, 'No password yet: the player chooses one on first sign-in') : null)),
       el('span', { class: 'cc-chip ' + kind }, label),
       el('div', { class: 'cc-card-foot' }, actions));
+  }
+
+  async function sync(path, c, user) {
+    if (path === 'download' && c.cc && !confirm(`Replace ${c.name}'s copy here with the sheet from char-sheet?`)) return;
+    showMsg($('msg'), path === 'push' ? 'Sending to char-sheet…' : 'Downloading from char-sheet…');
+    try {
+      await api('POST', `/api/characters/${encodeURIComponent(c.charsheetId)}/${path}`);
+      showMsg($('msg'), path === 'push' ? `${c.name} sent to char-sheet.` : `${c.name} downloaded from char-sheet.`, 'ok');
+      load(user);
+    } catch (err) {
+      showMsg($('msg'), err.message, 'err');
+    }
   }
 
   async function load(user) {
@@ -65,6 +82,8 @@
         }
       });
     }
+    const saved = new URLSearchParams(location.search).get('saved');
+    if (saved !== null) showMsg($('msg'), `${saved || 'Character'} saved.`, 'ok');
     load(user);
   });
 })();

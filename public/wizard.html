@@ -1,0 +1,69 @@
+<!doctype html>
+<!-- Written by Irmak Hakman — 2026-11-19 19:25 -->
+<html lang="en" class="lamplit" data-keep-template>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build character · Character Creator</title>
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/templates.css">
+<link rel="stylesheet" href="/css/app.css">
+<script src="/js/lib/template.js"></script>
+<style>
+.wz{display:flex; flex-wrap:wrap; gap:var(--s5); align-items:flex-start}
+.wz-side{flex:1 1 240px; max-width:100%; display:flex; flex-direction:column; gap:var(--s4)}
+.wz-steps{display:flex; flex-direction:column; background:var(--slate); border:1px solid var(--rule); border-radius:var(--r-md); overflow:hidden}
+.wz-steps button{display:flex; align-items:center; gap:10px; width:100%; text-align:left; border:0; border-bottom:1px solid var(--rule); border-radius:0; background:transparent; padding:var(--s2) var(--s3); font-weight:400}
+.wz-steps button[aria-current="step"]{background:var(--arc-fill); box-shadow:inset 3px 0 0 var(--arc)}
+.wz-steps .num{width:26px; height:26px; flex:none; border-radius:var(--r-full); display:grid; place-items:center; font-size:var(--t-sm); font-weight:700; border:1px solid var(--ash); color:var(--ash)}
+.wz-steps [aria-current="step"] .num{border-color:var(--arc); color:var(--arc)}
+.wz-steps .done .num{border-color:var(--verdigris); color:var(--verdigris)}
+.wz-steps .lbl{display:flex; flex-direction:column; line-height:1.25}
+.wz-steps .lbl small{color:var(--ash); font-size:var(--t-xs)}
+.wz-main{flex:999 1 560px; min-width:0; padding:var(--s5); display:flex; flex-direction:column; gap:var(--s4)}
+.wz-nav{display:flex; justify-content:space-between; gap:var(--s2); padding-top:var(--s4); border-top:1px solid var(--rule)}
+.wz-chips{display:flex; flex-wrap:wrap; gap:var(--s2)}
+.wz-chips button{border-radius:var(--r-full); font-size:var(--t-sm)}
+.wz-chips button[aria-pressed="true"]{border-color:var(--arc); background:var(--arc-fill)}
+.wz-chips button.given{border-color:var(--verdigris); background:var(--verdigris-fill); color:var(--verdigris)}
+.wz-table{width:100%; border-collapse:collapse; min-width:520px}
+.wz-table th{text-align:left; color:var(--ash); font-size:var(--t-sm); padding:var(--s2) var(--s3)}
+.wz-table td{padding:var(--s2) var(--s3); border-top:1px solid var(--rule)}
+.wz-table select, .wz-table input{font:inherit; color:var(--bone); background:var(--sunken); border:1px solid var(--rule-hi); border-radius:var(--r-sm); padding:6px 8px; min-height:40px; width:90px}
+.wz-mod{font-weight:700; color:var(--arc)}
+.wz-spell{display:flex; gap:var(--s2); align-items:flex-start; padding:var(--s2) var(--s3); border-bottom:1px solid var(--rule)}
+.wz-spell input{width:20px; height:20px; margin-top:3px; accent-color:var(--arc)}
+.wz-spells{max-height:420px; overflow-y:auto; border:1px solid var(--rule); border-radius:var(--r-md)}
+.wz-review{display:grid; grid-template-columns:repeat(auto-fill, minmax(calc(200px*var(--fs,1)), 1fr)); gap:var(--s3)}
+.wz-review div{display:flex; flex-direction:column; padding:var(--s3); background:var(--sunken); border:1px solid var(--rule); border-radius:var(--r-md)}
+.wz-review span{font-size:var(--t-sm); color:var(--ash); font-weight:600}
+.wz-review strong{color:var(--bone)}
+</style>
+</head>
+<body>
+<main class="cc-main" style="max-width:1240px">
+  <div class="cc-title">
+    <div>
+      <a href="/" class="cc-small" style="text-decoration:none;font-weight:600">Back to characters</a>
+      <h1 id="title">Build character</h1>
+    </div>
+    <span class="cc-muted cc-small" id="books"></span>
+  </div>
+  <div id="msg" class="cc-msg" role="alert"></div>
+  <div class="wz">
+    <aside class="wz-side">
+      <nav class="wz-steps" id="steps" aria-label="Steps"></nav>
+      <section class="cc-bar" style="flex-direction:column;align-items:flex-start" aria-label="So far">
+        <span class="cc-small cc-muted" style="font-weight:600">So far</span>
+        <span id="sofar"></span>
+      </section>
+    </aside>
+    <section class="wz-main lt-panel" id="main" aria-live="polite"></section>
+  </div>
+</main>
+<script src="/js/shell.js"></script>
+<script src="/js/wizard.js"></script>
+</body>
+</html>

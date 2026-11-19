@@ -85,6 +85,10 @@ export function characterRoutes({ charsheet, db }) {
   r.put('/:id/build', requireSignIn, async (req, res) => {
     if (!guard(req, res)) return;
     const user = req.session.user;
+    const existing = rowFor(user.campaignId, req.params.id);
+    if (existing && levelOf(JSON.parse(existing.data_json)) > 1 && !(req.body && req.body.restart)) {
+      return res.status(409).json({ error: 'This character is above level 1: saving a new level-1 build would undo its level ups.', code: 'LEVELED' });
+    }
     const ctx = buildContext(db, user.campaignId);
     const { errors, character } = checkDraft(ctx, req.body && req.body.draft, (cls) => classSpells(db, user.campaignId, cls, 1));
     if (errors.length) return res.status(400).json({ error: errors[0], errors, code: 'BAD_DRAFT' });

@@ -1,0 +1,320 @@
+// Written by Irmak Hakman — 2026-11-19 19:30
+// Creation wizard (level 1, 2024 rules). Each step offers only what the earlier choices, the campaign settings and
+// the allowed books permit; the server checks the finished draft again on save.
+
+(function () {
+  const { api, el, page, showMsg } = window.CC;
+  const $ = (id) => document.getElementById(id);
+  const AB = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+  const ABN = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+  const ARRAY = [15, 14, 13, 12, 10, 8];
+  const COST = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
+  const ALIGN = ['Lawful Good', 'Neutral Good', 'Chaotic Good', 'Lawful Neutral', 'Neutral', 'Chaotic Neutral', 'Lawful Evil', 'Neutral Evil', 'Chaotic Evil'];
+  const STEPS = ['Class', 'Background', 'Species', 'Ability scores', 'Skills', 'Equipment', 'Spells', 'Details', 'Review'];
+  const id = new URLSearchParams(location.search).get('id');
+
+  let o = null;          // options from the server
+  let d = {};            // the draft
+  let step = 0;
+  let spellCache = {};
+  const mod = (s) => Math.floor((s - 10) / 2);
+  const sg = (n) => (n >= 0 ? '+' + n : String(n));
+  const same = (a, b) => a && b && a.name === b.name && a.source === b.source;
+
+  const cls = () => o.classes.find((c) => same(c, d.class));
+  const bg = () => o.backgrounds.find((b) => same(b, d.background));
+  const sp = () => o.species.find((s) => same(s, d.species));
+  const skip = (i) => i === 6 && !(cls() && cls().caster);
+
+  function scores() {
+    const out = {};
+    for (const a of AB) out[a] = (Number((d.abilities.base || {})[a]) || 0) + (Number((d.abilities.bonus || {})[a]) || 0);
+    return out;
+  }
+
+  // ── Steps ────────────────────────────────────────────────────────────────
+  function opt(pressed, onclick, ...kids) { return el('button', { type: 'button', class: 'cc-opt', 'aria-pressed': String(!!pressed), onclick }, ...kids); }
+
+  function stepClass() {
+    if (!o.classes.length) return [el('p', null, 'No classes yet: the DM has to import a book (Books page) and allow it.')];
+    return [el('div', { class: 'cc-pick' }, o.classes.map((c) => opt(same(c, d.class), () => {
+      if (!same(c, d.class)) { d.class = { name: c.name, source: c.source }; d.skills = []; d.spells = { cantrips: [], prepared: [] }; suggestScores(); }
+      render();
+    }, el('strong', null, c.name), el('small', null, `d${c.hd} · ${c.primary}`),
+    el('small', { style: `color:var(${c.caster ? '--arc' : '--ash'})` }, c.caster ? 'Spellcaster' : 'No spells at level 1'),
+    c.source !== 'XPHB' ? el('small', null, c.source) : null)))];
+  }
+
+  function stepBackground() {
+    return [el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(calc(230px*var(--fs,1)),1fr))' }, o.backgrounds.map((b) => opt(same(b, d.background), () => {
+      if (!same(b, d.background)) { d.background = { name: b.name, source: b.source }; d.abilities.bonus = {}; d.skills = (d.skills || []).filter((s) => !b.skills.includes(s)); suggestBonus(); }
+      render();
+    }, el('span', { style: 'display:flex;justify-content:space-between;gap:8px' }, el('strong', null, b.name), el('span', { class: 'cc-chip ' + (b.homemade ? 'ok' : '') }, b.homemade ? 'Homemade' : b.source)),
+    el('small', null, 'Abilities: ' + b.abilities.map((a) => a.toUpperCase()).join(', ')),
+    el('small', null, 'Feat: ' + (b.feat ? b.feat.name : '–')),
+    el('small', null, 'Skills: ' + b.skills.join(', ')))))];
+  }
+
+  function stepSpecies() {
+    const out = [el('div', { class: 'cc-pick' }, o.species.map((s) => opt(same(s, d.species), () => {
+      if (!same(s, d.species)) { d.species = { name: s.name, source: s.source }; d.speciesVersion = null; d.speciesSkills = []; d.speciesFeat = null; }
+      render();
+    }, el('strong', null, s.name), el('small', null, `${s.size} · speed ${s.speed} ft${s.darkvision ? ` · darkvision ${s.darkvision} ft` : ''}`),
+    el('small', { style: 'color:var(--arc)' }, [s.versions.length ? 'Choose a lineage' : '', s.originFeat ? 'Extra origin feat' : '', s.skillChoice ? 'Skill choice' : ''].filter(Boolean).join(' · ') || ' '))))];
+    const s = sp();
+    if (s) {
+      out.push(el('p', { class: 'cc-muted', style: 'margin:0' }, 'Traits: ' + (s.traits.join(', ') || '–')));
+      const grid = el('div', { class: 'cc-form-grid' });
+      if (s.versions.length) grid.append(select(`${s.name} option`, s.versions.map((v) => [v, v]), d.speciesVersion, (v) => { d.speciesVersion = v; render(); }));
+      if (s.originFeat) grid.append(select('Origin feat', o.originFeats.map((f, i) => [String(i), `${f.name} (${f.homemade ? 'homemade' : f.source})`]),
+        String(o.originFeats.findIndex((f) => same(f, d.speciesFeat))), (v) => { const f = o.originFeats[Number(v)]; d.speciesFeat = f ? { name: f.name, source: f.source } : null; render(); }));
+      if (grid.children.length) out.push(grid);
+    }
+    return out;
+  }
+
+  function select(label, pairs, value, onchange) {
+    const s = el('select', null, el('option', { value: '' }, 'Choose'), ...pairs.map(([v, l]) => el('option', { value: v, selected: v === value ? true : null }, l)));
+    s.addEventListener('change', () => onchange(s.value));
+    return el('label', { class: 'cc-field' }, label, s);
+  }
+
+  function suggestScores() {
+    const c = cls();
+    if (!c || d.abilities.method !== 'standardArray') return;
+    d.abilities.base = {};
+    c.priority.forEach((a, i) => { d.abilities.base[a] = ARRAY[i]; });
+  }
+  function suggestBonus() {
+    const b = bg(), c = cls();
+    if (!b) return;
+    const order = c ? c.priority.filter((a) => b.abilities.includes(a)) : b.abilities;
+    d.abilities.bonus = { [order[0]]: 2, [order[1]]: 1 };
+  }
+
+  function stepAbilities() {
+    const m = o.settings.abilityMethods;
+    const methods = [['standardArray', 'Standard array'], ['pointBuy', 'Point buy'], ['rolled', 'Rolled']];
+    const tabs = el('div', { class: 'wz-chips', role: 'tablist' }, methods.map(([k, l]) => el('button', {
+      type: 'button', role: 'tab', 'aria-pressed': String(d.abilities.method === k), disabled: m[k] ? null : true,
+      onclick: () => { d.abilities.method = k; d.abilities.base = k === 'pointBuy' ? { str: 8, dex: 8, con: 8, int: 8, wis: 8, cha: 8 } : {}; if (k === 'standardArray') suggestScores(); render(); },
+    }, m[k] ? l : `${l} (off in this campaign)`)));
+    const b = bg();
+    const base = d.abilities.base || {};
+    const used = Object.values(base).map(Number);
+    const rows = AB.map((a) => {
+      let input;
+      if (d.abilities.method === 'standardArray') {
+        input = el('select', { 'aria-label': `${ABN[a]} base score` }, el('option', { value: '' }, '–'),
+          ...ARRAY.map((v) => el('option', { value: String(v), selected: Number(base[a]) === v ? true : null, disabled: used.includes(v) && Number(base[a]) !== v ? true : null }, String(v))));
+        input.addEventListener('change', () => { base[a] = input.value ? Number(input.value) : undefined; d.abilities.base = base; render(); });
+      } else {
+        const [min, max] = d.abilities.method === 'pointBuy' ? [8, 15] : [3, 18];
+        input = el('input', { type: 'number', min: String(min), max: String(max), value: base[a] ?? '', 'aria-label': `${ABN[a]} base score` });
+        input.addEventListener('change', () => { base[a] = Math.min(max, Math.max(min, Number(input.value) || min)); d.abilities.base = base; render(); });
+      }
+      const bonus = Number((d.abilities.bonus || {})[a]) || 0;
+      const total = (Number(base[a]) || 0) + bonus;
+      return el('tr', null, el('td', null, el('strong', null, ABN[a])), el('td', null, input),
+        el('td', { class: 'cc-muted' }, bonus ? '+' + bonus : (b && b.abilities.includes(a) ? '+0' : '')),
+        el('td', null, el('strong', null, base[a] ? String(total) : '–')), el('td', { class: 'wz-mod' }, base[a] ? sg(mod(total)) : ''));
+    });
+    const out = [tabs];
+    if (d.abilities.method === 'pointBuy') {
+      const spent = AB.reduce((n, a) => n + (COST[base[a]] ?? 99), 0);
+      out.push(el('p', { style: 'margin:0' }, 'Points left: ', el('strong', { style: `color:var(${27 - spent < 0 ? '--blood' : '--arc'})` }, String(27 - spent)), ' of 27'));
+    }
+    if (d.abilities.method === 'rolled') {
+      out.push(el('button', { type: 'button', class: 'lt-btn', onclick: () => {
+        const roll = () => { const r = [1, 2, 3, 4].map(() => 1 + Math.floor(Math.random() * 6)).sort((x, y) => x - y); return r[1] + r[2] + r[3]; };
+        d.abilities.base = Object.fromEntries(AB.map((a) => [a, roll()])); render();
+      } }, 'Roll 4d6 (drop lowest) for me'));
+    }
+    if (b) {
+      const pattern = Object.values(d.abilities.bonus || {}).filter(Boolean).sort().join();
+      out.push(el('div', { class: 'cc-field' }, `Background ${b.name}: +2 and +1, or +1 to all three of ${b.abilities.map((a) => ABN[a]).join(', ')}`,
+        el('div', { class: 'wz-chips' },
+          el('button', { type: 'button', 'aria-pressed': String(pattern === '1,1,1'), onclick: () => { d.abilities.bonus = Object.fromEntries(b.abilities.map((a) => [a, 1])); render(); } }, '+1 / +1 / +1'),
+          ...b.abilities.map((a2) => b.abilities.filter((x) => x !== a2).map((a1) => el('button', {
+            type: 'button', 'aria-pressed': String(d.abilities.bonus[a2] === 2 && d.abilities.bonus[a1] === 1),
+            onclick: () => { d.abilities.bonus = { [a2]: 2, [a1]: 1 }; render(); },
+          }, `+2 ${a2.toUpperCase()} / +1 ${a1.toUpperCase()}`))).flat())));
+    }
+    out.push(el('div', { style: 'overflow-x:auto;border:1px solid var(--rule);border-radius:var(--r-md)' },
+      el('table', { class: 'wz-table' }, el('thead', null, el('tr', null, ...['Ability', 'Base', 'Background', 'Score', 'Modifier'].map((h) => el('th', null, h)))), el('tbody', null, rows))));
+    return out;
+  }
+
+  function chipList(all, chosen, given, max, onToggle) {
+    return el('div', { class: 'wz-chips' }, all.map((s) => {
+      const isGiven = given.includes(s);
+      return el('button', {
+        type: 'button', class: isGiven ? 'given' : null, disabled: isGiven ? true : null, 'aria-pressed': String(isGiven || chosen.includes(s)),
+        onclick: () => { const i = chosen.indexOf(s); if (i >= 0) chosen.splice(i, 1); else if (chosen.length < max) chosen.push(s); onToggle(); },
+      }, isGiven ? `${s} (have it)` : s);
+    }));
+  }
+
+  function stepSkills() {
+    const c = cls(), b = bg(), s = sp();
+    if (!c || !b) return [el('p', null, 'Choose a class and a background first.')];
+    const given = b.skills;
+    const out = [];
+    if (c.skillChoice) {
+      d.skills = (d.skills || []).filter((x) => !given.includes(x));
+      const from = c.skillChoice.from || o.skills;
+      out.push(el('p', { style: 'margin:0' }, `From ${b.name}: `, el('strong', { style: 'color:var(--verdigris)' }, given.join(' and ')),
+        `. Choose ${c.skillChoice.count - d.skills.length} more from the ${c.name} list.`));
+      out.push(chipList(from, d.skills, given, c.skillChoice.count, render));
+    }
+    if (s && s.skillChoice) {
+      d.speciesSkills = (d.speciesSkills || []).filter((x) => !given.includes(x) && !d.skills.includes(x));
+      out.push(el('p', { style: 'margin:0' }, `${s.name}: choose ${s.skillChoice.count}.`));
+      out.push(chipList((s.skillChoice.from || o.skills).filter((x) => !d.skills.includes(x)), d.speciesSkills, given, s.skillChoice.count, render));
+    }
+    return out;
+  }
+
+  function stepEquipment() {
+    const c = cls();
+    return [el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(calc(260px*var(--fs,1)),1fr))' },
+      opt(d.equipment === 'A', () => { d.equipment = 'A'; render(); }, el('strong', null, 'Starting gear'), el('small', null, (c && c.equipment) || 'Your class starting equipment, plus your background gear.')),
+      opt(d.equipment === 'B', () => { d.equipment = 'B'; render(); }, el('strong', null, 'Gold'), el('small', null, 'Gold instead of the gear, to buy your own. The amount comes from the class and background.')))];
+  }
+
+  function stepSpells() {
+    const c = cls();
+    if (!c || !c.caster) return [el('p', { class: 'cc-bar cc-muted' }, `A level 1 ${c ? c.name : 'character'} has no class spells, so this step is skipped.`)];
+    const list = spellCache[c.name];
+    if (!list) {
+      api('GET', `/api/build/spells?class=${encodeURIComponent(c.name)}`).then((l) => { spellCache[c.name] = l; render(); }).catch((e) => showMsg($('msg'), e.message, 'err'));
+      return [el('p', { class: 'cc-muted' }, 'Loading spells…')];
+    }
+    const group = (lvl, key, max, label) => {
+      const chosen = d.spells[key];
+      const items = list.filter((x) => x.level === lvl);
+      return el('div', { class: 'cc-field' }, `${label}: ${chosen.length} of ${max}`,
+        items.length ? el('div', { class: 'wz-spells' }, items.map((x) => {
+          const on = chosen.some((y) => same(y, x));
+          const cb = el('input', { type: 'checkbox', checked: on ? true : null, disabled: !on && chosen.length >= max ? true : null });
+          cb.addEventListener('change', () => {
+            const i = chosen.findIndex((y) => same(y, x));
+            if (i >= 0) chosen.splice(i, 1); else if (chosen.length < max) chosen.push({ name: x.name, source: x.source });
+            render();
+          });
+          return el('label', { class: 'wz-spell' }, cb, el('span', null, el('strong', { style: 'color:var(--bone)' }, x.name), el('span', { class: 'cc-muted' }, ` · ${x.source}`), el('br'), el('span', { class: 'cc-muted cc-small', style: 'font-weight:400' }, x.text.slice(0, 220))));
+        })) : el('p', { class: 'cc-muted' }, 'None in the allowed books.'));
+    };
+    return [c.cantrips ? group(0, 'cantrips', c.cantrips, 'Cantrips') : null, c.prepared ? group(1, 'prepared', c.prepared, 'Level 1 spells') : null];
+  }
+
+  function stepDetails() {
+    const text = (key, label, attrs) => { const i = el('input', { type: 'text', value: d[key] || '', ...attrs }); i.addEventListener('input', () => { d[key] = i.value; sofar(); }); return el('label', { class: 'cc-field' }, label, i); };
+    const area = (key, label) => { const t = el('textarea', { rows: '4' }); t.value = d[key] || ''; t.addEventListener('input', () => { d[key] = t.value; }); return el('label', { class: 'cc-field' }, label, t); };
+    return [el('div', { class: 'cc-form-grid' }, text('name', 'Character name', { maxlength: '100' }),
+      select('Alignment', ALIGN.map((a) => [a, a]), d.alignment, (v) => { d.alignment = v; }),
+      text('languages', 'Languages', { placeholder: 'Common and two more of your choice' })),
+    area('appearance', 'Appearance'), area('backstory', 'Backstory')];
+  }
+
+  function stepReview() {
+    const c = cls(), b = bg(), s = sp();
+    const sc = scores();
+    const hp = c ? Math.max(1, c.hd + mod(sc.con || 10)) : '–';
+    const best = c ? c.priority[0] : 'int';
+    const items = [
+      ['Name', d.name || '–'], ['Class', c ? `${c.name} 1` : '–'], ['Background', b ? `${b.name}${b.feat ? ' · ' + b.feat.name : ''}` : '–'],
+      ['Species', s ? s.name + (d.speciesVersion ? ` (${d.speciesVersion})` : '') : '–'], ['Hit points', String(hp)],
+      [ABN[best], sc[best] ? `${sc[best]} (${sg(mod(sc[best]))})` : '–'],
+      ['Skills', [...(b ? b.skills : []), ...(d.skills || []), ...(d.speciesSkills || [])].join(', ') || '–'],
+      ['Spells', [...d.spells.cantrips, ...d.spells.prepared].map((x) => x.name).join(', ') || '–'],
+    ];
+    return [el('div', { class: 'wz-review' }, items.map(([k, v]) => el('div', null, el('span', null, k), el('strong', null, v)))),
+      el('div', { class: 'cc-actions' },
+        el('button', { type: 'button', class: 'lt-btn', onclick: () => save(false) }, 'Save in Character Creator'),
+        el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => save(true) }, 'Save and send to char-sheet'))];
+  }
+
+  const RENDER = [stepClass, stepBackground, stepSpecies, stepAbilities, stepSkills, stepEquipment, stepSpells, stepDetails, stepReview];
+  const HINTS = [
+    'Your class decides hit points, skills, spells and most of what comes next.',
+    'Your background gives ability score increases, an origin feat and two skills.',
+    'Your species gives traits like speed, senses and resistances. Some ask for one more choice.',
+    'Set your six ability scores, then add your background increases.',
+    'Skills from your background are already yours. Choose the rest from your class list.',
+    'Take your class starting gear, or gold to buy your own.',
+    'Choose cantrips and level 1 spells from your class list.',
+    'Name, alignment, languages and the story of your character.',
+    'Check everything, then save it here or send it straight to char-sheet.',
+  ];
+
+  function notes() {
+    const c = cls();
+    return [d.class && d.class.name, d.background && d.background.name, d.species && d.species.name,
+      ({ standardArray: 'Standard array', pointBuy: 'Point buy', rolled: 'Rolled' })[d.abilities.method] || '',
+      c && c.skillChoice ? `${(d.skills || []).length} of ${c.skillChoice.count} chosen` : '',
+      d.equipment === 'A' ? 'Starting gear' : d.equipment === 'B' ? 'Gold' : '',
+      c && c.caster ? `${d.spells.cantrips.length + d.spells.prepared.length} chosen` : 'Skipped (no spells)',
+      d.name || '', ''];
+  }
+
+  function sofar() {
+    $('sofar').textContent = [d.class && d.class.name, d.background && d.background.name, d.species && d.species.name].filter(Boolean).join(' · ') || 'Nothing chosen yet';
+  }
+
+  function go(i) {
+    while (i > 0 && i < STEPS.length - 1 && skip(i)) i += i > step ? 1 : -1;
+    step = Math.max(0, Math.min(STEPS.length - 1, i));
+    render();
+    $('main').focus();
+  }
+
+  function render() {
+    const n = notes();
+    $('steps').replaceChildren(...STEPS.map((name, i) => el('button', {
+      type: 'button', class: i < step ? 'done' : null, 'aria-current': i === step ? 'step' : null, disabled: skip(i) ? true : null, onclick: () => go(i),
+    }, el('span', { class: 'num' }, String(i + 1)), el('span', { class: 'lbl' }, name, el('small', null, n[i] || ' ')))));
+    let next = step + 1; while (next < STEPS.length - 1 && skip(next)) next++;
+    $('main').replaceChildren(
+      el('div', null, el('span', { class: 'cc-small cc-muted', style: 'font-weight:600' }, `Step ${step + 1} of ${STEPS.length}`), el('h2', null, STEPS[step]), el('p', { class: 'cc-muted', style: 'margin:0' }, HINTS[step])),
+      ...RENDER[step]().filter(Boolean),
+      el('div', { class: 'wz-nav' },
+        el('button', { type: 'button', class: 'lt-btn', disabled: step === 0 ? true : null, onclick: () => go(step - 1) }, 'Back'),
+        step < STEPS.length - 1 ? el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => go(step + 1) }, `Next: ${STEPS[next]}`) : el('span')));
+    sofar();
+  }
+
+  async function save(send) {
+    showMsg($('msg'), 'Saving…');
+    try {
+      await api('PUT', `/api/characters/${encodeURIComponent(id)}/build`, { draft: d });
+      if (send) await api('POST', `/api/characters/${encodeURIComponent(id)}/push`);
+      location.href = '/?saved=' + encodeURIComponent(d.name || '');
+    } catch (err) {
+      showMsg($('msg'), err.code === 'BAD_DRAFT' && err.message ? `Not saved: ${err.message}` : err.message, 'err');
+    }
+  }
+
+  page({ active: 'characters' }).then(async (user) => {
+    if (!user) return;
+    if (!id) { showMsg($('msg'), 'No character chosen. Open the wizard from the Characters page.', 'err'); return; }
+    try {
+      const [opts, cur] = await Promise.all([api('GET', '/api/build/options'), api('GET', `/api/characters/${encodeURIComponent(id)}`)]);
+      o = opts;
+      $('books').textContent = o.books.length ? `Books allowed in this campaign: ${o.books.join(', ')}` : 'No books allowed yet';
+      const saved = cur.character && cur.character.draft;
+      d = saved ? JSON.parse(JSON.stringify(saved)) : {};
+      const firstMethod = ['standardArray', 'pointBuy', 'rolled'].find((k) => o.settings.abilityMethods[k]);
+      d.abilities = d.abilities || { method: firstMethod, base: {}, bonus: {} };
+      if (!o.settings.abilityMethods[d.abilities.method]) d.abilities = { method: firstMethod, base: {}, bonus: {} };
+      d.spells = d.spells || { cantrips: [], prepared: [] };
+      d.skills = d.skills || [];
+      if (cur.character) $('title').textContent = `Edit ${cur.character.name}`;
+      if (cur.character && !saved) showMsg($('msg'), 'This character came from char-sheet; building it again here starts from level 1.', '');
+      $('main').tabIndex = -1;
+      render();
+    } catch (err) {
+      showMsg($('msg'), err.message, 'err');
+    }
+  });
+})();
