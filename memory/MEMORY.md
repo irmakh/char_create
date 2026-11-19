@@ -44,9 +44,11 @@
 - Owned skills at level up (2026-11-20): Keen Mind/Observant (text: already proficient -> Expertise) offer owned skills, which become Expertise; skill/expertise choices shrink to what is left and never block; fixed skill grants (Boon of Skill) applied automatically.
 - Spell library links (2026-11-20): sends set libId on sheet spells by name + book (first word of book, e.g. XPHB p245) from char-sheet GET /api/spells; spells missing from the campaign library are imported (POST /api/spells/import) from cc data first; linked/book-less spells untouched. User asked to REMOVE the lower-level send refusal: deltas are sent in either direction (shown in the confirmation window).
 - Older copy sends (user, 2026-11-20): after restoring only the cc copy from a version, the next send writes that version full char-sheet snapshot (ch.restoredFrom), plus level ups made since; cleared after the send. Without a snapshot, a lower-level send removes class/subclass/feature lines/feats (Level N)/skills/spells of the removed levels.
+- Feat grants (2026-11-20): server/lib/rules/featgrants.js reads feat/background tools, skills-or-tools and additionalSpells; picks checked by checkFeatPicks; UI public/js/lib/featpicks.js (wizard Origin feat step, level up). Feat spells stored in ch.spells.granted with kind feat (sheet: source feat, always prepared, uses 1/long rest + noSlot for level 1+). Sends use charsheet.saveCharacter = PATCH of changed keys (char-sheet broadcasts keys, open sheets reload them); full PUT only when a key must be removed, for imports and version restores, or when PATCH is missing. cc cannot send over char-sheet websocket (server-to-client only).
 
 ## Learned Behaviors
 - Fixture tests are not enough for 5etools: always dry-run new rules code against real data in an in-memory DB (found _versions templates and empty 2024 multiclassing requirements that way, 2026-11-19).
+- Host port 3100 maps to the dev container port 3000 (where a local cc dev server may run); a test harness on container 3100 is not reachable from the host browser. For UI checks use a throwaway jsdom in container /tmp against a harness, never the Playwright Node process (blocked).
 
 ## Current Projects
 
