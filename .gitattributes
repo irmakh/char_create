@@ -1,0 +1,8 @@
+# Written by Irmak Hakman — 2026-11-19 15:30
+# Keep text files with LF in the repo (the dev container is Linux); never touch binaries.
+* text=auto eol=lf
+*.db binary
+*.sqlite binary
+*.png binary
+*.jpg binary
+*.pdf binary

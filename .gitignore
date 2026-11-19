@@ -1,0 +1,19 @@
+# Written by Irmak Hakman — 2026-11-19 15:30
+# Dependencies
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# Scratch and secrets
+.tmp/
+.env
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Browser test logs and snapshots (Playwright)
+.playwright-mcp/

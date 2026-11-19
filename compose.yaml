@@ -1,0 +1,35 @@
+# Written by Irmak Hakman — 2026-11-19 15:30
+# Docker-only dev setup. The repo folder is bind-mounted at /work.
+#   docker build -t cc-dev docker/dev       build the image (compose's bake has failed on this PC before)
+#   docker compose up -d --wait dev        start the dev container (first run builds the venv)
+#   docker compose exec dev <command>      run any project command, e.g.
+#       docker compose exec dev .venv/bin/python tools/memory/memory_read.py --format markdown
+
+name: cc
+
+services:
+  dev:
+    build: docker/dev
+    image: cc-dev
+    init: true
+    working_dir: /work
+    volumes:
+      - .:/work
+      - venv:/work/.venv                          # Linux-side venv (fast, symlinks work)
+      - node_modules:/work/node_modules           # Linux-side node_modules (native modules such as SQLite bindings)
+      - home:/root                                # git login, caches (fastembed model)
+    environment:
+      # Local time for the memory logs and file headers (POSIX form, no tzdata needed): UTC+3 like the Windows PC.
+      TZ: ${CC_TZ:-<+03>-3}
+    ports:
+      - "${CC_APP_PORT:-3100}:3000"              # the app, once it exists (args/app.yaml app.port); host 3100 because char-sheet uses 3000
+    healthcheck:                                  # ready once the entrypoint has set up .venv
+      test: ["CMD", "test", "-f", "/work/.venv/.requirements-hash"]
+      interval: 5s
+      start_period: 15m
+      start_interval: 5s
+
+volumes:
+  venv:
+  node_modules:
+  home:

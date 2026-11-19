@@ -1,0 +1,23 @@
+# Written by Irmak Hakman — 2026-11-19 15:30
+# Tools layer: Python dependencies. The dev container builds .venv from this file.
+
+# --- Memory tools (tools/memory/) ---
+
+# Local vector embeddings (no API key needed); BAAI/bge-small-en-v1.5 ONNX model, downloaded on first run (~22MB)
+fastembed==0.3.6
+
+# ONNX runtime pinned to 1.18.1: 1.19+ had a DLL init failure on Windows (WinError 1114). Test before upgrading.
+onnxruntime==1.18.1
+
+# Load .env files for API keys / config
+python-dotenv==1.1.0
+
+# Read args/*.yaml
+PyYAML==6.0.2
+
+# fastembed 0.3.6 requires pillow <11
+Pillow==10.4.0
+
+# --- Optional ---
+# Better BM25 for hybrid_search.py (falls back to built-in impl if absent)
+# rank-bm25
