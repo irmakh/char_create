@@ -42,3 +42,10 @@ passwords would lock **everyone** using cc.
 Asked for: char-sheet trusts a client address forwarded by cc (e.g. an `X-Forwarded-For`-style header) **only** when
 the request also carries a shared secret that cc and char-sheet both know (an env var on each side), and uses that
 address for the lockout and the captcha rate limit. Without the secret, the header is ignored.
+
+### 2. Certificate renewal and port 80 — [done, already in char-sheet]
+
+Checked 2026-11-19: char-sheet's port-80 server already serves Let's Encrypt challenge files from `ACME_WEBROOT`
+(default `Application/acme`), and `TRUST_PROXY=1` makes it trust forwarded addresses behind a proxy. No change
+needed. The Caddy plan (`context/caddy_plan.md`) uses `TRUST_PROXY=1`; it also lets cc forward each user's address,
+which solves request 1 without a char-sheet code change.
