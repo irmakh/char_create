@@ -26,6 +26,7 @@
 - Campaign settings allowed books (user, 2026-11-19): chosen by book code from the books already imported into Character Creator; the settings screen never fetches from 5etools.
 - Decided 2026-11-19: theme + UI size picker like char-sheet (21 templates, 6 sizes, per person; copy its templates.css/template.js approach). DM can add homemade feats and backgrounds per campaign; players pick them in character creation and level up.
 - char-sheet has NO user accounts (2026-11-19): DM password per campaign, password per character, super-admin password. cc login = campaign + DM or character password + char-sheet captcha (shown by cc). DM creates empty character slots for players; player signs in to the slot, builds it in cc, cc PUTs it. Campaign DM manages settings, books, homemade. 2024 books = published >= XPHB date, Universes Beyond excluded. API details: context/charsheet_api_requests.md.
+- PRODUCTION (decided 2026-11-19): https://cc.kimse.me:8443 on the char-sheet server 89.168.88.208, app at /home/ubuntu/hdd1/cc (no GOTCHA files), DB /home/ubuntu/hdd1/cc-data/cc.db, HTTPS itself on 8443 (char-sheet holds 443/80), certbot standalone while char-sheet stopped. Claude uploads with tools/deploy/upload.sh (pscp) when asked; ALL server commands are the user (remote md5 check was blocked by permissions). Steps: context/deploy.md.
 
 ## Learned Behaviors
 - Fixture tests are not enough for 5etools: always dry-run new rules code against real data in an in-memory DB (found _versions templates and empty 2024 multiclassing requirements that way, 2026-11-19).
