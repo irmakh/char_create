@@ -65,12 +65,31 @@ function backgroundOption(b, feats) {
   };
 }
 
+// _versions holds named versions ("Elf; Drow Lineage") or a template with implementations
+// ({ _abstract: { name: "Dragonborn ({{color}})" }, _implementations: [{ _variables: { color: "Black" } }] }).
+export function speciesVersions(s) {
+  const out = [];
+  for (const v of s._versions || []) {
+    if (v && typeof v.name === 'string') {
+      out.push(v.name.split(';').slice(1).join(';').trim() || v.name);
+    } else if (v && v._abstract && Array.isArray(v._implementations)) {
+      const tpl = String(v._abstract.name || s.name);
+      for (const impl of v._implementations) {
+        const vars = impl._variables || {};
+        const name = tpl.replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? '');
+        out.push(name.replace(new RegExp(`^${s.name}\\s*`), '').replace(/^\((.*)\)$/, '$1').trim() || name);
+      }
+    }
+  }
+  return out.filter(Boolean);
+}
+
 function speciesOption(s) {
   const speed = typeof s.speed === 'number' ? s.speed : (s.speed && s.speed.walk) || 30;
   const originFeat = (s.feats || []).some((f) => f.anyFromCategory && [].concat(f.anyFromCategory.category).includes('O'));
   return {
     name: s.name, source: s.source, size: (s.size || []).join(' or '), speed, darkvision: s.darkvision || 0,
-    versions: (s._versions || []).map((v) => v.name.split(';').slice(1).join(';').trim() || v.name).filter(Boolean),
+    versions: speciesVersions(s),
     skillChoice: skillChoice(s.skillProficiencies),
     originFeat,
     traits: (s.entries || []).filter((e) => e && e.name).map((e) => e.name),

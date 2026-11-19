@@ -56,6 +56,14 @@ describe('wizard options', () => {
   });
 });
 
+describe('species versions', () => {
+  it('reads named versions and template versions', async () => {
+    const { speciesVersions } = await import('../server/lib/rules/build.js');
+    expect(speciesVersions({ name: 'Elf', _versions: [{ name: 'Elf; Drow Lineage' }] })).toEqual(['Drow Lineage']);
+    expect(speciesVersions({ name: 'Dragonborn', _versions: [{ _abstract: { name: 'Dragonborn ({{color}})' }, _implementations: [{ _variables: { color: 'Black' } }, { _variables: { color: 'Gold' } }] }] })).toEqual(['Black', 'Gold']);
+  });
+});
+
 describe('saving a build', () => {
   it('checks and saves a level-1 character with derived numbers', async () => {
     const { app, dm } = await setup();

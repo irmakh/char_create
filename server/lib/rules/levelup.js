@@ -22,16 +22,30 @@ export function maxSpellLevel(progression, level) {
 }
 
 // multiclassing.requirements: { int: 13 } or { or: [{ str: 13, dex: 13 }] } (any one of them).
+// Derived form (anyOf): one of the alternatives, each needing all its scores.
 export function meetsRequirement(req, scores) {
   if (!req) return true;
+  if (req.anyOf) return req.anyOf.some((alt) => Object.entries(alt).every(([k, v]) => (scores[k] || 0) >= v));
   const all = Object.entries(req).filter(([k]) => k !== 'or').every(([k, v]) => (scores[k] || 0) >= v);
   const any = !req.or || req.or.some((alt) => Object.entries(alt).some(([k, v]) => (scores[k] || 0) >= v));
   return all && any;
 }
-const reqText = (req) => (!req ? '' : [
-  ...Object.entries(req).filter(([k]) => k !== 'or').map(([k, v]) => `${ABILITY_NAMES[k]} ${v}`),
-  ...(req.or || []).map((alt) => Object.entries(alt).map(([k, v]) => `${ABILITY_NAMES[k]} ${v}`).join(' or ')),
-].join(', '));
+const reqText = (req) => (!req ? '' : req.anyOf
+  ? req.anyOf.map((alt) => Object.entries(alt).map(([k, v]) => `${ABILITY_NAMES[k]} ${v}`).join(' and ')).join(' or ')
+  : [
+    ...Object.entries(req).filter(([k]) => k !== 'or').map(([k, v]) => `${ABILITY_NAMES[k]} ${v}`),
+    ...(req.or || []).map((alt) => Object.entries(alt).map(([k, v]) => `${ABILITY_NAMES[k]} ${v}`).join(' or ')),
+  ].join(', '));
+
+// The class's own requirement, or (2024 rule, when the data leaves it empty) 13 in its primary ability:
+// primaryAbility [{ str: true }, { dex: true }] = Strength or Dexterity; [{ dex: true, wis: true }] = both.
+export function requirementOf(classData) {
+  const req = classData && classData.multiclassing && classData.multiclassing.requirements;
+  if (req && Object.keys(req).length) return req;
+  const prim = (classData && classData.primaryAbility) || [];
+  if (!prim.length) return null;
+  return { anyOf: prim.map((o) => Object.fromEntries(Object.keys(o).filter((k) => o[k]).map((k) => [k, 13]))) };
+}
 
 function classFeaturesAt(db, codes, cls, level) {
   return rows(db, 'classFeature', codes, `AND json_extract(data_json, '$.className') = ? AND json_extract(data_json, '$.level') = ?`, [cls.name, level])
@@ -76,11 +90,11 @@ export function levelUpOptions(db, campaignId, ch) {
   if (settings.multiclass) {
     const ownOk = ch.classes.every((own) => {
       const data = classes.find((c) => c.name === own.name && c.source === own.source);
-      return meetsRequirement(data && data.multiclassing && data.multiclassing.requirements, scores);
+      return meetsRequirement(requirementOf(data), scores);
     });
     for (const c of classes) {
       if (ch.classes.some((own) => own.name === c.name)) continue;
-      const req = c.multiclassing && c.multiclassing.requirements;
+      const req = requirementOf(c);
       const ok = ownOk && meetsRequirement(req, scores);
       paths.push({ name: c.name, source: c.source, newClassLevel: 1, multiclass: true, ok, why: ok ? '' : `Needs ${reqText(req) || 'the requirements'}${ownOk ? '' : ' and 13 in your current class’s main ability'}` });
     }

@@ -35,6 +35,16 @@ describe('level up helpers', () => {
     expect([1, 5, 9].map((l) => maxSpellLevel('half', l))).toEqual([1, 2, 3]);
     expect(maxSpellLevel(undefined, 5)).toBe(0);
   });
+  it('falls back to 13 in the primary ability when the data has no requirement (2024)', async () => {
+    const { requirementOf } = await import('../server/lib/rules/levelup.js');
+    const monk = requirementOf({ primaryAbility: [{ dex: true, wis: true }], multiclassing: {} });
+    expect(monk).toEqual({ anyOf: [{ dex: 13, wis: 13 }] });
+    expect(meetsRequirement(monk, { dex: 14, wis: 12 })).toBe(false);
+    const fighter = requirementOf({ primaryAbility: [{ str: true }, { dex: true }] });
+    expect(meetsRequirement(fighter, { str: 8, dex: 13 })).toBe(true);
+    expect(meetsRequirement(requirementOf({ primaryAbility: [{ str: true }] }), { str: 8 })).toBe(false);
+  });
+
   it('checks multiclass requirements, including either-or', () => {
     expect(meetsRequirement({ int: 13 }, { int: 13 })).toBe(true);
     expect(meetsRequirement({ or: [{ str: 13, dex: 13 }] }, { str: 8, dex: 13 })).toBe(true);
