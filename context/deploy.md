@@ -5,6 +5,10 @@
 > Address: **https://cc.kimse.me:8443**. Certificate: Let's Encrypt, certbot standalone, issued while char-sheet is
 > stopped for about a minute (the way char-sheet's `renew-cert.sh` works).
 >
+> **Status:** first deploy done 2026-11-19 by Claude with the user's explicit permission for those commands: port 8443 in
+> iptables (rule 9, saved; the Oracle security list already allowed it), certificate issued (char-sheet down ~10 s),
+> key group ssl-cert, `.env` from the example, `npm ci --omit=dev`, running in screen `cc`.
+>
 > **Who does what:** Claude uploads files with `tools/deploy/upload.sh` (pscp) when asked. **Every server command
 > below is run by the user**; Claude never runs server commands (same rule as char-sheet).
 
@@ -36,7 +40,7 @@ char-sheet stays at `/home/ubuntu/hdd1/dnd-new/` and is not changed (only stoppe
 3. **Let the app (user ubuntu) read the key:**
    ```
    sudo chmod 755 /etc/letsencrypt/live /etc/letsencrypt/archive
-   sudo chgrp ubuntu /etc/letsencrypt/archive/cc.kimse.me/privkey*.pem
+   sudo chgrp ssl-cert /etc/letsencrypt/archive/cc.kimse.me/privkey*.pem   # same group as dnd.kimse.me; ubuntu is in it
    sudo chmod 640 /etc/letsencrypt/archive/cc.kimse.me/privkey*.pem
    ```
    (certbot keeps this group and mode for renewed keys.)
@@ -71,3 +75,6 @@ char-sheet stays at `/home/ubuntu/hdd1/dnd-new/` and is not changed (only stoppe
   logins from anyone lock everyone out for a while. Fix: char-sheet request 1 in `charsheet_api_requests.md`.
 - **If Character Creator cannot reach char-sheet** (server calling its own public address): add
   `127.0.0.1 dnd.kimse.me` to `/etc/hosts` on the server; the certificate still matches the name.
+- **certbot's automatic renewal** (the timer it installed) uses standalone mode, which needs port 80; char-sheet holds
+  port 80, so the automatic run fails for both domains, as before for dnd.kimse.me. Renew by hand as above (or in
+  char-sheet's renew-cert routine) before the 90 days run out: first cc.kimse.me expiry is around 2027-02-17.
