@@ -1,0 +1,150 @@
+// Written by Irmak Hakman — 2026-11-19 20:05
+// Level up page: which class gains the level, hit points by the campaign rule, subclass, Ability Score Improvement
+// or a feat (book or homemade), and new spells. The server checks and applies it.
+
+(function () {
+  const { api, el, page, showMsg } = window.CC;
+  const $ = (id) => document.getElementById(id);
+  const AB = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+  const ABN = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+  const id = new URLSearchParams(location.search).get('id');
+  let data = null;
+  let choice = { class: null, hpMethod: 'average', subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] } };
+  const spellCache = {};
+  const same = (a, b) => a && b && a.name === b.name && a.source === b.source;
+  const panel = (title, ...kids) => el('section', { class: 'lt-panel cc-card' }, el('h2', null, title), ...kids);
+  const opt = (pressed, onclick, ...kids) => el('button', { type: 'button', class: 'cc-opt', 'aria-pressed': String(!!pressed), onclick }, ...kids);
+
+  function current() { return data.options.find((o) => same(o, choice.class)); }
+
+  function render() {
+    const ch = data.character;
+    const o = current();
+    $('lvl').textContent = String(data.newTotal);
+    $('title').textContent = `Level up ${ch.name}`;
+    $('sub').textContent = `Level ${data.total} → ${data.newTotal} · ${ch.classes.map((c) => `${c.name} ${c.level}${c.subclass ? ` (${c.subclass.name})` : ''}`).join(' / ')}`;
+    const parts = [];
+
+    parts.push(panel('1. Which class gains the level?',
+      el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(calc(240px*var(--fs,1)),1fr))' }, data.paths.map((p) => {
+        const b = opt(same(p, choice.class), () => { if (!p.ok) return; choice = { ...choice, class: { name: p.name, source: p.source }, subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] } }; render(); },
+          el('strong', null, p.multiclass ? `${p.name} 1 (multiclass)` : `${p.name} ${p.newClassLevel}`),
+          el('small', null, p.ok ? (p.multiclass ? 'Take level 1 of a new class.' : 'Keep going in your class.') : p.why));
+        if (!p.ok) b.disabled = true;
+        return b;
+      })),
+      data.settings.multiclass ? null : el('p', { class: 'cc-muted cc-small', style: 'margin:0' }, 'Multiclassing is off in this campaign.')));
+
+    if (o) {
+      const method = data.settings.hpMethod === 'choose' ? choice.hpMethod : data.settings.hpMethod;
+      const avgGain = Math.max(1, o.hp.average + o.hp.conMod);
+      parts.push(panel('2. Hit points',
+        data.settings.hpMethod === 'choose' ? el('div', { class: 'lu-chips' },
+          el('button', { type: 'button', 'aria-pressed': String(choice.hpMethod === 'average'), onclick: () => { choice.hpMethod = 'average'; render(); } }, `Average (+${avgGain})`),
+          el('button', { type: 'button', 'aria-pressed': String(choice.hpMethod === 'roll'), onclick: () => { choice.hpMethod = 'roll'; render(); } }, `Roll d${o.hp.faces}`)) : null,
+        el('div', { class: 'lu-stats' },
+          el('div', null, el('span', { class: 'cc-small cc-muted' }, 'Gain'), el('span', { class: 'lu-big' }, method === 'roll' ? `d${o.hp.faces}${o.hp.conMod ? (o.hp.conMod > 0 ? ' + ' : ' − ') + Math.abs(o.hp.conMod) : ''}` : `+${avgGain}`)),
+          el('p', { class: 'cc-muted', style: 'margin:0;flex:1 1 280px' }, method === 'roll'
+            ? `The server rolls the d${o.hp.faces} when you apply, then adds your Constitution modifier (${o.hp.conMod >= 0 ? '+' : ''}${o.hp.conMod}). Minimum 1.`
+            : `Hit die d${o.hp.faces}: average ${o.hp.average}, plus Constitution modifier ${o.hp.conMod >= 0 ? '+' : ''}${o.hp.conMod}.`)),
+        el('span', { class: 'cc-chip' }, `Campaign rule: ${({ average: 'average HP', roll: 'roll HP', choose: 'player chooses' })[data.settings.hpMethod]}. The DM can change it in campaign settings.`)));
+
+      if (o.features.length) {
+        parts.push(panel('New features', ...o.features.map((f) => el('div', { class: 'lu-feature' }, el('strong', null, f.name), f.text ? el('div', { class: 'cc-muted cc-small' }, f.text) : null))));
+      }
+
+      if (o.subclassChoice) {
+        parts.push(panel(`Choose your ${o.subclassChoice.title}`, o.subclassChoice.options.length
+          ? el('div', { class: 'cc-pick' }, o.subclassChoice.options.map((s) => opt(same(s, choice.subclass), () => { choice.subclass = { name: s.name, source: s.source }; render(); }, el('strong', null, s.name), el('small', null, s.source))))
+          : el('p', { class: 'cc-muted' }, 'No subclasses in the allowed books.')));
+      }
+
+      if (o.asi || o.boon) {
+        const featMode = o.boon || choice.asi.mode === 'feat';
+        const items = [];
+        if (o.asi) {
+          items.push(el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(calc(240px*var(--fs,1)),1fr))' },
+            opt(!featMode, () => { choice.asi = { mode: 'asi', increases: {} }; render(); }, el('strong', null, 'Ability Score Improvement'), el('small', null, '+2 to one score, or +1 to two. Max 20.')),
+            data.settings.feats ? opt(featMode, () => { choice.asi = { mode: 'feat', feat: null }; render(); }, el('strong', null, 'Another feat'), el('small', null, 'A general feat you qualify for, from the books or your DM.'))
+              : el('p', { class: 'cc-muted cc-small' }, 'Feats instead of the improvement are off in this campaign.')));
+        }
+        if (!featMode) {
+          const inc = choice.asi.increases;
+          const used = AB.reduce((n, a) => n + (inc[a] || 0), 0);
+          items.push(el('div', { class: 'lu-chips' }, AB.map((a) => {
+            const score = data.character.abilities.scores[a];
+            return el('button', { type: 'button', 'aria-pressed': String(!!inc[a]), disabled: score >= 20 && !inc[a] ? true : null,
+              onclick: () => {
+                const v = inc[a] || 0;
+                if (v === 0 && used < 2 && score + 1 <= 20) inc[a] = 1;
+                else if (v === 1 && used === 1 && score + 2 <= 20) inc[a] = 2;
+                else delete inc[a];
+                render();
+              } }, `${ABN[a]} ${score}${inc[a] ? ` → ${score + inc[a]}` : ''}`);
+          })), el('p', { class: 'cc-muted cc-small', style: 'margin:0' }, `Click a score for +1, again for +2. Points used: ${used} of 2.`));
+        } else {
+          const sel = el('select', null, el('option', { value: '' }, 'Choose a feat'),
+            el('optgroup', { label: 'From allowed books' }, ...o.featOptions.filter((f) => !f.homemade).map((f) => el('option', { value: `${f.name}|${f.source}`, selected: choice.asi.feat && same(f, choice.asi.feat) ? true : null }, `${f.name}${f.prerequisite ? ` (${f.prerequisite})` : ''}`))),
+            el('optgroup', { label: 'Homemade by your DM' }, ...o.featOptions.filter((f) => f.homemade).map((f) => el('option', { value: `${f.name}|${f.source}`, selected: choice.asi.feat && same(f, choice.asi.feat) ? true : null }, `${f.name}${f.prerequisite ? ` (${f.prerequisite})` : ''}`))));
+          sel.addEventListener('change', () => { const [name, source] = sel.value.split('|'); choice.asi = { mode: 'feat', feat: sel.value ? { name, source } : null }; });
+          items.push(el('label', { class: 'cc-field', style: 'max-width:480px' }, o.boon ? 'Epic Boon' : 'Feat', sel));
+        }
+        parts.push(panel(o.boon ? 'Epic Boon' : 'Ability Score Improvement or a feat', ...items));
+      }
+
+      if (o.spells.caster && (o.spells.cantrips || o.spells.prepared)) {
+        const list = spellCache[o.name + o.spells.maxLevel];
+        if (!list) {
+          api('GET', `/api/build/spells?class=${encodeURIComponent(o.name)}&maxLevel=${o.spells.maxLevel}`).then((l) => { spellCache[o.name + o.spells.maxLevel] = l; render(); });
+          parts.push(panel('New spells', el('p', { class: 'cc-muted' }, 'Loading spells…')));
+        } else {
+          const have = new Set([...(data.character.spells.cantrips || []), ...(data.character.spells.prepared || [])].map((s) => `${s.name}|${s.source}`));
+          const group = (key, max, filter, label) => {
+            const chosen = choice.spells[key];
+            const items = list.filter(filter).filter((s) => !have.has(`${s.name}|${s.source}`));
+            return el('div', { class: 'cc-field' }, `${label}: ${chosen.length} of ${max}`, el('div', { class: 'lu-spells' }, items.map((s) => {
+              const on = chosen.some((x) => same(x, s));
+              const cb = el('input', { type: 'checkbox', checked: on ? true : null, disabled: !on && chosen.length >= max ? true : null });
+              cb.addEventListener('change', () => { const i = chosen.findIndex((x) => same(x, s)); if (i >= 0) chosen.splice(i, 1); else chosen.push({ name: s.name, source: s.source }); render(); });
+              return el('label', null, cb, el('span', null, el('strong', null, s.name), el('span', { class: 'cc-muted' }, ` · level ${s.level} · ${s.source}`)));
+            })));
+          };
+          parts.push(panel('New spells',
+            o.spells.cantrips ? group('cantrips', o.spells.cantrips, (s) => s.level === 0, 'New cantrips') : null,
+            o.spells.prepared ? group('prepared', o.spells.prepared, (s) => s.level >= 1, `New spells (up to level ${o.spells.maxLevel})`) : null));
+        }
+      }
+    }
+
+    parts.push(el('div', { class: 'cc-actions', style: 'justify-content:flex-end' },
+      el('a', { class: 'lt-btn', href: '/' }, 'Cancel'),
+      el('button', { type: 'button', class: 'lt-btn', disabled: o ? null : true, onclick: () => apply(false) }, 'Apply level up'),
+      el('button', { type: 'button', class: 'lt-btn lt-btn-primary', disabled: o ? null : true, onclick: () => apply(true) }, 'Apply and update char-sheet')));
+    $('body').replaceChildren(...parts.filter(Boolean));
+  }
+
+  async function apply(send) {
+    showMsg($('msg'), 'Applying…');
+    try {
+      const out = await api('POST', `/api/characters/${encodeURIComponent(id)}/levelup`, choice);
+      if (send) await api('POST', `/api/characters/${encodeURIComponent(id)}/push`);
+      location.href = `/?saved=${encodeURIComponent(`${out.character.name} is now level ${out.character.derived.level}${out.rolled ? ` (rolled ${out.rolled}, +${out.gain} HP)` : ''}.`)}`;
+    } catch (err) {
+      showMsg($('msg'), err.message, 'err');
+    }
+  }
+
+  page({ active: 'characters' }).then(async (user) => {
+    if (!user) return;
+    if (!id) { showMsg($('msg'), 'No character chosen.', 'err'); return; }
+    try {
+      data = await api('GET', `/api/characters/${encodeURIComponent(id)}/levelup`);
+      if (data.maxed) { showMsg($('msg'), 'This character is level 20.', ''); return; }
+      const own = data.paths.find((p) => !p.multiclass && p.ok);
+      if (own) choice.class = { name: own.name, source: own.source };
+      render();
+    } catch (err) {
+      showMsg($('msg'), err.message, 'err');
+    }
+  });
+})();

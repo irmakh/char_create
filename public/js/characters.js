@@ -83,7 +83,7 @@
       });
     }
     const saved = new URLSearchParams(location.search).get('saved');
-    if (saved !== null) showMsg($('msg'), `${saved || 'Character'} saved.`, 'ok');
+    if (saved !== null) showMsg($('msg'), saved.endsWith('.') ? saved : `${saved || 'Character'} saved.`, 'ok');
     load(user);
   });
 })();
