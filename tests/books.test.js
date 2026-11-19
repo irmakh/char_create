@@ -55,7 +55,7 @@ describe('book import', () => {
     ]);
     expect(rows.map((r) => r.type)).not.toContain('subspecies');
     expect(rows.filter((r) => r.type === 'subclass').map((r) => r.key)).toEqual(['Evoker|Wizard|XPHB']);
-    const spell = JSON.parse(db.prepare("SELECT data_json FROM entities WHERE type='spell'").get().data_json);
+    const spell = JSON.parse(db.prepare("SELECT data_json FROM entities WHERE type='spell' AND name='Magic Missile'").get().data_json);
     expect(spell._classes).toEqual([{ name: 'Wizard', source: 'XPHB' }]);
 
     const nsb = await request(app).post('/api/books/NSB/import').set('Cookie', cookie);
