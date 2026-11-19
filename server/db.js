@@ -1,0 +1,87 @@
+// Written by Irmak Hakman — 2026-11-19 16:05
+// The app database (SQLite via better-sqlite3). Schema changes are numbered migrations: append a new entry to
+// MIGRATIONS, never edit one that has shipped. user_version records how far a database has been migrated.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+
+const MIGRATIONS = [
+  // 1: books and their entities imported from 5etools, campaign settings, homemade content, characters, sessions.
+  `
+  CREATE TABLE books (
+    code        TEXT PRIMARY KEY,           -- 5etools source code, e.g. XPHB
+    name        TEXT NOT NULL,
+    published   TEXT,
+    data_types  TEXT NOT NULL DEFAULT '[]', -- JSON array of entity types imported from this book
+    imported_at TEXT NOT NULL
+  );
+  CREATE TABLE entities (
+    id        INTEGER PRIMARY KEY,
+    type      TEXT NOT NULL,                -- class, subclass, classFeature, species, background, feat, spell, item...
+    name      TEXT NOT NULL,
+    source    TEXT NOT NULL REFERENCES books(code) ON DELETE CASCADE,
+    data_json TEXT NOT NULL,                -- the 5etools object whole, _copy already resolved
+    UNIQUE (type, name, source)
+  );
+  CREATE INDEX entities_type ON entities(type, source);
+
+  CREATE TABLE campaign_settings (
+    campaign_id   TEXT PRIMARY KEY,         -- char-sheet campaign id
+    settings_json TEXT NOT NULL,
+    updated_at    TEXT NOT NULL,
+    updated_by    TEXT
+  );
+
+  CREATE TABLE homebrew (
+    id          INTEGER PRIMARY KEY,
+    campaign_id TEXT NOT NULL,
+    kind        TEXT NOT NULL CHECK (kind IN ('feat', 'background')),
+    name        TEXT NOT NULL,
+    data_json   TEXT NOT NULL,
+    shown       INTEGER NOT NULL DEFAULT 0, -- 1 = players can pick it
+    created_by  TEXT,
+    updated_at  TEXT NOT NULL
+  );
+  CREATE INDEX homebrew_campaign ON homebrew(campaign_id, kind);
+
+  CREATE TABLE characters (
+    id           INTEGER PRIMARY KEY,
+    campaign_id  TEXT NOT NULL,
+    owner        TEXT NOT NULL,             -- char-sheet user the character belongs to
+    name         TEXT NOT NULL,
+    data_json    TEXT NOT NULL,
+    charsheet_id TEXT,                      -- id of the linked character in char-sheet, once added there
+    synced_hash  TEXT,                      -- hash of data_json at the last sync, to show "changed here"
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+  );
+  CREATE INDEX characters_campaign ON characters(campaign_id, owner);
+
+  CREATE TABLE sessions (
+    id         TEXT PRIMARY KEY,            -- random id in the cc cookie
+    user_json  TEXT NOT NULL,               -- who is signed in, as char-sheet reported it
+    cs_token   TEXT NOT NULL,               -- char-sheet session token, never sent to the browser
+    expires_at TEXT NOT NULL
+  );
+  `,
+];
+
+export function openDb(file) {
+  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new Database(file);
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  migrate(db);
+  return db;
+}
+
+export function migrate(db) {
+  const current = db.pragma('user_version', { simple: true });
+  for (let v = current; v < MIGRATIONS.length; v++) {
+    db.transaction(() => {
+      db.exec(MIGRATIONS[v]);
+      db.pragma(`user_version = ${v + 1}`);
+    })();
+  }
+}

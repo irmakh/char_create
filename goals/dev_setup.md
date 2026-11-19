@@ -34,3 +34,7 @@ works in the `dev` container.
   endings with scripts.
 - **node_modules lives in a Docker volume**, not on the Windows disk: run `npm install` inside the container so native
   modules (SQLite bindings) are built for Linux.
+- **npm install** runs inside the container (`docker compose exec dev npm install`). `.npmrc` sets
+  `legacy-peer-deps=true`: without it npm 10.9 and 11.4 crash with `Cannot read properties of null (reading 'edgesOut')`
+  while resolving Vitest 4's peer dependencies (2026-11-19).
+- **Tests:** `docker compose exec dev npm test` (Vitest + Supertest, in-memory SQLite).

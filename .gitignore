@@ -17,3 +17,6 @@ Thumbs.db
 
 # Browser test logs and snapshots (Playwright)
 .playwright-mcp/
+
+# App database (local data, never committed)
+var/
