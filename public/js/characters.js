@@ -26,7 +26,12 @@
       : c.status === 'charsheet-only'
         ? [act('Download from char-sheet', 'download', true)]
         : [el('a', { class: 'lt-btn lt-btn-primary', href: `/wizard?id=${q}` }, 'Build character')];
-    actions.push(el('a', { class: 'lt-btn-quiet', href: `/history?id=${q}` }, 'History'));
+    const more = el('div', { class: 'cc-actions', style: 'width:100%;gap:var(--s1)' },
+      el('a', { class: 'lt-btn lt-btn-quiet', href: `/history?id=${q}` }, 'History'),
+      c.status !== 'empty' ? el('a', { class: 'lt-btn lt-btn-quiet', href: `/api/characters/${q}/export`, download: '' }, 'Export') : null,
+      el('button', { type: 'button', class: 'lt-btn-quiet', onclick: () => importInto(c, user) }, 'Import'),
+      c.status !== 'empty' ? el('a', { class: 'lt-btn lt-btn-quiet', href: `/print?id=${q}`, target: '_blank', rel: 'noopener' }, 'Print') : null);
+    actions.push(more);
     return el('article', { class: 'lt-panel cc-card' },
       el('div', { style: 'display:flex;gap:var(--s3);align-items:center' },
         el('span', { class: 'cc-level', 'aria-label': built ? `Level ${c.cc.level}` : 'Not built' }, built ? String(c.cc.level) : '–'),
@@ -36,6 +41,38 @@
           user.role === 'dm' && !c.hasPassword ? el('div', { class: 'cc-muted cc-small' }, 'No password yet: the player chooses one on first sign-in') : null)),
       el('span', { class: 'cc-chip ' + kind }, label),
       el('div', { class: 'cc-card-foot' }, actions));
+  }
+
+  // Import a character file into this card's character: read it, show the comparison, change only on Confirm.
+  function importInto(c, user) {
+    const input = el('input', { type: 'file', accept: '.json,application/json', style: 'display:none' });
+    input.addEventListener('change', async () => {
+      const f = input.files && input.files[0];
+      input.remove();
+      if (!f) return;
+      let file;
+      try { file = JSON.parse(await f.text()); } catch { showMsg($('msg'), 'That file is not a Character Creator character file.', 'err'); return; }
+      try {
+        const pv = await api('POST', `/api/characters/${encodeURIComponent(c.charsheetId)}/import`, { file, preview: true });
+        const ok = await window.CC.confirmChanges({
+          title: `Import into ${c.name || 'this character'}?`,
+          intro: `File: ${pv.name || '?'}, exported ${pv.exportedAt ? new Date(pv.exportedAt).toLocaleString() : '?'}${pv.fromCampaign ? ` from ${pv.fromCampaign}` : ''}. Nothing has changed yet.`,
+          sections: [
+            pv.otherCharacter ? { heading: 'Different character', note: 'This file was exported from a different character or campaign. Importing replaces this character with it.', warn: true } : null,
+            pv.cc.length ? { heading: 'Character Creator copy', rows: pv.cc } : null,
+            pv.sheet.length ? { heading: 'char-sheet sheet (replaced as a whole)', rows: pv.sheet, note: 'The whole sheet goes back to the file: HP, items, coins, notes and spells.' } : null,
+            { heading: 'Undo', note: 'The current state is saved in History first, so this import can be undone.' },
+          ],
+          confirmText: 'Confirm import',
+        });
+        if (!ok) { showMsg($('msg'), 'Not imported. Nothing was changed.', ''); return; }
+        await api('POST', `/api/characters/${encodeURIComponent(c.charsheetId)}/import`, { file });
+        showMsg($('msg'), `${pv.name || 'Character'} imported.`, 'ok');
+        load(user);
+      } catch (err) { showMsg($('msg'), err.message, 'err'); }
+    });
+    document.body.append(input);
+    input.click();
   }
 
   async function sync(path, c, user) {

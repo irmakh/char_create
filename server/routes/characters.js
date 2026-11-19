@@ -277,6 +277,74 @@ export function characterRoutes({ charsheet, db }) {
     res.json({ character: ch, status: 'synced' });
   });
 
+  // ── Export / import / print ───────────────────────────────────────────────
+  const FILE_FORMAT = 'character-creator/character';
+
+  // One character as a file: cc's copy and the char-sheet sheet as it is now.
+  r.get('/:id/export', requireSignIn, async (req, res) => {
+    if (!guard(req, res)) return;
+    const user = req.session.user;
+    const row = rowFor(user.campaignId, req.params.id);
+    const got = await charsheet.getCharacter(csAuth(req.session), req.params.id).catch(() => null);
+    const character = row ? JSON.parse(row.data_json) : null;
+    const sheet = got && got.data && Object.keys(got.data).length ? got.data : null;
+    if (!character && !sheet) return res.status(404).json({ error: 'Nothing to export yet', code: 'EMPTY' });
+    const name = (character && character.name) || (sheet && sheet.name) || (got && got.name) || 'character';
+    const file = {
+      format: FILE_FORMAT, version: 1, exportedAt: new Date().toISOString(), app: `${req.app.get('config').name} ${req.app.get('config').version}`,
+      campaign: { id: user.campaignId, name: user.campaignName }, charsheetId: String(req.params.id), name, character, sheet,
+    };
+    const safe = name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'character';
+    if (req.query.inline) return res.json(file); // the print page reads it this way
+    res.set('Content-Disposition', `attachment; filename="${safe}-${file.exportedAt.slice(0, 10)}.json"`);
+    res.type('application/json').send(JSON.stringify(file, null, 2));
+  });
+
+  // Import a character file into this character: preview first (nothing changes), then apply both parts the file
+  // holds (cc copy and/or char-sheet sheet). A version is saved before, so an import can be undone.
+  r.post('/:id/import', requireSignIn, async (req, res) => {
+    if (!guard(req, res)) return;
+    const user = req.session.user;
+    const f = req.body && req.body.file;
+    if (!f || f.format !== FILE_FORMAT || f.version !== 1 || (typeof f.character !== 'object' && typeof f.sheet !== 'object')) {
+      return res.status(400).json({ error: 'This is not a Character Creator character file.', code: 'BAD_FILE' });
+    }
+    const character = f.character && typeof f.character === 'object' && Array.isArray(f.character.classes) && f.character.derived ? f.character : null;
+    const sheet = f.sheet && typeof f.sheet === 'object' && !Array.isArray(f.sheet) ? f.sheet : null;
+    if (!character && !sheet) return res.status(400).json({ error: 'The file holds no character data.', code: 'BAD_FILE' });
+    const row = rowFor(user.campaignId, req.params.id);
+    const now = row ? JSON.parse(row.data_json) : null;
+    const got = await charsheet.getCharacter(csAuth(req.session), req.params.id).catch(() => null);
+    const nowSheet = (got && got.data) || {};
+
+    if (req.body.preview) {
+      const lv = (c) => (c ? String(c.derived.level) : '–');
+      const cls = (c) => (c ? c.classes.map((k) => `${k.name} ${k.level}`).join(' / ') : '–');
+      const ccRows = character ? [
+        { label: 'Name', before: now ? now.name : '–', after: character.name },
+        { label: 'Level', before: lv(now), after: lv(character) },
+        { label: 'Classes', before: cls(now), after: cls(character) },
+        { label: 'Max HP', before: now ? String(now.derived.hpMax) : '–', after: String(character.derived.hpMax) },
+      ] : [];
+      const sheetRows = sheet ? ['name', 'class', 'level', 'hpcur', 'hpmax', 'gp'].map((k) => ({ label: k, before: String(nowSheet[k] ?? '–'), after: String(sheet[k] ?? '–') })) : [];
+      return res.json({
+        preview: true, name: f.name, exportedAt: f.exportedAt, fromCampaign: f.campaign && f.campaign.name,
+        otherCharacter: String(f.charsheetId) !== String(req.params.id) || (f.campaign && String(f.campaign.id) !== String(user.campaignId)),
+        cc: ccRows, sheet: sheetRows,
+      });
+    }
+
+    await snapshot(req, `Before importing a file (${String(f.exportedAt || '').slice(0, 10)})`);
+    if (sheet) await charsheet.putCharacter(csAuth(req.session), req.params.id, sheet);
+    if (character) {
+      const json = JSON.stringify(character);
+      saveRow(user, req.params.id, character, sheet ? hashData(json) : undefined);
+      db.prepare('UPDATE characters SET synced_json = ?, synced_hash = ? WHERE campaign_id = ? AND charsheet_id = ?')
+        .run(sheet ? json : null, sheet ? hashData(json) : null, String(user.campaignId), String(req.params.id));
+    }
+    res.json({ ok: true, imported: { cc: !!character, charsheet: !!sheet } });
+  });
+
   // ── Versions ──────────────────────────────────────────────────────────────
   r.get('/:id/versions', requireSignIn, (req, res) => {
     if (!guard(req, res)) return;

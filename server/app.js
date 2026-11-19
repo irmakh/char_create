@@ -27,7 +27,10 @@ export function createApp({ db, config, charsheet, sessions, fivee }) {
   app.set('config', config);
 
   app.use(compression());
-  app.use(express.json({ limit: '1mb' }));
+  // Character files (import) can hold a whole char-sheet sheet with a portrait: a larger limit there only.
+  const smallJson = express.json({ limit: '1mb' });
+  const bigJson = express.json({ limit: '25mb' });
+  app.use((req, res, next) => (/^\/api\/characters\/[^/]+\/import$/.test(req.path) ? bigJson : smallJson)(req, res, next));
   app.use((req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Referrer-Policy', 'same-origin');
