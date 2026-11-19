@@ -10,6 +10,7 @@
 - Product, rules and technology decisions are made with the user: propose options, don't pick. Ask questions freely.
 - Conventions kept from other GOTCHA projects: file header line, CHANGELOG + semver per release, commit at session close, memory protocol first.
 - Server commands on the production server: the user gave explicit permission on 2026-11-19 for the first-deploy commands (iptables, certbot with a short char-sheet stop, key perms, npm ci, start in screen cc). That permission was for those commands; for new server commands (restarts, renewals, changes) ask again first. Uploads with tools/deploy/upload.sh may be run when the user asks to deploy.
+- Before ANY change (level up, send to char-sheet, saving a build) show the changes in a separate confirmation window and require the user to confirm (user, 2026-11-19). Implemented with CC.confirmChanges + server preview (preview:true saves nothing).
 
 ## Key Facts
 
