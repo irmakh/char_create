@@ -30,6 +30,7 @@
 ## Current Projects
 
 - Project setup done 2026-11-19. Next: answer the open questions in context/project.md write context/architecture.md for review.
+- UI/UX mockup (2026-11-19): https://claude.ai/artifact/Kc5vZpysBjCePyfaPGQcWN (6 screens: Login, Characters, Wizard, Level up, Books, Campaign settings; char-sheet lamplit look). NO APP CODE until the user approves the UI (user, 2026-11-19).
 
 ## Technical Context
 
