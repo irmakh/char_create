@@ -34,6 +34,7 @@
 - User rules (2026-11-19): never overwrite char-sheet values automatically; a send after level ups only ADDS what the level up brought (level, HP gained on top of sheet max HP, ASI on top of sheet score, new feats/features/spells; profbonus only if raised), using characters.synced_json (last matched copy). If no baseline: refuse (NO_BASELINE). Homemade drafts ONLY when the user ticks them on the confirm screen (names editable).
 - char-sheet Feats text format (user, 2026-11-19): feats are blocks separated by ------- lines; first line of a block = feat name, the rest = explanation. cc reads it so, pre-fills homemade Benefits with the explanation, appends new feats as new blocks.
 - Players see only the Characters menu (2026-11-19): Books, Homemade and Campaign settings are DM-only (menu, pages and APIs).
+- Correction (2026-11-19): char-sheet Feats text style is usually NAME line, then explanation BETWEEN two ------- lines (pairs). Shared reader public/js/lib/feattext.js handles pairs/blocks/lines for server and print; appends in the sheet style; repair.js re-reads stored feats at start-up.
 
 ## Learned Behaviors
 - Fixture tests are not enough for 5etools: always dry-run new rules code against real data in an in-memory DB (found _versions templates and empty 2024 multiclassing requirements that way, 2026-11-19).
