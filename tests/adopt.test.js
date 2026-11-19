@@ -190,6 +190,6 @@ describe('a char-sheet character with stats', () => {
     expect(sheet.int).toBe('18');
     expect(sheet.level).toBe('5');
     expect(sheet.hpmax).toBe('38'); // the sheet's 32 + the 6 gained, not cc's own total
-    expect(sheet.profbonus).toBe('+3'); // level 5 raised it
+    expect(sheet.profbonus).toBe('3'); // level 5 raised it (a plain number: char-sheet's field is a number input)
   });
 });

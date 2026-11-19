@@ -46,7 +46,7 @@ export function toSheet(ch, spellObjects = []) {
     species: ch.species.version ? `${ch.species.name} (${ch.species.version})` : ch.species.name,
     alignment: ch.details.alignment || '',
     languages: ch.details.languages || '',
-    profbonus: signed(pb),
+    profbonus: String(pb),               // char-sheet's field is a number input: "2", not "+2"
     hpmax: String(ch.derived.hpMax),
     hd: ch.classes.map((c) => `${c.level}d${c.hd}`).join(' + '),
     speed: String(ch.derived.speed),
@@ -142,10 +142,16 @@ export function levelUpDelta(sheet, prev, next, newSpellObjects = []) {
     }
   }
 
-  // Proficiency bonus only when the level up raised it (skill and save numbers are not touched).
-  if (next.derived.proficiencyBonus !== prev.derived.proficiencyBonus) {
-    s.profbonus = signed(next.derived.proficiencyBonus);
-    changes.push(`proficiency bonus ${s.profbonus}`);
+  // Proficiency bonus for the new level, whenever the sheet's is missing or different (the user asked for it to be
+  // filled in automatically). char-sheet's field is a number input: a plain "3", never "+3". Skill and save
+  // numbers are not touched.
+  // (Also corrects a "+2" written by earlier versions, which char-sheet's number field could not show.)
+  if (lvNext !== lvPrev || !/^\d+$/.test(String(s.profbonus ?? '').trim())) {
+    const pb = String(next.derived.proficiencyBonus);
+    if (String(s.profbonus ?? '').trim() !== pb) {
+      s.profbonus = pb;
+      changes.push(`proficiency bonus +${pb}`);
+    }
   }
 
   // New feats and features: appended below what the sheet has.

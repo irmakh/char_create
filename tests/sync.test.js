@@ -82,6 +82,24 @@ describe('sync from char-sheet before anything', () => {
     expect(sheet()).toMatchObject({ level: '2', hpcur: '1' });
   });
 
+  it('writes the proficiency bonus as a plain number on creation, and fills it in on a level up', async () => {
+    const { app, dm } = await setup();
+    expect(sheet().profbonus).toBe('2'); // the new character's first send
+    delete sheet().profbonus;            // e.g. cleared in char-sheet
+    await request(app).get('/api/characters').set('Cookie', dm); // sync
+    await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
+    const push = await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    expect(sheet().profbonus).toBe('2');
+    expect(push.body.changes.join(' ')).toMatch(/proficiency bonus \+2/);
+    // A "+2" written by an earlier version (char-sheet's number field cannot show it) is corrected on the next send.
+    sheet().profbonus = '+2';
+    await request(app).get('/api/characters').set('Cookie', dm);
+    const up3 = await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W, subclass: { name: 'Evoker', source: 'XPHB' } });
+    expect(up3.status).toBe(200);
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    expect(sheet().profbonus).toBe('2');
+  });
+
   it('refuses to apply a level up whose preview was made before char-sheet changed', async () => {
     const { app, dm } = await setup();
     await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W, preview: true });
