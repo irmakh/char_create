@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 16:40
+// Written by Irmak Hakman — 2026-11-20 08:50
 // Test helpers: an app with an in-memory database, and a fake char-sheet server that behaves like the real API
 // for the routes cc uses (context/charsheet_api_requests.md). The real char-sheet is never called from tests.
 
@@ -96,6 +96,20 @@ export async function startFakeCharsheet() {
   });
 
   // The campaign's spell library (char-sheet "Import from books").
+  // char-sheet's partial save: merges the keys and (in char-sheet) broadcasts them to open sheets.
+  state.patches = [];
+  app.patch('/api/characters/:id', (req, res) => {
+    if (!needCampaign(req, res)) return;
+    const w = who(req), ch = state.characters.find((x) => x.id === req.params.id);
+    if (!ch) return res.status(404).json({ error: 'Not found' });
+    if (!w || (w.role !== 'dm' && w.characterId !== ch.id)) return res.status(401).json({ locked: true });
+    const patch = req.body.patch || {};
+    ch.data = { ...ch.data, ...patch };
+    if (patch.name) ch.name = patch.name;
+    state.patches.push(Object.keys(patch));
+    res.json({ ok: true });
+  });
+
   state.spellLib = [{ id: 'lib-mm', name: 'Magic Missile', source: 'XPHB', level: 1 }];
   state.spellImports = 0;
   app.get('/api/spells', (req, res) => {

@@ -1,10 +1,11 @@
-// Written by Irmak Hakman — 2026-11-19 19:45
+// Written by Irmak Hakman — 2026-11-20 07:30
 // Level up (2024 rules): what the next level offers for a character in a campaign, and applying the chosen options.
 
 import crypto from 'node:crypto';
 import { ABILITIES, ABILITY_NAMES, mod, proficiencyBonus, averageHitDie, levelUpHp, entriesText, skillName } from './core.js';
 import { readSettings, allowedBookCodes } from '../../routes/settings.js';
 import { shownHomebrew } from '../../routes/homebrew.js';
+import { toolLists, featGrants, checkFeatPicks, splitTools } from './featgrants.js';
 
 function rows(db, type, codes, where = '', args = []) {
   if (!codes.length) return [];
@@ -47,7 +48,7 @@ export function requirementOf(classData) {
   return { anyOf: prim.map((o) => Object.fromEntries(Object.keys(o).filter((k) => o[k]).map((k) => [k, 13]))) };
 }
 
-function classFeaturesAt(db, codes, cls, level) {
+export function classFeaturesAt(db, codes, cls, level) {
   return rows(db, 'classFeature', codes, `AND json_extract(data_json, '$.className') = ? AND json_extract(data_json, '$.level') = ?`, [cls.name, level])
     .filter((f) => !f.classSource || f.classSource === cls.source)
     .map((f) => ({ name: f.name, text: entriesText(f.entries).join(' ').slice(0, 600) }));
@@ -217,6 +218,13 @@ export function levelUpOptions(db, campaignId, ch) {
   const featsAll = rows(db, 'feat', codes);
   const homeFeats = shownHomebrew(db, campaignId, 'feat');
   const taken = new Set((ch.feats || []).map((f) => f.name));
+  const lists = toolLists(db, codes);
+  // Tools, spells (and, for feats without a skill rule of their own, skills-or-tools) a feat gives.
+  const grantsOf = (f, lvl) => {
+    const g = featGrants(f, f.name, lists, lvl);
+    if (g && featSkills(f) && featSkills(f).skills) g.skillsOrTools = null;
+    return g && (g.tools.fixed.length || g.tools.choose || g.skillsOrTools || g.spells) ? g : null;
+  };
 
   const paths = [];
   for (const own of ch.classes) {
@@ -277,7 +285,7 @@ export function levelUpOptions(db, campaignId, ch) {
     // "Ability Score Improvement" is itself a feat in the 2024 data; it is the main option, not an "other feat".
     const featOptions = !asi && !boon ? [] : [
       ...featsAll.filter((f) => (boon ? f.category === 'EB' : f.category === 'G') && !/^ability score improvement$/i.test(f.name) && (f.repeatable || !taken.has(f.name)))
-        .map((f) => ({ name: f.name, source: f.source, homemade: false, prerequisite: prereqText(f), ability: featAbility(f.ability), skills: featSkills(f) })),
+        .map((f) => ({ name: f.name, source: f.source, homemade: false, prerequisite: prereqText(f), ability: featAbility(f.ability), skills: featSkills(f), grants: grantsOf(f, featLevel) })),
       ...homeFeats.filter((f) => (boon ? f.category === 'EB' : f.category === 'G') && f.minLevel <= featLevel && (f.repeatable || !taken.has(f.name)))
         .map((f) => ({ name: f.name, source: 'Homemade', homemade: true, prerequisite: f.prerequisite, ability: homeFeatAbility(f, boon) })),
     ];
@@ -297,7 +305,7 @@ export function levelUpOptions(db, campaignId, ch) {
       proficientSkills: [...proficient], expertSkills: [...expert],
     };
   });
-  return { settings, total, newTotal: total + 1, proficiencyBonus: proficiencyBonus(total + 1), paths, options: detail };
+  return { settings, total, newTotal: total + 1, proficiencyBonus: proficiencyBonus(total + 1), paths, options: detail, tools: lists, ownedTools: splitTools(ch.derived && ch.derived.tool) };
 }
 
 // What a level up changes, for the confirmation window: [{ label, before, after }].
@@ -325,6 +333,8 @@ export function describeChanges(prev, next) {
   for (const s of (next.spells.granted || []).filter((x) => !hadG.has(x.name))) out.push({ label: 'Spell, always prepared', before: '', after: `${s.name}${s.from ? ` (${s.from})` : ''}` });
   const hadSk = new Set(prev.skills || []);
   for (const s of (next.skills || []).filter((x) => !hadSk.has(x))) out.push({ label: 'New skill', before: '', after: s });
+  const hadT = splitTools(prev.derived.tool).map((x) => x.toLowerCase());
+  for (const t of splitTools(next.derived.tool).filter((x) => !hadT.includes(x.toLowerCase()))) out.push({ label: 'Tool', before: '', after: t });
   const hadE = new Set(prev.expertise || []);
   for (const s of (next.expertise || []).filter((x) => !hadE.has(x))) out.push({ label: 'Expertise', before: '', after: s });
   return out;
@@ -496,6 +506,19 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
       else if (expertiseRule && expertiseRule.from && !(featGrants && featGrants.expertise) && !expertiseRule.from.includes(s)) errors.push(`Expertise: ${s} is not one of ${expertiseRule.from.join(', ')}.`);
     }
   }
+  // Tools and spells the chosen feat gives (Chef: Cook's Utensils; Fey-Touched: Misty Step and a chosen spell…).
+  let featTools = [];
+  let featSpells = [];
+  if (chosenFeat && chosenFeat.grants) {
+    const r = checkFeatPicks(chosenFeat.grants, c.featPicks, {
+      lists: opts.tools, ownedSkills: new Set([...have, ...newSkills]), ownedTools: opts.ownedTools,
+      spellIndex: rows(db, 'spell', allowedBookCodes(db, opts.settings)), label: chosenFeat.name,
+    });
+    errors.push(...r.errors);
+    for (const s of r.skills) if (!newSkills.includes(s)) newSkills.push(s);
+    featTools = r.tools;
+    featSpells = r.spells;
+  }
   if (errors.length) return { errors };
 
   const next = JSON.parse(JSON.stringify(ch));
@@ -512,7 +535,8 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
     cantrips: [...(next.spells.cantrips || []), ...addC.map((s) => ({ name: s.name, source: s.source }))],
     prepared: [...(next.spells.prepared || []), ...addP.map((s) => ({ name: s.name, source: s.source }))],
     // Always prepared, from the subclass (domain, oath, patron… spells).
-    granted: [...(next.spells.granted || []), ...granted.filter((s) => !known.has(`${s.name}|${s.source}`.toLowerCase())).map((s) => ({ name: s.name, source: s.source, from: s.from }))],
+    granted: [...(next.spells.granted || []), ...granted.filter((s) => !known.has(`${s.name}|${s.source}`.toLowerCase())).map((s) => ({ name: s.name, source: s.source, from: s.from })),
+      ...featSpells.filter((s) => !known.has(`${s.name}|${s.source}`.toLowerCase()))],
     ability: next.spells.ability || sp.ability,
   };
   next.skills = [...(next.skills || []), ...newSkills];
@@ -528,6 +552,7 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
     hpMax: next.derived.hpMax + gain + (conAfter - conBefore) * total,
     hitDice: next.classes.map((k) => `${k.level}d${k.hd}`).join(' + '),
     initiative: mod(scores.dex),
+    tool: [...splitTools(next.derived.tool), ...featTools].join(', '),
     features: [...(next.derived.features || []), ...[...o.features, ...subclassFeatsNow].map((f) => `${o.name} ${own.level}: ${f.name}`)],
   };
   next.levelLog = [...(next.levelLog || []), { level: total, class: o.name, classLevel: own.level, hp: { method, rolled, gain }, subclass: subclass ? subclass.name : null, feats: newFeats.map((f) => f.name), at: new Date().toISOString() }];

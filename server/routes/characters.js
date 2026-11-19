@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 17:05
+// Written by Irmak Hakman — 2026-11-20 07:45
 // Characters: the campaign's char-sheet characters joined with cc's own copies. A DM sees every character and can
 // add empty slots; a player sees only the character they signed in to.
 
@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { asyncRouter } from '../lib/router.js';
 import { csAuth } from '../lib/charsheet.js';
 import { requireSignIn, requireDm } from '../lib/sessions.js';
-import { buildContext, classSpells, checkDraft } from '../lib/rules/build.js';
+import { buildContext, classSpells, checkDraft, allSpells } from '../lib/rules/build.js';
 import { toSheet, mergeIntoSheet, fromSheet, levelUpDelta, newSpellRefs, refreshFromSheet } from '../lib/rules/sheet.js';
 import { levelUpOptions, applyLevelUp, describeChanges } from '../lib/rules/levelup.js';
 import { proposeAdoption, applyAdoption } from '../lib/rules/adopt.js';
@@ -192,7 +192,7 @@ export function characterRoutes({ charsheet, db }) {
       }
     }
     const ctx = buildContext(db, user.campaignId);
-    const { errors, character } = checkDraft(ctx, req.body && req.body.draft, (cls) => classSpells(db, user.campaignId, cls, 1));
+    const { errors, character } = checkDraft(ctx, req.body && req.body.draft, (cls) => classSpells(db, user.campaignId, cls, 1), { spellIndex: allSpells(db, user.campaignId) });
     if (errors.length) return res.status(400).json({ error: errors[0], errors, code: 'BAD_DRAFT' });
     await snapshot(req, existing ? 'Before saving the build' : 'Before the first build');
     const row = saveRow(user, req.params.id, character);
@@ -307,7 +307,8 @@ export function characterRoutes({ charsheet, db }) {
     if (preview) return res.json({ preview: true, changes: plan.changes, nothing: !!plan.nothing, sync: syncNote(sync) });
     if (plan.nothing) return res.json({ ok: true, status: 'synced', changes: [], sync: syncNote(sync) });
     await snapshot(req, 'Before sending to char-sheet', sheet);
-    await charsheet.putCharacter(auth, req.params.id, plan.sheet);
+    // Only the changed keys (char-sheet's partial save): open copies of the sheet reload them over the websocket.
+    await charsheet.saveCharacter(auth, req.params.id, plan.sheet, sheet);
     // Read back what char-sheet stored, for the sync fingerprint.
     const stored = await charsheet.getCharacter(auth, req.params.id).catch(() => null);
     delete ch.restoredFrom;   // the snapshot is on the sheet now; the next send is a normal one

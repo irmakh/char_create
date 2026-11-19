@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 20:05
+// Written by Irmak Hakman — 2026-11-20 08:20
 // Level up page: which class gains the level, hit points by the campaign rule, subclass, Ability Score Improvement
 // or a feat (book or homemade), and new spells. The server checks and applies it.
 
@@ -12,6 +12,7 @@
   let choice = { class: null, hpMethod: 'average', subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] }, mcSkills: [], featSkills: [], expertise: [] };
   const spellCache = {};
   const pickers = {};  // one spell picker per class (reused across redraws)
+  let featUi = null;   // the chosen feat's tool / spell choices (featpicks.js)
   const same = (a, b) => a && b && a.name === b.name && a.source === b.source;
   const panel = (title, ...kids) => el('section', { class: 'lt-panel cc-card' }, el('h2', null, title), ...kids);
   const opt = (pressed, onclick, ...kids) => el('button', { type: 'button', class: 'cc-opt', 'aria-pressed': String(!!pressed), onclick }, ...kids);
@@ -170,6 +171,19 @@
           } else if (picked) {
             items.push(el('p', { class: 'cc-muted cc-small', style: 'margin:0' }, `${picked.name} does not raise an ability score.`));
           }
+          // Tools and spells the feat gives (Chef: Cook's Utensils; Fey-Touched: Misty Step plus a chosen spell…).
+          if (picked && picked.grants) {
+            const key = `${picked.name}|${picked.source}`;
+            if (!featUi || featUi.key !== key || featUi.picks !== choice.featPicks) {
+              choice.featPicks = {};
+              featUi = { key, picks: choice.featPicks, ui: window.CCFeatPicks({
+                title: `${picked.name} also gives`, grants: picked.grants, picks: choice.featPicks, tools: data.tools,
+                allSkills: ALL, onChange: render,
+                owned: () => ({ skills: [...(current() || o).proficientSkills || []], tools: data.ownedTools || [] }),
+              }) };
+            }
+            items.push(featUi.ui.el());
+          } else { featUi = null; choice.featPicks = {}; }
         }
         parts.push(panel(o.boon ? 'Epic Boon' : 'Ability Score Improvement or a feat', ...items));
       }

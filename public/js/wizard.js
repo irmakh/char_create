@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 19:30
+// Written by Irmak Hakman — 2026-11-20 08:10
 // Creation wizard (level 1, 2024 rules). Each step offers only what the earlier choices, the campaign settings and
 // the allowed books permit; the server checks the finished draft again on save.
 
@@ -10,7 +10,7 @@
   const ARRAY = [15, 14, 13, 12, 10, 8];
   const COST = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
   const ALIGN = ['Lawful Good', 'Neutral Good', 'Chaotic Good', 'Lawful Neutral', 'Neutral', 'Chaotic Neutral', 'Lawful Evil', 'Neutral Evil', 'Chaotic Evil'];
-  const STEPS = ['Class', 'Background', 'Species', 'Ability scores', 'Skills', 'Equipment', 'Spells', 'Details', 'Review'];
+  const STEPS = ['Class', 'Background', 'Species', 'Ability scores', 'Origin feat', 'Skills', 'Equipment', 'Spells', 'Details', 'Review'];
   const id = new URLSearchParams(location.search).get('id');
 
   let o = null;          // options from the server
@@ -24,7 +24,17 @@
   const cls = () => o.classes.find((c) => same(c, d.class));
   const bg = () => o.backgrounds.find((b) => same(b, d.background));
   const sp = () => o.species.find((s) => same(s, d.species));
-  const skip = (i) => i === 6 && !(cls() && cls().caster);
+  const speciesFeat = () => (sp() && sp().originFeat ? o.originFeats.find((f) => same(f, d.speciesFeat)) : null);
+  const asks = (g) => window.CCFeatPicks.asks(g);
+  const featStepNeeded = () => !!((bg() && ((bg().tools && bg().tools.choose) || asks(bg().featGrants))) || (speciesFeat() && asks(speciesFeat().grants)));
+  const skip = (i) => (i === 7 && !(cls() && cls().caster)) || (i === 4 && !featStepNeeded());
+  // Skills and tools the origin feats give (Skilled), and every tool the character has so far.
+  const featSkillPicks = () => Object.values(d.featPicks || {}).flatMap((p) => (p && p.skills) || []);
+  const allOwnedSkills = () => [...new Set([...(bg() ? bg().skills : []), ...(d.skills || []), ...(d.speciesSkills || []), ...featSkillPicks()])];
+  const grantsOf = (k) => (k === 'background' ? bg() && bg().featGrants : speciesFeat() && speciesFeat().grants) || null;
+  const allOwnedTools = () => [...((bg() && bg().tools && bg().tools.fixed) || []), ...((d.bgPicks && d.bgPicks.tools) || []),
+    ...Object.entries(d.featPicks || {}).flatMap(([k, p]) => [...((p && p.tools) || []), ...((grantsOf(k) && grantsOf(k).tools.fixed) || [])])];
+  const featSpellNames = () => Object.values(d.featPicks || {}).flatMap((p) => Object.values((p && p.spells) || {}).flat().map((x) => x.name));
 
   function scores() {
     const out = {};
@@ -38,7 +48,7 @@
   function stepClass() {
     if (!o.classes.length) return [el('p', null, 'No classes yet: the DM has to import a book (Books page) and allow it.')];
     return [el('div', { class: 'cc-pick' }, o.classes.map((c) => opt(same(c, d.class), () => {
-      if (!same(c, d.class)) { d.class = { name: c.name, source: c.source }; d.skills = []; d.spells = { cantrips: [], prepared: [] }; suggestScores(); }
+      if (!same(c, d.class)) { d.class = { name: c.name, source: c.source }; d.skills = []; d.expertise = []; d.spells = { cantrips: [], prepared: [] }; suggestScores(); }
       render();
     }, el('strong', null, c.name), el('small', null, `d${c.hd} · ${c.primary}`),
     el('small', { style: `color:var(${c.caster ? '--arc' : '--ash'})` }, c.caster ? 'Spellcaster' : 'No spells at level 1'),
@@ -47,7 +57,7 @@
 
   function stepBackground() {
     return [el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(calc(230px*var(--fs,1)),1fr))' }, o.backgrounds.map((b) => opt(same(b, d.background), () => {
-      if (!same(b, d.background)) { d.background = { name: b.name, source: b.source }; d.abilities.bonus = {}; d.skills = (d.skills || []).filter((s) => !b.skills.includes(s)); suggestBonus(); }
+      if (!same(b, d.background)) { d.background = { name: b.name, source: b.source }; d.abilities.bonus = {}; d.skills = (d.skills || []).filter((s) => !b.skills.includes(s)); d.bgPicks = { tools: [] }; d.featPicks = { ...(d.featPicks || {}), background: {} }; suggestBonus(); }
       render();
     }, el('span', { style: 'display:flex;justify-content:space-between;gap:8px' }, el('strong', null, b.name), el('span', { class: 'cc-chip ' + (b.homemade ? 'ok' : '') }, b.homemade ? 'Homemade' : b.source)),
     el('small', null, 'Abilities: ' + b.abilities.map((a) => a.toUpperCase()).join(', ')),
@@ -57,7 +67,7 @@
 
   function stepSpecies() {
     const out = [el('div', { class: 'cc-pick' }, o.species.map((s) => opt(same(s, d.species), () => {
-      if (!same(s, d.species)) { d.species = { name: s.name, source: s.source }; d.speciesVersion = null; d.speciesSkills = []; d.speciesFeat = null; }
+      if (!same(s, d.species)) { d.species = { name: s.name, source: s.source }; d.speciesVersion = null; d.speciesSkills = []; d.speciesFeat = null; d.featPicks = { ...(d.featPicks || {}), species: {} }; }
       render();
     }, el('strong', null, s.name), el('small', null, `${s.size} · speed ${s.speed} ft${s.darkvision ? ` · darkvision ${s.darkvision} ft` : ''}`),
     el('small', { style: 'color:var(--arc)' }, [s.versions.length ? 'Choose a lineage' : '', s.originFeat ? 'Extra origin feat' : '', s.skillChoice ? 'Skill choice' : ''].filter(Boolean).join(' · ') || ' '))))];
@@ -67,7 +77,7 @@
       const grid = el('div', { class: 'cc-form-grid' });
       if (s.versions.length) grid.append(select(`${s.name} option`, s.versions.map((v) => [v, v]), d.speciesVersion, (v) => { d.speciesVersion = v; render(); }));
       if (s.originFeat) grid.append(select('Origin feat', o.originFeats.map((f, i) => [String(i), `${f.name} (${f.homemade ? 'homemade' : f.source})`]),
-        String(o.originFeats.findIndex((f) => same(f, d.speciesFeat))), (v) => { const f = o.originFeats[Number(v)]; d.speciesFeat = f ? { name: f.name, source: f.source } : null; render(); }));
+        String(o.originFeats.findIndex((f) => same(f, d.speciesFeat))), (v) => { const f = o.originFeats[Number(v)]; d.speciesFeat = f ? { name: f.name, source: f.source } : null; d.featPicks = { ...(d.featPicks || {}), species: {} }; render(); }));
       if (grid.children.length) out.push(grid);
     }
     return out;
@@ -155,15 +165,39 @@
     }));
   }
 
+  // Origin feat (and background tool) choices: tools, Skilled's skills or tools, Magic Initiate's spells.
+  const featUi = {};
+  function featPanel(key, title, grants, picks) {
+    const id = key + '|' + title;
+    if (!featUi[key] || featUi[key].id !== id || featUi[key].picks !== picks) {
+      featUi[key] = { id, picks, ui: window.CCFeatPicks({
+        title, grants, picks, tools: o.tools, allSkills: o.skills, onChange: render,
+        owned: () => ({ skills: allOwnedSkills().filter((x) => !(picks.skills || []).includes(x)), tools: allOwnedTools().filter((x) => !(picks.tools || []).includes(x)) }),
+      }) };
+    }
+    return featUi[key].ui.el();
+  }
+  function stepFeats() {
+    const b = bg(), f = speciesFeat();
+    if (!b) return [el('p', null, 'Choose a background first.')];
+    d.featPicks = d.featPicks || {};
+    d.bgPicks = d.bgPicks || { tools: [] };
+    const out = [];
+    if (b.tools && b.tools.choose) out.push(featPanel('bgTools', 'Background ' + b.name + ': tools', { tools: { fixed: [], choose: b.tools.choose } }, d.bgPicks));
+    if (asks(b.featGrants)) { d.featPicks.background = d.featPicks.background || {}; out.push(featPanel('background', b.feat.name.replace(/;\s*(.+)$/, ' ($1)') + ' (from ' + b.name + ')', b.featGrants, d.featPicks.background)); }
+    if (f && asks(f.grants)) { d.featPicks.species = d.featPicks.species || {}; out.push(featPanel('species', f.name + ' (from ' + sp().name + ')', f.grants, d.featPicks.species)); }
+    return out.length ? out : [el('p', { class: 'cc-muted' }, 'Your origin feats ask for no choices.')];
+  }
+
   function stepSkills() {
     const c = cls(), b = bg(), s = sp();
     if (!c || !b) return [el('p', null, 'Choose a class and a background first.')];
-    const given = b.skills;
+    const given = [...b.skills, ...featSkillPicks()];
     const out = [];
     if (c.skillChoice) {
       d.skills = (d.skills || []).filter((x) => !given.includes(x));
       const from = c.skillChoice.from || o.skills;
-      out.push(el('p', { style: 'margin:0' }, `From ${b.name}: `, el('strong', { style: 'color:var(--verdigris)' }, given.join(' and ')),
+      out.push(el('p', { style: 'margin:0' }, featSkillPicks().length ? `From ${b.name} and your origin feat: ` : `From ${b.name}: `, el('strong', { style: 'color:var(--verdigris)' }, given.join(', ')),
         `. Choose ${c.skillChoice.count - d.skills.length} more from the ${c.name} list.`));
       out.push(chipList(from, d.skills, given, c.skillChoice.count, render));
     }
@@ -171,6 +205,14 @@
       d.speciesSkills = (d.speciesSkills || []).filter((x) => !given.includes(x) && !d.skills.includes(x));
       out.push(el('p', { style: 'margin:0' }, `${s.name}: choose ${s.skillChoice.count}.`));
       out.push(chipList((s.skillChoice.from || o.skills).filter((x) => !d.skills.includes(x)), d.speciesSkills, given, s.skillChoice.count, render));
+    }
+    // Expertise from a level-1 class feature (Rogue): skills you are proficient in.
+    if (c.expertise) {
+      const ownedNow = allOwnedSkills().filter((x) => !c.expertise.from || c.expertise.from.includes(x));
+      d.expertise = (d.expertise || []).filter((x) => ownedNow.includes(x));
+      const max = Math.min(c.expertise.count, ownedNow.length);
+      out.push(el('p', { style: 'margin:0' }, el('strong', null, 'Expertise'), ' (' + c.name + '): choose ' + max + ' of your skill proficiencies (' + d.expertise.length + ' of ' + max + '). Your proficiency bonus is doubled for them.'));
+      out.push(ownedNow.length ? chipList(ownedNow, d.expertise, [], max, render) : el('p', { class: 'cc-muted' }, 'Choose your skills above first.'));
     }
     return out;
   }
@@ -220,8 +262,11 @@
       ['Name', d.name || '–'], ['Class', c ? `${c.name} 1` : '–'], ['Background', b ? `${b.name}${b.feat ? ' · ' + b.feat.name : ''}` : '–'],
       ['Species', s ? s.name + (d.speciesVersion ? ` (${d.speciesVersion})` : '') : '–'], ['Hit points', String(hp)],
       [ABN[best], sc[best] ? `${sc[best]} (${sg(mod(sc[best]))})` : '–'],
-      ['Skills', [...(b ? b.skills : []), ...(d.skills || []), ...(d.speciesSkills || [])].join(', ') || '–'],
+      ['Skills', allOwnedSkills().join(', ') || '–'],
+      ['Expertise', (d.expertise || []).join(', ') || '–'],
+      ['Tools', allOwnedTools().join(', ') || '–'],
       ['Spells', [...d.spells.cantrips, ...d.spells.prepared].map((x) => x.name).join(', ') || '–'],
+      ['Feat spells', featSpellNames().join(', ') || '–'],
     ];
     return [el('div', { class: 'wz-review' }, items.map(([k, v]) => el('div', null, el('span', null, k), el('strong', null, v)))),
       el('div', { class: 'cc-actions' },
@@ -229,12 +274,13 @@
         el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => save(true) }, 'Save and send to char-sheet'))];
   }
 
-  const RENDER = [stepClass, stepBackground, stepSpecies, stepAbilities, stepSkills, stepEquipment, stepSpells, stepDetails, stepReview];
+  const RENDER = [stepClass, stepBackground, stepSpecies, stepAbilities, stepFeats, stepSkills, stepEquipment, stepSpells, stepDetails, stepReview];
   const HINTS = [
     'Your class decides hit points, skills, spells and most of what comes next.',
     'Your background gives ability score increases, an origin feat and two skills.',
     'Your species gives traits like speed, senses and resistances. Some ask for one more choice.',
     'Set your six ability scores, then add your background increases.',
+    'Some origin feats and backgrounds ask for choices: tools, skills, or spells (Magic Initiate).',
     'Skills from your background are already yours. Choose the rest from your class list.',
     'Take your class starting gear, or gold to buy your own.',
     'Choose cantrips and level 1 spells from your class list.',
@@ -246,6 +292,7 @@
     const c = cls();
     return [d.class && d.class.name, d.background && d.background.name, d.species && d.species.name,
       ({ standardArray: 'Standard array', pointBuy: 'Point buy', rolled: 'Rolled' })[d.abilities.method] || '',
+      featStepNeeded() ? 'Choices to make' : 'No choices',
       c && c.skillChoice ? `${(d.skills || []).length} of ${c.skillChoice.count} chosen` : '',
       d.equipment === 'A' ? 'Starting gear' : d.equipment === 'B' ? 'Gold' : '',
       c && c.caster ? `${d.spells.cantrips.length + d.spells.prepared.length} chosen` : 'Skipped (no spells)',
@@ -290,8 +337,11 @@
           { label: 'Species', after: s ? s.name + (d.speciesVersion ? ` (${d.speciesVersion})` : '') : '–' },
           { label: 'Max HP', after: c ? String(Math.max(1, c.hd + mod(sc.con || 10))) : '–' },
           ...AB.map((a) => ({ label: ABN[a], after: sc[a] ? String(sc[a]) : '–' })),
-          { label: 'Skills', after: [...(b ? b.skills : []), ...(d.skills || []), ...(d.speciesSkills || [])].join(', ') || '–' },
+          { label: 'Skills', after: allOwnedSkills().join(', ') || '–' },
+          (d.expertise || []).length ? { label: 'Expertise', after: d.expertise.join(', ') } : null,
+          allOwnedTools().length ? { label: 'Tools', after: allOwnedTools().join(', ') } : null,
           { label: 'Spells', after: [...d.spells.cantrips, ...d.spells.prepared].map((x) => x.name).join(', ') || '–' },
+          featSpellNames().length ? { label: 'Feat spells', after: featSpellNames().join(', ') } : null,
         ] },
         send ? { heading: 'char-sheet', note: 'The whole character is written into this empty char-sheet slot.' } : null,
       ],

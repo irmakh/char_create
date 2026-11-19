@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 18:45
+// Written by Irmak Hakman — 2026-11-20 07:40
 // Character building (2024 rules, level 1): the options a campaign offers (from its allowed books, its settings and
 // its shown homemade content) and the check of a finished draft. The client walks the steps; the server decides.
 
@@ -8,6 +8,8 @@ import {
 } from './core.js';
 import { readSettings, allowedBookCodes } from '../../routes/settings.js';
 import { shownHomebrew } from '../../routes/homebrew.js';
+import { classFeaturesAt, expertiseFrom } from './levelup.js';
+import { toolLists, toolGrants, featGrants, checkFeatPicks, parseFilter, matchesFilter } from './featgrants.js';
 
 function entities(db, type, codes) {
   if (!codes.length) return [];
@@ -21,6 +23,15 @@ function featRef(key, feats) {
   const hit = feats.find((f) => f.name.toLowerCase() === n.toLowerCase() && (!src || f.source.toLowerCase() === src.toLowerCase()))
     || feats.find((f) => f.name.toLowerCase() === n.toLowerCase());
   return { name: hit ? hit.name : n.replace(/\b\w/g, (c) => c.toUpperCase()), source: hit ? hit.source : (src || '').toUpperCase() };
+}
+
+// The feat entity behind a reference ("Magic Initiate; Wizard" is a version of Magic Initiate).
+export function featData(feats, ref) {
+  if (!ref) return null;
+  const base = String(ref.name).split(';')[0].trim().toLowerCase();
+  return feats.find((f) => f.name.toLowerCase() === String(ref.name).toLowerCase() && f.source === ref.source)
+    || feats.find((f) => f.name.toLowerCase() === base && f.source === ref.source)
+    || feats.find((f) => f.name.toLowerCase() === base) || null;
 }
 
 function skillChoice(list) {
@@ -53,14 +64,18 @@ function priorityOf(c) {
   return [...new Set([...primary, 'con', 'dex', 'wis', 'int', 'cha', 'str'])];
 }
 
-function backgroundOption(b, feats) {
+function backgroundOption(b, feats, lists) {
   const w = b.ability && b.ability[0] && b.ability[0].choose && b.ability[0].choose.weighted;
   const sk = Object.keys((b.skillProficiencies || [])[0] || {}).map(skillName).filter(Boolean);
   const featKey = Object.keys((b.feats || [])[0] || {})[0];
+  const feat = featKey ? featRef(featKey, feats) : null;
+  const tools = toolGrants(b.toolProficiencies, lists);
   return {
     name: b.name, source: b.source, homemade: false,
-    abilities: w ? w.from : [], skills: sk, feat: featKey ? featRef(featKey, feats) : null,
-    tool: Object.keys((b.toolProficiencies || [])[0] || {}).join(', '),
+    abilities: w ? w.from : [], skills: sk, feat,
+    featGrants: feat ? featGrants(featData(feats, feat), feat.name, lists) : null,
+    tool: [...tools.fixed, ...(tools.choose ? [`${tools.choose.count} ${tools.choose.label} of your choice`] : [])].join(', '),
+    tools,
     equipment: (b.startingEquipment || []).length ? 'Background gear, or gold instead' : '',
   };
 }
@@ -101,20 +116,23 @@ export function buildContext(db, campaignId) {
   const codes = allowedBookCodes(db, settings);
   const featsAll = entities(db, 'feat', codes);
   const homeFeats = shownHomebrew(db, campaignId, 'feat');
+  const lists = toolLists(db, codes);
   const originFeats = [
-    ...featsAll.filter((f) => f.category === 'O').map((f) => ({ name: f.name, source: f.source, homemade: false })),
+    ...featsAll.filter((f) => f.category === 'O').map((f) => ({ name: f.name, source: f.source, homemade: false, grants: featGrants(f, f.name, lists) })),
     ...homeFeats.filter((f) => f.category === 'O').map((f) => ({ name: f.name, source: 'Homemade', homemade: true })),
   ];
   const backgrounds = [
-    ...entities(db, 'background', codes).filter((b) => b.ability).map((b) => backgroundOption(b, featsAll)),
+    ...entities(db, 'background', codes).filter((b) => b.ability).map((b) => backgroundOption(b, featsAll, lists)),
     ...shownHomebrew(db, campaignId, 'background').map((h) => ({
       name: h.name, source: 'Homemade', homemade: true, abilities: h.abilities, skills: h.skills, feat: h.feat,
-      tool: h.tool, equipment: h.equipment ? 'Background gear, or 50 GP' : '', description: h.description,
+      tool: h.tool, tools: { fixed: h.tool ? [h.tool] : [], choose: null }, featGrants: null,
+      equipment: h.equipment ? 'Background gear, or 50 GP' : '', description: h.description,
     })),
   ];
   return {
-    settings, books: codes,
-    classes: entities(db, 'class', codes).map(classOption),
+    settings, books: codes, tools: lists,
+    // Level-1 class features that grant Expertise (Rogue: two of your skill proficiencies).
+    classes: entities(db, 'class', codes).map((c) => ({ ...classOption(c), expertise: expertiseFrom(classFeaturesAt(db, codes, c, 1)) })),
     backgrounds,
     species: entities(db, 'species', codes).map(speciesOption),
     originFeats,
@@ -149,6 +167,17 @@ export function spellCard(s) {
   };
 }
 
+// Every spell of the allowed books (5etools objects).
+export function allSpells(db, campaignId) {
+  return entities(db, 'spell', allowedBookCodes(db, readSettings(db, campaignId)));
+}
+
+// Spells matching a 5etools filter ("level=0|class=Wizard", "level=1|school=E;D"), for the spells a feat lets you choose.
+export function filterSpells(db, campaignId, filterText) {
+  const f = parseFilter(filterText);
+  return allSpells(db, campaignId).filter((s) => matchesFilter(s, f)).map(spellCard);
+}
+
 // Level 0 and 1 spells of a class from the allowed books.
 export function classSpells(db, campaignId, className, maxLevel = 1) {
   const codes = allowedBookCodes(db, readSettings(db, campaignId));
@@ -160,7 +189,8 @@ export function classSpells(db, campaignId, className, maxLevel = 1) {
 const find = (list, ref) => ref && list.find((x) => x.name === ref.name && x.source === ref.source);
 
 // Checks a finished level-1 draft and returns the character as cc stores it, or the list of problems.
-export function checkDraft(ctx, draft, spellsOf) {
+// extra: { spellIndex } — every spell of the allowed books, for the spells a feat gives (Magic Initiate).
+export function checkDraft(ctx, draft, spellsOf, extra = {}) {
   const errors = [];
   const d = draft || {};
   const cls = find(ctx.classes, d.class);
@@ -218,6 +248,41 @@ export function checkDraft(ctx, draft, spellsOf) {
   // Extra origin feat (e.g. Human).
   if (sp && sp.originFeat && !find(ctx.originFeats, d.speciesFeat)) errors.push(`Choose the origin feat ${sp.name} gives.`);
 
+  // What the origin feats and the background give beyond skills: tools, "skills or tools" (Skilled), spells
+  // (Magic Initiate). Background tools first, then each feat; nothing may repeat.
+  const featPicks = (d.featPicks && typeof d.featPicks === 'object') ? d.featPicks : {};
+  const ownedSkills = new Set([...given, ...picks, ...speciesPicks]);
+  const tools = [];
+  const featSpells = [];
+  const featSkills = [];
+  if (bg) {
+    const r = checkFeatPicks({ tools: bg.tools || { fixed: [], choose: null }, skillsOrTools: null, spells: null }, { tools: d.bgPicks && d.bgPicks.tools }, { lists: ctx.tools, ownedSkills, ownedTools: tools, spellIndex: [], label: `Background ${bg.name}` });
+    errors.push(...r.errors);
+    tools.push(...r.tools);
+  }
+  const speciesFeatOpt = sp && sp.originFeat ? find(ctx.originFeats, d.speciesFeat) : null;
+  const featSlots = [
+    bg && bg.featGrants ? { key: 'background', grants: bg.featGrants, label: bg.feat.name } : null,
+    speciesFeatOpt && speciesFeatOpt.grants ? { key: 'species', grants: speciesFeatOpt.grants, label: speciesFeatOpt.name } : null,
+  ].filter(Boolean);
+  for (const slot of featSlots) {
+    const r = checkFeatPicks(slot.grants, featPicks[slot.key], { lists: ctx.tools, ownedSkills, ownedTools: tools, spellIndex: extra.spellIndex || [], label: slot.label });
+    errors.push(...r.errors);
+    for (const s of r.skills) { ownedSkills.add(s); featSkills.push(s); }
+    tools.push(...r.tools);
+    for (const s of r.spells) if (!featSpells.some((x) => x.name === s.name)) featSpells.push(s);
+  }
+
+  // Expertise a level-1 class feature gives (Rogue): skills the character is proficient in.
+  const expPicks = Array.isArray(d.expertise) ? d.expertise : [];
+  if (cls && cls.expertise) {
+    const okFrom = [...ownedSkills].filter((s) => !cls.expertise.from || cls.expertise.from.includes(s));
+    const need = Math.min(cls.expertise.count, okFrom.length);
+    if (expPicks.length !== need || new Set(expPicks).size !== expPicks.length || expPicks.some((s) => !okFrom.includes(s))) {
+      errors.push(`Expertise: choose ${need} of your skill proficiencies.`);
+    }
+  } else if (expPicks.length) errors.push(`A level 1 ${cls ? cls.name : 'character'} has no Expertise.`);
+
   if (d.equipment !== 'A' && d.equipment !== 'B') errors.push('Choose starting gear or gold.');
 
   // Spells.
@@ -236,7 +301,7 @@ export function checkDraft(ctx, draft, spellsOf) {
 
   const pb = proficiencyBonus(1);
   const conMod = mod(scores.con);
-  const skillSet = [...given, ...picks, ...speciesPicks];
+  const skillSet = [...given, ...picks, ...speciesPicks, ...featSkills];
   const character = {
     version: 1,
     name,
@@ -245,13 +310,15 @@ export function checkDraft(ctx, draft, spellsOf) {
     species: { name: sp.name, source: sp.source, version: d.speciesVersion || null },
     abilities: { method: a.method, base, bonus, scores },
     skills: skillSet,
+    expertise: cls.expertise ? expPicks : [],
     saves: cls.saves,
     feats: [
       ...(bg.feat ? [{ ...bg.feat, from: `Background: ${bg.name}` }] : []),
       ...(sp.originFeat ? [{ name: d.speciesFeat.name, source: d.speciesFeat.source, from: `Species: ${sp.name}` }] : []),
     ],
     equipment: d.equipment,
-    spells: { cantrips, prepared, ability: cls.spellAbility },
+    // granted: always-prepared spells (here: from feats, with kind 'feat', the feat as source and its free uses).
+    spells: { cantrips, prepared, ability: cls.spellAbility, granted: featSpells },
     details: {
       alignment: String(d.alignment || '').slice(0, 40),
       languages: String(d.languages || '').slice(0, 300),
@@ -261,7 +328,7 @@ export function checkDraft(ctx, draft, spellsOf) {
     derived: {
       level: 1, proficiencyBonus: pb, hpMax: firstLevelHp(cls.hd, conMod), speed: sp.speed,
       hitDice: `1d${cls.hd}`, initiative: mod(scores.dex),
-      armor: cls.armor, weapons: cls.weapons, tool: bg.tool || '', traits: sp.traits,
+      armor: cls.armor, weapons: cls.weapons, tool: tools.join(', '), traits: sp.traits,
     },
     draft: d,
   };

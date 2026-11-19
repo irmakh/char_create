@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 19:00
+// Written by Irmak Hakman — 2026-11-20 07:50
 // cc character ⇄ char-sheet sheet. char-sheet stores one flat object of mostly string values keyed by the sheet's
 // data-keys (context/charsheet_api_requests.md). cc writes only the keys it manages and keeps every other key
 // (items, coins, roll history, …) as char-sheet has it.
@@ -7,6 +7,17 @@ import { ABILITIES, SKILLS, mod, signed, skillName } from './core.js';
 import { featLines } from './adopt.js';
 import { appendFeatText, removeFeatText } from '../../../public/js/lib/feattext.js';
 import { sheetSpellFrom5e, classesOf } from '../charsheet-spells.js';
+import { splitTools } from './featgrants.js';
+
+const ABILITY_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+// A feat's spell (Magic Initiate…): the feat is its source; a spell it lets you cast without a slot gets its uses
+// per Long Rest; the feat's spellcasting ability goes in the notes (char-sheet has no per-spell ability).
+function featSpellExtra(g) {
+  const extra = {};
+  if (g.uses && Number(g.level) > 0) Object.assign(extra, { uses: g.uses, recharge: 'long', noSlot: true });
+  if (g.ability && ABILITY_FULL[g.ability]) extra.notes = `${g.from}: ${ABILITY_FULL[g.ability]} is the spellcasting ability.${extra.uses ? ' Once per Long Rest without a spell slot.' : ''}`;
+  return extra;
+}
 
 const UNIT = { action: 'Action', bonus: 'Bonus Action', reaction: 'Reaction', minute: 'minute', hour: 'hour' };
 
@@ -20,6 +31,9 @@ export function spellFor(ch, raw, preparedSet) {
   const on = classesOf(raw);
   const own = ch.classes.find((k) => on.some((c) => c.toLowerCase() === String(k.name).toLowerCase()));
   const caster = ch.classes.find((k) => k.subclass && k.subclass.name);
+  if (granted && granted.kind === 'feat') {
+    return sheetSpellFrom5e(raw, { prepared: true, always: true, source: { kind: 'feat', detail: granted.from || '' }, extra: featSpellExtra(granted) });
+  }
   const source = granted ? { kind: 'subclass', detail: granted.from || '' }
     : own ? { kind: 'class', detail: own.name }
       : caster ? { kind: 'subclass', detail: caster.subclass.name } : undefined;
@@ -141,6 +155,21 @@ export function levelUpDelta(sheet, prev, next, newSpellObjects = []) {
       s.subclass = [String(s.subclass || '').trim(), k.subclass.name].filter(Boolean).join(' / ');
       changes.push(`subclass: ${k.subclass.name}`);
     }
+  }
+
+  // Tool proficiencies (a feat such as Chef or Poisoner): new ones are added to the sheet's tool text, ones that are
+  // gone (a step back) are taken off it; tools the sheet already lists stay as they are.
+  const tPrev = splitTools(prev.derived && prev.derived.tool);
+  const tNext = splitTools(next.derived && next.derived.tool);
+  const lower = (l) => l.map((x) => x.toLowerCase());
+  const onSheetTools = splitTools(s['prof-tools']);
+  const newTools = tNext.filter((t) => !lower(tPrev).includes(t.toLowerCase()) && !lower(onSheetTools).includes(t.toLowerCase()));
+  const lostTools = tPrev.filter((t) => !lower(tNext).includes(t.toLowerCase()));
+  if (newTools.length || lostTools.length) {
+    const kept = onSheetTools.filter((t) => !lower(lostTools).includes(t.toLowerCase()));
+    s['prof-tools'] = [...kept, ...newTools].join(', ');
+    if (newTools.length) changes.push(`tools: ${newTools.join(', ')}`);
+    if (lostTools.length && kept.length !== onSheetTools.length) changes.push(`removed tools: ${lostTools.join(', ')}`);
   }
 
   // A step back: features, feats, skills and spells the removed levels had brought are taken off the sheet again

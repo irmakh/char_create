@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 16:30
+// Written by Irmak Hakman — 2026-11-20 08:45
 // char-sheet API client. cc talks to char-sheet server to server: char-sheet has no CORS, and its session tokens
 // stay on the cc server. Every call names the campaign with X-Campaign-Id and, when signed in, sends the token in
 // the header char-sheet expects for that role. API facts: context/charsheet_api_requests.md.
@@ -62,6 +62,30 @@ export function createCharsheetClient({ baseUrl, fetchImpl = globalThis.fetch })
     createCharacter: (s, { name, password }) =>
       call('POST', '/api/characters', { ...s, body: { name, char_type: 'pc', ...(password ? { password } : {}) } }),
     putCharacter: (s, id, data) => call('PUT', `/api/characters/${enc(id)}`, { ...s, body: { data } }),
+    // Writes only the keys that differ from `before` (the sheet cc read) with char-sheet's partial save (PATCH), the
+    // route its own autosave uses: char-sheet merges them into the stored sheet and tells every open copy of the sheet
+    // over its websocket which keys changed, so open sheets reload those fields at once and an open sheet cannot save
+    // its old values back over cc's change. Falls back to a full PUT (which makes open sheets reload everything) when a
+    // key has to be removed or char-sheet has no PATCH route. → { keys } (the keys written; [] = nothing to write)
+    async saveCharacter(s, id, data, before) {
+      const old = before || {};
+      if (!before || Object.keys(old).some((k) => !(k in data))) {
+        await call('PUT', `/api/characters/${enc(id)}`, { ...s, body: { data } });
+        return { keys: Object.keys(data), full: true };
+      }
+      const patch = {};
+      for (const [k, v] of Object.entries(data)) if (JSON.stringify(v) !== JSON.stringify(old[k])) patch[k] = v;
+      const keys = Object.keys(patch);
+      if (!keys.length) return { keys };
+      try {
+        await call('PATCH', `/api/characters/${enc(id)}`, { ...s, body: { patch } });
+      } catch (err) {
+        if (err.status !== 404 && err.status !== 405) throw err;
+        await call('PUT', `/api/characters/${enc(id)}`, { ...s, body: { data } });
+        return { keys: Object.keys(data), full: true };
+      }
+      return { keys };
+    },
     // The campaign's spell library (char-sheet "Import from books"): [{ id, name, source, level, … }].
     listSpellLibrary: (s) => call('GET', '/api/spells', s),
     // Adds 5etools spell objects to the library → { spells: [{ id, name, source, level }] } (existing ones included).

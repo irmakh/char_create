@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 06:10
+// Written by Irmak Hakman — 2026-11-20 07:50
 // char-sheet's own spell code, so the spells cc puts on a sheet are exactly what char-sheet itself makes.
 // vendor/charsheet-spell-data.js is an unchanged copy of char-sheet's public/js/lib/spell-data.js (a classic
 // script without DOM, which char-sheet also runs in a vm for its tests). When char-sheet changes that file, copy it
@@ -25,11 +25,11 @@ export function classesOf(raw) {
 /**
  * A sheet spell as char-sheet's "Add from library" makes it (spellFrom5e), plus the player's state:
  * prepared, and the source (the character's class when the spell is on its list; a subclass for subclass spells).
- * opt: { libId, prepared, always, source: { kind, detail } }
+ * opt: { libId, prepared, always, source: { kind, detail }, extra: { uses, recharge, noSlot, notes } }
  */
 export function sheetSpellFrom5e(raw, opt = {}) {
   const s = spellFrom5e(raw, opt.libId || '');
-  return normalizeSpell({ ...s, prepared: !!opt.prepared, alwaysPrepared: !!opt.always, source: opt.source || s.source });
+  return normalizeSpell({ ...s, prepared: !!opt.prepared, alwaysPrepared: !!opt.always, source: opt.source || s.source, ...(opt.extra || {}) });
 }
 
 /**

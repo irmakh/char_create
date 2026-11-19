@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 16:50
+// Written by Irmak Hakman — 2026-11-20 08:15
 // Shared page code: the API helper, the signed-in user, and the header (brand, menu by role, theme button slot,
 // who is signed in). Each page calls CC.page({ active }) and gets the user back, or is sent to the sign-in page.
 
@@ -78,8 +78,8 @@
       const dlg = el('dialog', { class: 'cc-dialog', 'aria-labelledby': 'cc-dlg-title' });
       const body = sections.filter(Boolean).map((s) => el('section', { class: 'cc-dlg-sec' },
         el('h3', null, s.heading),
-        s.rows ? (s.rows.length
-          ? el('table', { class: 'cc-dlg-table' }, el('tbody', null, s.rows.map((r) => el('tr', null,
+        s.rows ? (s.rows.filter(Boolean).length
+          ? el('table', { class: 'cc-dlg-table' }, el('tbody', null, s.rows.filter(Boolean).map((r) => el('tr', null,
             el('th', { scope: 'row' }, r.label),
             el('td', { class: 'cc-muted' }, r.before || ''),
             el('td', { 'aria-hidden': 'true' }, r.before ? '→' : '+'),

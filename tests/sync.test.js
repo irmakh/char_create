@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 01:30
+// Written by Irmak Hakman — 2026-11-20 08:50
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
@@ -147,5 +147,21 @@ describe('sync from char-sheet before anything', () => {
     const res = await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
     expect(res.status).toBe(409);
     expect(res.body.code).toBe('SYNCED_CHANGED');
+  });
+});
+
+describe('sends write only the changed keys', () => {
+  it('a level-up send uses char-sheet\'s partial save, so open sheets reload just those fields', async () => {
+    const { app, dm } = await setup();
+    cs.state.patches.length = 0;
+    sheet().hpcur = '3';
+    await request(app).get('/api/characters').set('Cookie', dm); // sync
+    await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    const keys = cs.state.patches.flat();
+    expect(keys).toEqual(expect.arrayContaining(['level', 'hpmax']));
+    expect(keys).not.toContain('hpcur');
+    expect(keys).not.toContain('str');
+    expect(sheet()).toMatchObject({ level: '2', hpcur: '3' });
   });
 });
