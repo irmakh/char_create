@@ -8,6 +8,7 @@ import compression from 'compression';
 import { createCharsheetClient } from './lib/charsheet.js';
 import { createSessionStore, sessionMiddleware } from './lib/sessions.js';
 import { authRoutes } from './routes/auth.js';
+import { characterRoutes } from './routes/characters.js';
 
 export function createApp({ db, config, charsheet, sessions }) {
   charsheet = charsheet || createCharsheetClient({ baseUrl: config.charsheetUrl });
@@ -32,6 +33,7 @@ export function createApp({ db, config, charsheet, sessions }) {
     res.json({ ok: true, name: config.name, version: config.version });
   });
   app.use('/api/auth', authRoutes({ charsheet, sessions }));
+  app.use('/api/characters', characterRoutes({ charsheet, db }));
 
   app.use(express.static(path.join(config.root, 'public'), { extensions: ['html'] }));
 
