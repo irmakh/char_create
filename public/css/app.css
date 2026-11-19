@@ -83,6 +83,32 @@ html.lamplit button:disabled{opacity:.5; cursor:not-allowed}
 .cc-login .foot{display:flex; flex-direction:column; gap:4px; padding-top:var(--s4); border-top:1px solid var(--rule); color:var(--ash); font-size:var(--t-sm)}
 [hidden]{display:none !important}
 
+/* ── Spell picker (level up, wizard) ─────────────────────────────────────── */
+.sp-picker{display:flex; flex-direction:column; gap:var(--s3)}
+.sp-tools{display:flex; flex-wrap:wrap; gap:var(--s2); align-items:center}
+.sp-tools input[type="search"], .sp-tools select{font:inherit; color:var(--bone); background:var(--sunken); border:1px solid var(--rule-hi); border-radius:var(--r-sm); padding:8px 10px; min-height:calc(44px*var(--fs,1))}
+.sp-tools input[type="search"]{flex:1 1 260px}
+.sp-chips{display:flex; flex-wrap:wrap; gap:var(--s1)}
+.sp-tools button{border-radius:var(--r-full); font-size:var(--t-sm); min-height:calc(36px*var(--fs,1))}
+.sp-tools button[aria-pressed="true"]{border-color:var(--arc); background:var(--arc-fill)}
+.sp-summary{display:flex; flex-direction:column; gap:var(--s2); padding:var(--s3); background:var(--sunken); border:1px solid var(--rule); border-radius:var(--r-md)}
+.sp-group{display:flex; flex-wrap:wrap; gap:var(--s2); align-items:center}
+.sp-chosen{display:flex; flex-wrap:wrap; gap:var(--s1)}
+.sp-chip{border-radius:var(--r-full); font-size:var(--t-sm); min-height:calc(32px*var(--fs,1)); border-color:var(--arc); background:var(--arc-fill)}
+.sp-list{max-height:min(560px, 70vh); overflow-y:auto; border:1px solid var(--rule); border-radius:var(--r-md)}
+.sp-row{border-bottom:1px solid var(--rule)}
+.sp-row.on{background:var(--arc-fill)}
+.sp-head{display:flex; align-items:flex-start; gap:var(--s3); padding:var(--s2) var(--s3)}
+.sp-head input{width:20px; height:20px; margin-top:3px; flex:none; accent-color:var(--arc)}
+.sp-name{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px}
+.sp-tags{display:flex; flex-wrap:wrap; gap:var(--s1)}
+.sp-more{flex:none; font-size:var(--t-sm); min-height:calc(36px*var(--fs,1))}
+.sp-details{padding:0 var(--s3) var(--s3) calc(var(--s3) + 32px); display:flex; flex-direction:column; gap:var(--s2)}
+.sp-facts{display:grid; grid-template-columns:repeat(auto-fill, minmax(calc(160px*var(--fs,1)), 1fr)); gap:var(--s2)}
+.sp-facts div{display:flex; flex-direction:column}
+.sp-facts span{font-size:var(--t-xs); color:var(--ash); font-weight:600}
+.sp-text{white-space:pre-line; color:var(--bone); max-width:75ch}
+
 /* ── Confirmation window ────────────────────────────────────────────────── */
 .cc-dialog{width:min(640px, calc(100vw - 32px)); max-height:calc(100vh - 48px); overflow-y:auto; padding:var(--s5);
   color:var(--bone); background:var(--slate); border:1px solid var(--rule-hi); border-radius:var(--r-md); box-shadow:var(--cast)}

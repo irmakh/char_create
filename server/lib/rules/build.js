@@ -122,12 +122,39 @@ export function buildContext(db, campaignId) {
   };
 }
 
+// A spell as the pickers show it: the facts at a glance plus the full text for "Details".
+const SCHOOLS = { A: 'Abjuration', C: 'Conjuration', D: 'Divination', E: 'Enchantment', V: 'Evocation', I: 'Illusion', N: 'Necromancy', T: 'Transmutation' };
+const UNIT = { action: 'Action', bonus: 'Bonus Action', reaction: 'Reaction', minute: 'minute', hour: 'hour', round: 'round' };
+export function spellCard(s) {
+  const t = (s.time || [])[0];
+  const r = s.range || {};
+  const d = r.distance || {};
+  const dur = (s.duration || [])[0] || {};
+  const c = s.components || {};
+  const plural = (n, u) => `${n} ${u}${n > 1 && !/s$/.test(u) ? 's' : ''}`;
+  const material = typeof c.m === 'string' ? c.m : (c.m && c.m.text) || '';
+  return {
+    name: s.name, source: s.source, level: s.level ?? 0,
+    school: SCHOOLS[s.school] || s.school || '',
+    time: t ? `${t.number} ${UNIT[t.unit] || t.unit}${t.condition ? `, ${plain(t.condition)}` : ''}` : '',
+    range: d.type === 'self' ? 'Self' : d.type === 'touch' ? 'Touch' : d.type === 'sight' ? 'Sight' : d.type === 'unlimited' ? 'Unlimited'
+      : d.amount ? plural(d.amount, d.type === 'feet' ? 'foot' : d.type).replace(/foots?$/, d.amount > 1 ? 'feet' : 'foot') : (r.type || ''),
+    components: [c.v && 'V', c.s && 'S', c.m && `M (${plain(material)})`].filter(Boolean).join(', '),
+    duration: dur.type === 'instant' ? 'Instantaneous' : dur.type === 'permanent' ? 'Until dispelled' : dur.type === 'special' ? 'Special'
+      : dur.duration ? `${dur.concentration ? 'Concentration, up to ' : ''}${plural(dur.duration.amount, dur.duration.type)}` : '',
+    concentration: !!dur.concentration,
+    ritual: !!(s.meta && s.meta.ritual),
+    text: entriesText(s.entries).join('\n').slice(0, 3000),
+    higher: entriesText(s.entriesHigherLevel).join('\n').slice(0, 800),
+  };
+}
+
 // Level 0 and 1 spells of a class from the allowed books.
 export function classSpells(db, campaignId, className, maxLevel = 1) {
   const codes = allowedBookCodes(db, readSettings(db, campaignId));
   return entities(db, 'spell', codes)
     .filter((s) => (s.level ?? 9) <= maxLevel && (s._classes || []).some((c) => c.name === className))
-    .map((s) => ({ name: s.name, source: s.source, level: s.level, school: s.school || '', text: entriesText(s.entries).slice(0, 2).join(' ') }));
+    .map(spellCard);
 }
 
 const find = (list, ref) => ref && list.find((x) => x.name === ref.name && x.source === ref.source);

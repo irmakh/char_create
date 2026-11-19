@@ -190,23 +190,17 @@
       api('GET', `/api/build/spells?class=${encodeURIComponent(c.name)}`).then((l) => { spellCache[c.name] = l; render(); }).catch((e) => showMsg($('msg'), e.message, 'err'));
       return [el('p', { class: 'cc-muted' }, 'Loading spells…')];
     }
-    const group = (lvl, key, max, label) => {
-      const chosen = d.spells[key];
-      const items = list.filter((x) => x.level === lvl);
-      return el('div', { class: 'cc-field' }, `${label}: ${chosen.length} of ${max}`,
-        items.length ? el('div', { class: 'wz-spells' }, items.map((x) => {
-          const on = chosen.some((y) => same(y, x));
-          const cb = el('input', { type: 'checkbox', checked: on ? true : null, disabled: !on && chosen.length >= max ? true : null });
-          cb.addEventListener('change', () => {
-            const i = chosen.findIndex((y) => same(y, x));
-            if (i >= 0) chosen.splice(i, 1); else if (chosen.length < max) chosen.push({ name: x.name, source: x.source });
-            render();
-          });
-          return el('label', { class: 'wz-spell' }, cb, el('span', null, el('strong', { style: 'color:var(--bone)' }, x.name), el('span', { class: 'cc-muted' }, ` · ${x.source}`), el('br'), el('span', { class: 'cc-muted cc-small', style: 'font-weight:400' }, x.text.slice(0, 220))));
-        })) : el('p', { class: 'cc-muted' }, 'None in the allowed books.'));
-    };
-    return [c.cantrips ? group(0, 'cantrips', c.cantrips, 'Cantrips') : null, c.prepared ? group(1, 'prepared', c.prepared, 'Level 1 spells') : null];
+    // One picker per class and spell choice (a new class starts a new choice); it keeps its own DOM across redraws.
+    if (!picker || picker.cls !== c.name || picker.ref !== d.spells) {
+      const groups = [
+        c.cantrips ? { key: 'cantrips', label: 'Cantrips', max: c.cantrips, test: (s) => s.level === 0 } : null,
+        c.prepared ? { key: 'prepared', label: 'Level 1 spells', max: c.prepared, test: (s) => s.level === 1 } : null,
+      ].filter(Boolean);
+      picker = { cls: c.name, ref: d.spells, ui: window.CCSpellPicker({ spells: list.filter((s) => groups.some((g) => g.test(s))), groups, chosen: d.spells, onChange: render }) };
+    }
+    return [picker.ui.el];
   }
+  let picker = null;
 
   function stepDetails() {
     const text = (key, label, attrs) => { const i = el('input', { type: 'text', value: d[key] || '', ...attrs }); i.addEventListener('input', () => { d[key] = i.value; sofar(); }); return el('label', { class: 'cc-field' }, label, i); };

@@ -11,6 +11,7 @@
   let data = null;
   let choice = { class: null, hpMethod: 'average', subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] } };
   const spellCache = {};
+  const pickers = {};  // one spell picker per class (reused across redraws)
   const same = (a, b) => a && b && a.name === b.name && a.source === b.source;
   const panel = (title, ...kids) => el('section', { class: 'lt-panel cc-card' }, el('h2', null, title), ...kids);
   const opt = (pressed, onclick, ...kids) => el('button', { type: 'button', class: 'cc-opt', 'aria-pressed': String(!!pressed), onclick }, ...kids);
@@ -27,7 +28,7 @@
 
     parts.push(panel('1. Which class gains the level?',
       el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(calc(240px*var(--fs,1)),1fr))' }, data.paths.map((p) => {
-        const b = opt(same(p, choice.class), () => { if (!p.ok) return; choice = { ...choice, class: { name: p.name, source: p.source }, subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] } }; render(); },
+        const b = opt(same(p, choice.class), () => { if (!p.ok) return; choice = { ...choice, class: { name: p.name, source: p.source }, subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] } }; for (const k in pickers) delete pickers[k]; render(); },
           el('strong', null, p.multiclass ? `${p.name} 1 (multiclass)` : `${p.name} ${p.newClassLevel}`),
           el('small', null, p.ok ? (p.multiclass ? 'Take level 1 of a new class.' : 'Keep going in your class.') : p.why));
         if (!p.ok) b.disabled = true;
@@ -113,20 +114,20 @@
           api('GET', `/api/build/spells?class=${encodeURIComponent(o.name)}&maxLevel=${o.spells.maxLevel}`).then((l) => { spellCache[o.name + o.spells.maxLevel] = l; render(); });
           parts.push(panel('New spells', el('p', { class: 'cc-muted' }, 'Loading spells…')));
         } else {
-          const have = new Set([...(data.character.spells.cantrips || []), ...(data.character.spells.prepared || []), ...(data.character.spells.known || [])].map((s) => `${s.name}|${s.source}`));
-          const group = (key, max, filter, label) => {
-            const chosen = choice.spells[key];
-            const items = list.filter(filter).filter((s) => !have.has(`${s.name}|${s.source}`));
-            return el('div', { class: 'cc-field' }, `${label}: ${chosen.length} of ${max}`, el('div', { class: 'lu-spells' }, items.map((s) => {
-              const on = chosen.some((x) => same(x, s));
-              const cb = el('input', { type: 'checkbox', checked: on ? true : null, disabled: !on && chosen.length >= max ? true : null });
-              cb.addEventListener('change', () => { const i = chosen.findIndex((x) => same(x, s)); if (i >= 0) chosen.splice(i, 1); else chosen.push({ name: s.name, source: s.source }); render(); });
-              return el('label', null, cb, el('span', null, el('strong', null, s.name), el('span', { class: 'cc-muted' }, ` · level ${s.level} · ${s.source}`)));
-            })));
-          };
-          parts.push(panel('New spells',
-            o.spells.cantrips ? group('cantrips', o.spells.cantrips, (s) => s.level === 0, 'New cantrips') : null,
-            o.spells.prepared ? group('prepared', o.spells.prepared, (s) => s.level >= 1, `New spells (up to level ${o.spells.maxLevel})`) : null));
+          // The picker keeps its own DOM (search focus, open details), so it is made once per class and reused.
+          const pkKey = `${o.name}|${o.spells.maxLevel}`;
+          if (!pickers[pkKey]) {
+            const have = new Set([...(data.character.spells.cantrips || []), ...(data.character.spells.prepared || []), ...(data.character.spells.known || [])].map((s) => `${s.name}|${s.source}`));
+            const groups = [
+              o.spells.cantrips ? { key: 'cantrips', label: 'New cantrips', max: o.spells.cantrips, test: (s) => s.level === 0 } : null,
+              o.spells.prepared ? { key: 'prepared', label: `New spells (up to level ${o.spells.maxLevel})`, max: o.spells.prepared, test: (s) => s.level >= 1 } : null,
+            ].filter(Boolean);
+            pickers[pkKey] = window.CCSpellPicker({
+              spells: list.filter((s) => !have.has(`${s.name}|${s.source}`) && groups.some((g) => g.test(s))),
+              groups, chosen: choice.spells,
+            });
+          }
+          parts.push(panel('New spells', pickers[pkKey].el));
         }
       }
     }

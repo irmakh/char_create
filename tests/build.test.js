@@ -46,6 +46,8 @@ describe('wizard options', () => {
     const { app, dm } = await setup();
     const res = await request(app).get('/api/build/spells?class=Wizard').set('Cookie', dm);
     expect(res.body.map((s) => s.name).sort()).toEqual(['Fire Bolt', 'Light', 'Mage Hand', 'Magic Missile', 'Shield']);
+    // The pickers' details: casting time, range, duration, school name.
+    expect(res.body.find((s) => s.name === 'Magic Missile')).toMatchObject({ level: 1, school: 'Evocation', time: '1 Action', range: '120 feet', duration: 'Instantaneous', concentration: false, ritual: false });
   });
 
   it('offers shown homemade backgrounds next to the book ones', async () => {
