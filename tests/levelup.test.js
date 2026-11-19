@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 19:55
+// Written by Irmak Hakman — 2026-11-20 02:57
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
@@ -118,10 +118,12 @@ describe('level up', () => {
 
   it('offers shown homemade general feats at level 4, and respects "feats off"', async () => {
     const { app, dm, up, opts } = await setup();
-    await request(app).post('/api/homebrew').set('Cookie', dm).send({ kind: 'feat', name: 'Night Eyes', category: 'G', shown: true });
+    await request(app).post('/api/homebrew').set('Cookie', dm).send({ kind: 'feat', name: 'Night Eyes', category: 'G', benefits: 'See in the dark.', shown: true });
     await up({ class: W }); await up({ class: W, subclass: { name: 'Evoker', source: 'XPHB' } });
     const o4 = (await opts()).body.options.find((x) => x.name === 'Wizard');
     expect(o4.featOptions.map((f) => [f.name, f.homemade])).toEqual([['Grappler', false], ['Keen Mind', false], ['Skill Expert', false], ['Skilled', false], ['Night Eyes', true]]);
+    expect(o4.featOptions.find((f) => f.name === 'Night Eyes').text).toBe('See in the dark.');   // descriptions shown while choosing
+    expect(o4.featOptions.find((f) => f.name === 'Keen Mind').text).toMatch(/^Lore Knowledge\. Choose one/);
     const ok = await up({ class: W, asi: { mode: 'feat', feat: { name: 'Night Eyes', source: 'Homemade' } } });
     expect(ok.body.character.feats.at(-1)).toMatchObject({ name: 'Night Eyes', from: 'Level 4' });
   });

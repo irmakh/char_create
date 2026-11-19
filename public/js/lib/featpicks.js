@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 08:00
+// Written by Irmak Hakman — 2026-11-20 02:57
 // Choices a feat (or a background) asks for beyond ability scores: tools (Crafter, Musician, a background's
 // "one Gaming Set"), "skills or tools" (Skilled) and spells (Magic Initiate: spell list, spellcasting ability, two
 // cantrips and a level 1 spell). Used by the creation wizard and by level up; the server checks the same picks.
@@ -110,5 +110,25 @@
   };
 
   // Does this grant ask the player for anything?
+  // A feat's rules text (book entries, or a homemade feat's Benefits), shown under the feat list while choosing.
+  window.CCFeatPicks.describe = (f, note) => {
+    if (!f) return null;
+    return el('div', { class: 'cc-feat-desc', style: 'border-left:3px solid var(--arc);background:var(--sunken);border-radius:var(--r-sm);padding:6px 10px;margin:4px 0;max-width:720px' },
+      el('strong', null, f.name.replace(/;\s*(.+)$/, ' ($1)')), ' ', el('span', { class: 'cc-chip' + (f.homemade ? ' ok' : '') }, f.homemade ? 'Homemade' : f.source),
+      note ? el('span', { class: 'cc-muted cc-small' }, ' ' + note) : null,
+      f.prerequisite ? el('div', { class: 'cc-muted cc-small' }, 'Prerequisite: ' + f.prerequisite) : null,
+      el('div', { class: 'cc-small', style: 'white-space:pre-line;margin-top:4px' }, f.text || 'No description.'));
+  };
+  // Every feat on offer with its text, folded away: open a feat to read it, "Choose" picks it.
+  window.CCFeatPicks.browse = (feats, chosen, onPick, label) => {
+    const isChosen = (f) => chosen && f.name === chosen.name && f.source === chosen.source;
+    return el('details', { class: 'cc-feat-browse', style: 'max-width:720px' },
+      el('summary', { style: 'cursor:pointer' }, `Read all ${feats.length} ${label || 'feats'}`),
+      el('div', { style: 'display:flex;flex-direction:column;gap:4px;margin-top:6px' }, feats.map((f) => el('details', { style: 'border:1px solid var(--rule);border-radius:var(--r-sm);padding:4px 8px' },
+        el('summary', { style: 'cursor:pointer' }, el('strong', null, f.name), ' ', el('span', { class: 'cc-muted cc-small' }, [f.homemade ? 'Homemade' : f.source, f.prerequisite].filter(Boolean).join(' · ')),
+          isChosen(f) ? el('span', { class: 'cc-chip ok', style: 'margin-left:6px' }, 'Chosen') : null),
+        el('div', { class: 'cc-small', style: 'white-space:pre-line;margin:4px 0' }, f.text || 'No description.'),
+        isChosen(f) ? null : el('button', { type: 'button', class: 'lt-btn', onclick: () => onPick(f) }, 'Choose ' + f.name)))));
+  };
   window.CCFeatPicks.asks = (g) => !!(g && ((g.tools && g.tools.choose) || g.skillsOrTools || (g.spells && g.spells.options.some((o) => o.choose.length || Array.isArray(o.ability))) || (g.spells && g.spells.options.length > 1)));
 })();

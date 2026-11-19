@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 07:40
+// Written by Irmak Hakman — 2026-11-20 02:57
 // Character building (2024 rules, level 1): the options a campaign offers (from its allowed books, its settings and
 // its shown homemade content) and the check of a finished draft. The client walks the steps; the server decides.
 
@@ -118,8 +118,8 @@ export function buildContext(db, campaignId) {
   const homeFeats = shownHomebrew(db, campaignId, 'feat');
   const lists = toolLists(db, codes);
   const originFeats = [
-    ...featsAll.filter((f) => f.category === 'O').map((f) => ({ name: f.name, source: f.source, homemade: false, grants: featGrants(f, f.name, lists) })),
-    ...homeFeats.filter((f) => f.category === 'O').map((f) => ({ name: f.name, source: 'Homemade', homemade: true })),
+    ...featsAll.filter((f) => f.category === 'O').map((f) => ({ name: f.name, source: f.source, homemade: false, text: entriesText(f.entries).join('\n'), grants: featGrants(f, f.name, lists) })),
+    ...homeFeats.filter((f) => f.category === 'O').map((f) => ({ name: f.name, source: 'Homemade', homemade: true, prerequisite: f.prerequisite, text: f.benefits || '' })),
   ];
   const backgrounds = [
     ...entities(db, 'background', codes).filter((b) => b.ability).map((b) => backgroundOption(b, featsAll, lists)),

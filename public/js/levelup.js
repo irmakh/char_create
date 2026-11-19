@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 08:20
+// Written by Irmak Hakman — 2026-11-20 02:57
 // Level up page: which class gains the level, hit points by the campaign rule, subclass, Ability Score Improvement
 // or a feat (book or homemade), and new spells. The server checks and applies it.
 
@@ -158,6 +158,8 @@
           items.push(el('label', { class: 'cc-field', style: 'max-width:480px' }, o.boon ? 'Epic Boon' : 'Feat', sel));
           // The feat's own ability increase (most 2024 feats give +1): fixed, or chosen here.
           const picked = choice.asi.feat && o.featOptions.find((f) => same(f, choice.asi.feat));
+          if (picked) items.push(window.CCFeatPicks.describe(picked));
+          items.push(window.CCFeatPicks.browse(o.featOptions, choice.asi.feat, (f) => { choice.asi = { mode: 'feat', feat: { name: f.name, source: f.source }, featAbility: null }; render(); }, o.boon ? 'Epic Boons' : 'feats'));
           const ab = picked && picked.ability;
           if (ab && ab.fixed) {
             items.push(el('p', { style: 'margin:0' }, `${picked.name} raises ${Object.entries(ab.fixed).map(([k, v]) => `${ABN[k]} by ${v} (${data.character.abilities.scores[k]} → ${data.character.abilities.scores[k] + v})`).join(', ')}.`));

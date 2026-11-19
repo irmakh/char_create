@@ -4,6 +4,7 @@ All releases, newest first. Each entry is dated and numbered by `version` in `ar
 
 ## Unreleased
 
+- 2026-11-20: Feat descriptions while choosing. The chosen feat's rules text (or a homemade feat's Benefits) shows under the feat list in the creation wizard (species origin feat, and the background's feat) and in level up. A "Read all feats" list lets you open any feat on offer to read it and choose it from there.
 - 2026-11-20: Creation wizard: a new "Origin feat" step for the choices a background or origin feat asks for. That covers tools (Crafter, Musician, a background's artisan tool, instrument or gaming set), Skilled's three skills or tools, and Magic Initiate's spell list, spellcasting ability, two cantrips and one level 1 spell. Rogues choose their two level-1 Expertise skills in the Skills step. Level up: a feat's tools (Chef, Poisoner) and spells (Fey-Touched, Telekinetic…) are added too. Feat spells go to char-sheet always prepared with the feat as their source; a spell the feat lets you cast without a slot gets one use per Long Rest. New tools are added to the sheet's tool text.
 - 2026-11-20: Sends to char-sheet now write only the changed fields, using char-sheet's partial save. char-sheet then tells every open copy of the sheet which fields changed, and those copies reload them straight away, so an open sheet no longer saves its old values back over cc's change.
 

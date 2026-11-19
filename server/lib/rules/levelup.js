@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 07:30
+// Written by Irmak Hakman — 2026-11-20 02:57
 // Level up (2024 rules): what the next level offers for a character in a campaign, and applying the chosen options.
 
 import crypto from 'node:crypto';
@@ -285,9 +285,9 @@ export function levelUpOptions(db, campaignId, ch) {
     // "Ability Score Improvement" is itself a feat in the 2024 data; it is the main option, not an "other feat".
     const featOptions = !asi && !boon ? [] : [
       ...featsAll.filter((f) => (boon ? f.category === 'EB' : f.category === 'G') && !/^ability score improvement$/i.test(f.name) && (f.repeatable || !taken.has(f.name)))
-        .map((f) => ({ name: f.name, source: f.source, homemade: false, prerequisite: prereqText(f), ability: featAbility(f.ability), skills: featSkills(f), grants: grantsOf(f, featLevel) })),
+        .map((f) => ({ name: f.name, source: f.source, homemade: false, prerequisite: prereqText(f), text: entriesText(f.entries).join('\n'), ability: featAbility(f.ability), skills: featSkills(f), grants: grantsOf(f, featLevel) })),
       ...homeFeats.filter((f) => (boon ? f.category === 'EB' : f.category === 'G') && f.minLevel <= featLevel && (f.repeatable || !taken.has(f.name)))
-        .map((f) => ({ name: f.name, source: 'Homemade', homemade: true, prerequisite: f.prerequisite, ability: homeFeatAbility(f, boon) })),
+        .map((f) => ({ name: f.name, source: 'Homemade', homemade: true, prerequisite: f.prerequisite, text: f.benefits || '', ability: homeFeatAbility(f, boon) })),
     ];
     return {
       name: p.name, source: p.source, newClassLevel: lvl, multiclass: p.multiclass,

@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 08:10
+// Written by Irmak Hakman — 2026-11-20 02:57
 // Creation wizard (level 1, 2024 rules). Each step offers only what the earlier choices, the campaign settings and
 // the allowed books permit; the server checks the finished draft again on save.
 
@@ -62,7 +62,18 @@
     }, el('span', { style: 'display:flex;justify-content:space-between;gap:8px' }, el('strong', null, b.name), el('span', { class: 'cc-chip ' + (b.homemade ? 'ok' : '') }, b.homemade ? 'Homemade' : b.source)),
     el('small', null, 'Abilities: ' + b.abilities.map((a) => a.toUpperCase()).join(', ')),
     el('small', null, 'Feat: ' + (b.feat ? b.feat.name : '–')),
-    el('small', null, 'Skills: ' + b.skills.join(', ')))))];
+    el('small', null, 'Skills: ' + b.skills.join(', '))))), bgFeatDesc()].filter(Boolean);
+  }
+
+  // The chosen background's origin feat, with its rules text (Magic Initiate; Wizard → Magic Initiate).
+  function bgFeatDesc() {
+    const b = bg();
+    if (!b || !b.feat) return null;
+    const ref = typeof b.feat === 'string' ? { name: b.feat } : b.feat;
+    const base = String(ref.name).split(';')[0].trim().toLowerCase();
+    const f = o.originFeats.find((x) => same(x, ref)) || o.originFeats.find((x) => x.name.toLowerCase() === String(ref.name).toLowerCase())
+      || o.originFeats.find((x) => x.name.toLowerCase() === base);
+    return window.CCFeatPicks.describe(f ? { ...f, name: ref.name } : { name: ref.name, source: ref.source || '', text: '' }, `(feat from ${b.name})`);
   }
 
   function stepSpecies() {
@@ -79,6 +90,10 @@
       if (s.originFeat) grid.append(select('Origin feat', o.originFeats.map((f, i) => [String(i), `${f.name} (${f.homemade ? 'homemade' : f.source})`]),
         String(o.originFeats.findIndex((f) => same(f, d.speciesFeat))), (v) => { const f = o.originFeats[Number(v)]; d.speciesFeat = f ? { name: f.name, source: f.source } : null; d.featPicks = { ...(d.featPicks || {}), species: {} }; render(); }));
       if (grid.children.length) out.push(grid);
+      if (s.originFeat) {
+        if (speciesFeat()) out.push(window.CCFeatPicks.describe(speciesFeat()));
+        out.push(window.CCFeatPicks.browse(o.originFeats, d.speciesFeat, (f) => { d.speciesFeat = { name: f.name, source: f.source }; d.featPicks = { ...(d.featPicks || {}), species: {} }; render(); }, 'origin feats'));
+      }
     }
     return out;
   }
