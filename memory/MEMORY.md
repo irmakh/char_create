@@ -16,12 +16,13 @@
 - Reference project on the same stack/framework: char-sheet at F:\proj\char_sheet (never change it from here).
 - Git: local repo, branch main, no remote yet.
 - "Download book" = char-sheet's "Import from books": the user imports books from the public 5etools GitHub repo (5etools-mirror-3/5etools-src) into the app's SQLite DB. 5ETOOLS DATA NEVER IN THE PROJECT: fetch in memory only, no cache files, never stored or committed (same rule as char-sheet).
+- Git is LOCAL ONLY (user, 2026-11-19): no remote, never push. A remote, if ever added, will be private.
 
 ## Learned Behaviors
 
 ## Current Projects
 
-- Project setup done 2026-11-19. Next: answer the open questions in context/project.md (rules edition, which 5etools data types, accounts, public or private repo), then the app layout.
+- Project setup done 2026-11-19. Next: answer the open questions in context/project.md (rules edition, which 5etools data types, accounts), then the app layout.
 
 ## Technical Context
 

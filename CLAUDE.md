@@ -12,7 +12,7 @@
 | Rules content | **"Download book"**: like char-sheet's "Import from books", the user imports books from the public 5etools GitHub repo (`5etools-mirror-3/5etools-src`) into the app's SQLite database. Non-commercial, personal use |
 | Hosting | **Local only for now** (Docker on this PC). Deployment decided later |
 | Dev environment | **Windows PC + Docker** (repo at `E:\cc`): the `dev` container in `compose.yaml` (Node + Python for the tools) |
-| Git | Local repository, branch `main`. **No remote yet** (set up in a later session) |
+| Git | Local repository, branch `main`. **Local only: no remote, never push** (user, 2026-11-19). A remote, if added later, will be private |
 
 Open questions and everything decided so far: `context/project.md`. Plan: `context/roadmap.md`. Reference project on the same framework and stack: **char-sheet** (D&D virtual tabletop, Node.js + SQLite) at `F:\proj\char_sheet`. Reuse its patterns where they fit, but never build or change it from here.
 
@@ -282,7 +282,7 @@ Semantic and hybrid search only find entries that have been embedded. Run `embed
 # 4. Embed new entries so they are searchable next session
 .venv/bin/python tools/memory/embed_memory.py --all
 
-# 5. Commit changed files (push too, once a remote exists)
+# 5. Commit changed files locally (never push: the repo is local only)
 git add -A && git commit -m "..."
 ```
 

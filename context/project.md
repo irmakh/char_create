@@ -9,6 +9,7 @@
 - **[decided]** **Multi-user but private**: the user and their group. **Not commercial.** (2026-11-19)
 - **[decided]** Stack: **Node.js + SQLite**, the same as char-sheet (`F:\proj\char_sheet`). (2026-11-19)
 - **[decided]** Hosting: **local only for now** (Docker on this PC). Deployment comes later. (2026-11-19)
+- **[decided]** Git: **local only, no pushing** for now. If a remote is added later it will be **private**. (2026-11-19)
 
 - **[decided]** **"Download book" option** works like char-sheet's "Import from books" (working there today): on a
   user's explicit action, the app fetches a book's data from the **public 5etools GitHub repository**
@@ -24,8 +25,6 @@
 
 - **[open]** Which books/data types are needed for character building: classes, subclasses, races/species,
   backgrounds, feats, spells, items (5etools files under `data/`)?
-- **[open]** Will this project's own git repository be public (like char-sheet's) or stay private? It decides how
-  strict the copyright review of committed files has to be.
 - **[open]** Which rules edition: 2014 (SRD 5.1) or 2024 (SRD 5.2), or both?
 - **[open]** Accounts: how do users get in (invite only, admin-created accounts)? Can players see each other's
   characters? Does a DM role exist?
