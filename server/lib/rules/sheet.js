@@ -230,3 +230,47 @@ export function fromSheet(sheet) {
     sheetText: { feats: String(sheet.feats || ''), features: String(sheet.features || '') },
   };
 }
+
+// Brings cc's copy up to date with the char-sheet sheet (the sheet is the live state): scores, max HP, name, skills,
+// expertise, saves, spells, feats/features text, details. Returns { character, changes } or, when the sheet's level
+// or class no longer match (levelled outside cc), { character: fresh copy to confirm again, needsConfirm: true }.
+export function refreshFromSheet(ch, sheet) {
+  const fresh = fromSheet(sheet);
+  if (!fresh.name) fresh.name = ch.name;
+  if (ch.importedFromSheet) return { character: fresh, changes: ['re-read from char-sheet'] };
+  const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const clsCc = ch.classes.length === 1 ? ch.classes[0].name : ch.classes.map((k) => `${k.name} ${k.level}`).join(' / ');
+  if (fresh.derived.level !== ch.derived.level || (String(sheet.class || '').trim() && norm(sheet.class) !== norm(clsCc))) {
+    return { character: fresh, needsConfirm: true, changes: [`char-sheet shows ${sheet.class || '?'} level ${fresh.derived.level}; confirm the details again`] };
+  }
+  const next = JSON.parse(JSON.stringify(ch));
+  const changes = [];
+  const set = (label, before, after, apply) => { if (String(before) !== String(after)) { apply(); changes.push(`${label} ${before} → ${after}`); } };
+  if (fresh.name) set('name', ch.name, fresh.name, () => { next.name = fresh.name; });
+  for (const a of ABILITIES) {
+    if (String(sheet[a] ?? '').trim() !== '') set(a.toUpperCase(), ch.abilities.scores[a], fresh.abilities.scores[a], () => { next.abilities.scores[a] = fresh.abilities.scores[a]; });
+  }
+  if (String(sheet.hpmax ?? '').trim() !== '') set('max HP', ch.derived.hpMax, fresh.derived.hpMax, () => { next.derived.hpMax = fresh.derived.hpMax; });
+  next.derived.initiative = mod(next.abilities.scores.dex);
+  const list = (x) => (x || []).slice().sort().join(', ');
+  if (list(ch.skills) !== list(fresh.skills)) { next.skills = fresh.skills; changes.push('skills'); }
+  if (list(ch.expertise) !== list(fresh.expertise)) { next.expertise = fresh.expertise; changes.push('expertise'); }
+  if (list(ch.saves) !== list(fresh.saves) && fresh.saves.length) { next.saves = fresh.saves; changes.push('saving throws'); }
+  // Spells: the sheet's lists; a spell keeps the book cc matched it to.
+  const src = new Map([...(ch.spells.cantrips || []), ...(ch.spells.prepared || []), ...(ch.spells.known || [])].map((s) => [s.name.toLowerCase(), s.source]));
+  const withSrc = (l) => l.map((s) => ({ name: s.name, source: src.get(s.name.toLowerCase()) || s.source }));
+  const spellKey = (c) => ['cantrips', 'prepared', 'known'].map((k) => list((c.spells[k] || []).map((s) => s.name))).join('|');
+  if (spellKey(ch) !== spellKey(fresh)) { changes.push('spells'); }
+  next.spells = { ...next.spells, cantrips: withSrc(fresh.spells.cantrips), prepared: withSrc(fresh.spells.prepared), known: withSrc(fresh.spells.known) };
+  // Feats and features: the sheet's text now holds everything (what cc sent is in it).
+  if (!ch.sheetText || ch.sheetText.feats !== fresh.sheetText.feats || ch.sheetText.features !== fresh.sheetText.features) changes.push('feats/features text');
+  const sheetFeats = fresh.feats.map((f) => {
+    const had = (ch.feats || []).find((x) => x.name.toLowerCase() === f.name.toLowerCase());
+    return { ...(had || {}), name: f.name, source: had ? had.source : '', from: 'char-sheet', fromSheet: true };
+  });
+  next.feats = sheetFeats;
+  next.sheetText = fresh.sheetText;
+  next.derived.features = [];
+  next.details = { ...next.details, ...fresh.details };
+  return { character: next, changes };
+}

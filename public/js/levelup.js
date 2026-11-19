@@ -291,10 +291,12 @@
     try {
       data = await api('GET', `/api/characters/${encodeURIComponent(id)}/levelup`);
     } catch (err) {
-      if (err.code === 'NEEDS_ADOPT') { showMsg($('msg'), ''); return adopt().catch((e) => showMsg($('msg'), e.message, 'err')); }
+      if (err.code === 'NEEDS_ADOPT') { showMsg($('msg'), /char-sheet shows/.test(err.message) ? `Synced from char-sheet first: ${err.message}` : ''); return adopt().catch((e) => showMsg($('msg'), e.message, 'err')); }
       throw err;
     }
     if (data.maxed) { showMsg($('msg'), 'This character is level 20.', ''); return; }
+    if (data.sync && data.sync.pulled.length) showMsg($('msg'), `Synced from char-sheet first: ${data.sync.pulled.join(', ')}.`, 'ok');
+    else if (data.sync && data.sync.conflict) showMsg($('msg'), 'char-sheet changed since the last sync and this character has changes not sent yet: nothing was overwritten. Sending adds only the changes made here on top of the current sheet.', '');
     const own = data.paths.find((p) => !p.multiclass && p.ok);
     if (own) choice.class = { name: own.name, source: own.source };
     render();

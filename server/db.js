@@ -102,6 +102,10 @@ const MIGRATIONS = [
   `
   ALTER TABLE characters ADD COLUMN synced_json TEXT;
   `,
+  // 5: a fingerprint of the char-sheet sheet at the last sync, to see when it changed in char-sheet since.
+  `
+  ALTER TABLE characters ADD COLUMN synced_sheet_hash TEXT;
+  `,
 ];
 
 export function openDb(file) {

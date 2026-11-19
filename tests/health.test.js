@@ -27,7 +27,7 @@ describe('health', () => {
 describe('database', () => {
   it('migrates a new database to the latest version', () => {
     const db = openDb(':memory:');
-    expect(db.pragma('user_version', { simple: true })).toBe(4);
+    expect(db.pragma('user_version', { simple: true })).toBe(5);
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map((r) => r.name);
     expect(tables).toEqual(['books', 'campaign_settings', 'character_versions', 'characters', 'entities', 'homebrew', 'sessions']);
   });

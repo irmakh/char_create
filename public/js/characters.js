@@ -13,7 +13,11 @@
   };
 
   function cardFor(c, user) {
-    const [label, kind] = STATUS[c.status] || [c.status, ''];
+    let [label, kind] = STATUS[c.status] || [c.status, ''];
+    // The sync with char-sheet checked when this list loaded (after sign-in and on every visit).
+    if (c.sync && c.sync.needsConfirm) [label, kind] = ['Changed in char-sheet (level or class) · confirm details', 'gold'];
+    else if (c.sync && c.sync.conflict) [label, kind] = ['Changed in char-sheet and here · Send adds only the changes made here', 'gold'];
+    else if (c.sync && c.sync.pulled.length) [label, kind] = [`Updated from char-sheet: ${c.sync.pulled.join(', ')}`, 'ok'];
     const built = !!c.cc;
     const q = encodeURIComponent(c.charsheetId);
     const act = (label, path, primary) => el('button', { type: 'button', class: primary ? 'lt-btn lt-btn-primary' : 'lt-btn', onclick: () => sync(path, c, user) }, label);
@@ -104,6 +108,22 @@
     try {
       const list = await api('GET', '/api/characters');
       $('list').replaceChildren(...list.map((c) => cardFor(c, user)));
+      // Sync status of the whole list, checked against char-sheet just now.
+      const withCopy = list.filter((c) => c.sync);
+      const updated = withCopy.filter((c) => c.sync.pulled.length && !c.sync.needsConfirm).map((c) => c.name);
+      const confirmNeeded = withCopy.filter((c) => c.sync.needsConfirm).map((c) => c.name);
+      const both = withCopy.filter((c) => c.sync.conflict).map((c) => c.name);
+      const unsent = list.filter((c) => c.status === 'changed' && !(c.sync && c.sync.conflict)).map((c) => c.name);
+      const parts = [
+        updated.length ? `updated from char-sheet: ${updated.join(', ')}` : '',
+        confirmNeeded.length ? `changed in char-sheet, confirm details: ${confirmNeeded.join(', ')}` : '',
+        both.length ? `changed in both places: ${both.join(', ')}` : '',
+        unsent.length ? `not sent to char-sheet yet: ${unsent.join(', ')}` : '',
+      ].filter(Boolean);
+      if (!$('msg').textContent || $('msg').dataset.sync) {
+        showMsg($('msg'), withCopy.length ? `Checked against char-sheet just now. ${parts.length ? parts.join(' · ') : 'Everything matches char-sheet.'}` : '', parts.length ? '' : 'ok');
+        $('msg').dataset.sync = '1';
+      }
       if (!list.length) {
         $('list').replaceChildren(el('p', { class: 'cc-muted' },
           user.role === 'dm' ? 'No characters in this campaign yet. Add a character slot for each player.' : 'Your character was not found.'));

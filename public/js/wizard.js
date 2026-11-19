@@ -329,6 +329,7 @@
       d.spells = d.spells || { cantrips: [], prepared: [] };
       d.skills = d.skills || [];
       if (cur.character) $('title').textContent = `Edit ${cur.character.name}`;
+      if (cur.sync && cur.sync.pulled.length) showMsg($('msg'), `Synced from char-sheet first: ${cur.sync.pulled.join(', ')}.`, 'ok');
       if (cur.character && !saved) showMsg($('msg'), 'This character came from char-sheet; building it again here starts from level 1.', '');
       $('main').tabIndex = -1;
       render();

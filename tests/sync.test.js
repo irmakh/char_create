@@ -1,0 +1,93 @@
+// Written by Irmak Hakman — 2026-11-20 01:30
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import request from 'supertest';
+import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
+import { fakeFivee } from './fivee.js';
+
+let cs;
+beforeAll(async () => { cs = await startFakeCharsheet(); });
+afterAll(async () => { await cs.close(); });
+beforeEach(() => { cs.state.characters.find((c) => c.id === 'ch1').data = {}; });
+
+const draft = {
+  class: { name: 'Wizard', source: 'XPHB' }, background: { name: 'Sage', source: 'XPHB' },
+  species: { name: 'Elf', source: 'XPHB' }, speciesVersion: 'Wood Lineage', speciesSkills: ['Perception'],
+  abilities: { method: 'standardArray', base: { int: 15, con: 14, dex: 13, wis: 12, cha: 10, str: 8 }, bonus: { int: 2, con: 1 } },
+  skills: ['Investigation', 'Insight'], equipment: 'A', spells: { cantrips: [], prepared: [] }, name: 'Arwil',
+};
+const W = { name: 'Wizard', source: 'XPHB' };
+const sheet = () => cs.state.characters.find((c) => c.id === 'ch1').data;
+
+async function setup() {
+  const { app, db } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
+  const dm = await signIn(request, app);
+  await request(app).post('/api/books/XPHB/import').set('Cookie', dm);
+  await request(app).put('/api/characters/ch1/build').set('Cookie', dm).send({ draft });
+  await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+  return { app, db, dm };
+}
+const card = async (app, dm) => (await request(app).get('/api/characters').set('Cookie', dm)).body.find((c) => c.charsheetId === 'ch1');
+
+describe('sync from char-sheet before anything', () => {
+  it('a sent character is in sync and stays so while char-sheet is unchanged', async () => {
+    const { app, dm } = await setup();
+    const c = await card(app, dm);
+    expect(c.status).toBe('synced');
+    expect(c.sync).toEqual({ pulled: [], needsConfirm: false, conflict: false });
+  });
+
+  it('a change made in char-sheet is pulled in when the list loads (after sign-in) and shown', async () => {
+    const { app, dm } = await setup();
+    Object.assign(sheet(), { str: '10', hpmax: '12', hpcur: '5' });
+    const c = await card(app, dm);
+    expect(c.sync.pulled).toEqual(expect.arrayContaining(['STR 8 → 10', 'max HP 8 → 12']));
+    expect(c.status).toBe('synced');
+    const ch = (await request(app).get('/api/characters/ch1').set('Cookie', dm)).body.character;
+    expect(ch.abilities.scores.str).toBe(10);
+    expect(ch.derived.hpMax).toBe(12);
+    const v = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body[0];
+    expect(v.reason).toBe('Before syncing from char-sheet');
+    // Nothing in char-sheet was changed by the sync.
+    expect(sheet().hpcur).toBe('5');
+  });
+
+  it('level up works from the synced values', async () => {
+    const { app, dm } = await setup();
+    sheet().hpmax = '12';
+    const opts = await request(app).get('/api/characters/ch1/levelup').set('Cookie', dm);
+    expect(opts.body.sync.pulled).toContain('max HP 8 → 12');
+    const up = await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
+    expect(up.body.character.derived.hpMax).toBe(18);
+  });
+
+  it('a level changed in char-sheet asks to confirm the details again', async () => {
+    const { app, dm } = await setup();
+    sheet().level = '3';
+    const res = await request(app).get('/api/characters/ch1/levelup').set('Cookie', dm);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('NEEDS_ADOPT');
+    expect(res.body.error).toMatch(/level 3; confirm the details again/);
+  });
+
+  it('when both sides changed, nothing is overwritten and the card says so', async () => {
+    const { app, dm } = await setup();
+    await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W }); // unsent in cc
+    sheet().hpcur = '1';
+    const c = await card(app, dm);
+    expect(c.sync.conflict).toBe(true);
+    expect(c.status).toBe('changed');
+    expect((await request(app).get('/api/characters/ch1').set('Cookie', dm)).body.character.derived.level).toBe(2);
+    // A send then adds cc's level up on top of the current sheet.
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    expect(sheet()).toMatchObject({ level: '2', hpcur: '1' });
+  });
+
+  it('refuses to apply a level up whose preview was made before char-sheet changed', async () => {
+    const { app, dm } = await setup();
+    await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W, preview: true });
+    sheet().hpmax = '15';
+    const res = await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('SYNCED_CHANGED');
+  });
+});

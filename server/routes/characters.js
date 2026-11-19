@@ -7,7 +7,7 @@ import { asyncRouter } from '../lib/router.js';
 import { csAuth } from '../lib/charsheet.js';
 import { requireSignIn, requireDm } from '../lib/sessions.js';
 import { buildContext, classSpells, checkDraft } from '../lib/rules/build.js';
-import { toSheet, mergeIntoSheet, fromSheet, levelUpDelta, newSpellRefs } from '../lib/rules/sheet.js';
+import { toSheet, mergeIntoSheet, fromSheet, levelUpDelta, newSpellRefs, refreshFromSheet } from '../lib/rules/sheet.js';
 import { levelUpOptions, applyLevelUp, describeChanges } from '../lib/rules/levelup.js';
 import { proposeAdoption, applyAdoption } from '../lib/rules/adopt.js';
 import { createVersionStore } from '../lib/versions.js';
@@ -69,12 +69,20 @@ export function characterRoutes({ charsheet, db }) {
     const visible = list.filter((c) => (c.char_type || 'pc') === 'pc' && canSee(user, c.id));
     // For characters cc does not have yet, look at the sheet: a bare slot can be built, a filled sheet must be
     // downloaded (building would overwrite its stats).
-    const stats = await Promise.all(visible.map(async (c) => {
-      if (rows.has(String(c.id))) return false;
+    // Every visible sheet is read: cc's copies are synced from char-sheet first (shown right after sign-in), and for
+    // characters cc does not have yet, a bare slot can be built while a filled sheet must be downloaded.
+    const checked = await Promise.all(visible.map(async (c) => {
       const got = await charsheet.getCharacter(auth, c.id).catch(() => null);
-      return sheetHasStats(got && got.data);
+      const sheet = got ? got.data : null;
+      if (!rows.has(String(c.id))) return { stats: sheetHasStats(sheet), sync: null };
+      const sync = await syncFromSheet(req, String(c.id), sheet);
+      return { stats: true, sync };
     }));
-    res.json(visible.map((c, i) => card(c, rows.get(String(c.id)), stats[i])));
+    const fresh = new Map(byCampaign.all(user.campaignId).map((x) => [String(x.charsheet_id), x]));
+    res.json(visible.map((c, i) => ({
+      ...card(c, fresh.get(String(c.id)), checked[i].stats),
+      sync: checked[i].sync ? { pulled: checked[i].sync.pulled, needsConfirm: !!checked[i].sync.needsConfirm, conflict: !!checked[i].sync.conflict } : null,
+    })));
   });
 
   const rowFor = (campaignId, csId) => db.prepare('SELECT * FROM characters WHERE campaign_id = ? AND charsheet_id = ?').get(String(campaignId), String(csId));
@@ -97,6 +105,49 @@ export function characterRoutes({ charsheet, db }) {
   }
   const statusOf = (row) => (row.synced_hash === hashData(row.data_json) ? 'synced' : 'changed');
 
+  const sheetHash = (sheet) => hashData(JSON.stringify(sheet || {}));
+
+  // Sync before doing anything with an existing character: when char-sheet changed since the last sync and cc has
+  // nothing unsent, cc's copy is brought up to date from the sheet first (a version saved before). Nothing in
+  // char-sheet changes. Returns { pulled: [..], needsConfirm, conflict } (empty when nothing to do).
+  async function syncFromSheet(req, csId = req.params.id, sheetIn) {
+    const user = req.session.user;
+    const row = rowFor(user.campaignId, csId);
+    if (!row) return { pulled: [] };
+    let sheet = sheetIn;
+    if (sheet === undefined) {
+      const got = await charsheet.getCharacter(csAuth(req.session), csId).catch(() => null);
+      sheet = got ? got.data : null;
+    }
+    if (!sheetHasStats(sheet)) return { pulled: [] };
+    const sh = sheetHash(sheet);
+    if (row.synced_sheet_hash === sh) return { pulled: [] };
+    const inSync = row.synced_hash === hashData(row.data_json);
+    if (!inSync) {
+      // Both sides changed: never overwrite; a send adds only cc's changes on top of the current sheet.
+      return row.synced_sheet_hash ? { pulled: [], conflict: true } : { pulled: [] };
+    }
+    const out = refreshFromSheet(JSON.parse(row.data_json), sheet);
+    if (!out.changes.length && !out.needsConfirm) {
+      db.prepare('UPDATE characters SET synced_sheet_hash = ? WHERE id = ?').run(sh, row.id);
+      return { pulled: [] };
+    }
+    versions.save({
+      campaignId: user.campaignId, charsheetId: csId, reason: 'Before syncing from char-sheet',
+      actor: user.role === 'dm' ? 'DM' : (user.characterName || 'Player'), row, sheet,
+    });
+    const json = JSON.stringify(out.character);
+    db.prepare('UPDATE characters SET name = ?, data_json = ?, synced_hash = ?, synced_json = ?, synced_sheet_hash = ?, updated_at = ? WHERE id = ?')
+      .run(out.character.name, json, hashData(json), json, sh, new Date().toISOString(), row.id);
+    return { pulled: out.changes, needsConfirm: !!out.needsConfirm };
+  }
+  const syncNote = (s) => (s.pulled.length || s.conflict ? s : undefined);
+  // After cc wrote a whole sheet (restore, import): remember what char-sheet stored now.
+  async function recordSheetHash(req, csId = req.params.id) {
+    const got = await charsheet.getCharacter(csAuth(req.session), csId).catch(() => null);
+    if (got) db.prepare('UPDATE characters SET synced_sheet_hash = ? WHERE campaign_id = ? AND charsheet_id = ?').run(sheetHash(got.data), String(req.session.user.campaignId), String(csId));
+  }
+
   // A version before any change: cc's copy and the char-sheet sheet as they are now (sheet: passed in, or read).
   async function snapshot(req, reason, sheet) {
     const user = req.session.user;
@@ -115,8 +166,9 @@ export function characterRoutes({ charsheet, db }) {
   // cc's copy of one character (null when not built here yet), plus its char-sheet name.
   r.get('/:id', requireSignIn, async (req, res) => {
     if (!guard(req, res)) return;
+    const sync = await syncFromSheet(req);
     const row = rowFor(req.session.user.campaignId, req.params.id);
-    res.json({ charsheetId: String(req.params.id), character: row ? JSON.parse(row.data_json) : null, status: row ? statusOf(row) : 'empty' });
+    res.json({ charsheetId: String(req.params.id), character: row ? JSON.parse(row.data_json) : null, status: row ? statusOf(row) : 'empty', sync: syncNote(sync) });
   });
 
   // Save a finished level-1 build (checked on the server).
@@ -149,11 +201,12 @@ export function characterRoutes({ charsheet, db }) {
   // What the next level offers.
   r.get('/:id/levelup', requireSignIn, async (req, res) => {
     if (!guard(req, res)) return;
+    const sync = await syncFromSheet(req);
     const row = rowFor(req.session.user.campaignId, req.params.id);
     if (!row) return res.status(404).json({ error: 'Build the character here first', code: 'NOT_BUILT' });
     const ch = JSON.parse(row.data_json);
-    if (ch.importedFromSheet) return res.status(409).json({ error: 'Confirm this character’s details first.', code: 'NEEDS_ADOPT' });
-    res.json({ character: ch, ...levelUpOptions(db, req.session.user.campaignId, ch) });
+    if (ch.importedFromSheet) return res.status(409).json({ error: sync.needsConfirm ? `${sync.pulled[0]}.` : 'Confirm this character’s details first.', code: 'NEEDS_ADOPT' });
+    res.json({ character: ch, ...levelUpOptions(db, req.session.user.campaignId, ch), sync: syncNote(sync) });
   });
 
   // A downloaded character: what cc could match from the sheet.
@@ -187,6 +240,11 @@ export function characterRoutes({ charsheet, db }) {
   r.post('/:id/levelup', requireSignIn, async (req, res) => {
     if (!guard(req, res)) return;
     const user = req.session.user;
+    const sync = await syncFromSheet(req);
+    if (sync.needsConfirm) return res.status(409).json({ error: `${sync.pulled[0]}.`, code: 'NEEDS_ADOPT' });
+    if (sync.pulled.length && !(req.body && req.body.preview)) {
+      return res.status(409).json({ error: `char-sheet changed meanwhile (${sync.pulled.join(', ')}); Character Creator updated its copy. Check the changes again.`, code: 'SYNCED_CHANGED' });
+    }
     const row = rowFor(user.campaignId, req.params.id);
     if (!row) return res.status(404).json({ error: 'Build the character here first', code: 'NOT_BUILT' });
     const ch = JSON.parse(row.data_json);
@@ -205,7 +263,7 @@ export function characterRoutes({ charsheet, db }) {
         sheetPlan = planSend((got && got.data) || {}, baseline ? JSON.parse(baseline) : null, out.character, false);
         if (out.rollLater && sheetPlan.changes) sheetPlan.changes = sheetPlan.changes.map((x) => (x.startsWith('max HP') ? 'max HP + the rolled amount' : x));
       }
-      return res.json({ preview: true, changes, sheet: sheetPlan });
+      return res.json({ preview: true, changes, sheet: sheetPlan, sync: syncNote(sync) });
     }
     await snapshot(req, `Before level up to ${out.character.derived.level}`);
     // Characters that were in sync before cc kept a "last matched" copy get one now, so a send adds only this.
@@ -220,6 +278,8 @@ export function characterRoutes({ charsheet, db }) {
   r.post('/:id/push', requireSignIn, async (req, res) => {
     if (!guard(req, res)) return;
     const user = req.session.user;
+    const sync = await syncFromSheet(req);
+    if (sync.needsConfirm) return res.status(409).json({ error: `${sync.pulled[0]}.`, code: 'NEEDS_ADOPT' });
     const row = rowFor(user.campaignId, req.params.id);
     if (!row) return res.status(404).json({ error: 'Build the character here first', code: 'NOT_BUILT' });
     const ch = JSON.parse(row.data_json);
@@ -234,12 +294,15 @@ export function characterRoutes({ charsheet, db }) {
     const plan = planSend(sheet, row.synced_json ? JSON.parse(row.synced_json) : null, ch, inSync);
     if (plan.error) return res.status(409).json({ error: plan.error, code: plan.code });
     // Preview: what would be written, nothing sent (the confirmation window shows it first).
-    if (req.body && req.body.preview) return res.json({ preview: true, changes: plan.changes, nothing: !!plan.nothing });
-    if (plan.nothing) return res.json({ ok: true, status: 'synced', changes: [] });
+    if (req.body && req.body.preview) return res.json({ preview: true, changes: plan.changes, nothing: !!plan.nothing, sync: syncNote(sync) });
+    if (plan.nothing) return res.json({ ok: true, status: 'synced', changes: [], sync: syncNote(sync) });
     await snapshot(req, 'Before sending to char-sheet', sheet);
     await charsheet.putCharacter(auth, req.params.id, plan.sheet);
+    // Read back what char-sheet stored, for the sync fingerprint.
+    const stored = await charsheet.getCharacter(auth, req.params.id).catch(() => null);
     const json = JSON.stringify(ch);
-    db.prepare('UPDATE characters SET data_json = ?, synced_hash = ?, synced_json = ? WHERE id = ?').run(json, hashData(json), json, row.id);
+    db.prepare('UPDATE characters SET data_json = ?, synced_hash = ?, synced_json = ?, synced_sheet_hash = ? WHERE id = ?')
+      .run(json, hashData(json), json, sheetHash(stored ? stored.data : plan.sheet), row.id);
     res.json({ ok: true, status: 'synced', changes: plan.changes });
   });
 
@@ -273,7 +336,7 @@ export function characterRoutes({ charsheet, db }) {
     if (!ch.name) ch.name = (got && got.name) || 'Unnamed';
     const json = JSON.stringify(ch);
     saveRow(user, req.params.id, ch, hashData(json));
-    db.prepare('UPDATE characters SET synced_json = ? WHERE campaign_id = ? AND charsheet_id = ?').run(json, String(user.campaignId), String(req.params.id));
+    db.prepare('UPDATE characters SET synced_json = ?, synced_sheet_hash = ? WHERE campaign_id = ? AND charsheet_id = ?').run(json, sheetHash(got && got.data), String(user.campaignId), String(req.params.id));
     res.json({ character: ch, status: 'synced' });
   });
 
@@ -341,6 +404,7 @@ export function characterRoutes({ charsheet, db }) {
       saveRow(user, req.params.id, character, sheet ? hashData(json) : undefined);
       db.prepare('UPDATE characters SET synced_json = ?, synced_hash = ? WHERE campaign_id = ? AND charsheet_id = ?')
         .run(sheet ? json : null, sheet ? hashData(json) : null, String(user.campaignId), String(req.params.id));
+      if (sheet) await recordSheetHash(req);
     }
     res.json({ ok: true, imported: { cc: !!character, charsheet: !!sheet } });
   });
@@ -383,6 +447,7 @@ export function characterRoutes({ charsheet, db }) {
       saveRow(user, req.params.id, ch, toCharsheet && v.synced ? hashData(v.cc_json) : undefined);
       if (toCharsheet && v.synced) {
         db.prepare('UPDATE characters SET synced_json = ? WHERE campaign_id = ? AND charsheet_id = ?').run(v.cc_json, String(user.campaignId), String(req.params.id));
+        await recordSheetHash(req);
       } else {
         db.prepare('UPDATE characters SET synced_hash = NULL WHERE campaign_id = ? AND charsheet_id = ?').run(String(user.campaignId), String(req.params.id));
       }
