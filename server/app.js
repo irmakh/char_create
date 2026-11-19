@@ -10,6 +10,7 @@ import { createSessionStore, sessionMiddleware } from './lib/sessions.js';
 import { authRoutes } from './routes/auth.js';
 import { characterRoutes } from './routes/characters.js';
 import { bookRoutes } from './routes/books.js';
+import { settingsRoutes } from './routes/settings.js';
 import { createFiveeSource } from './lib/fivee/source.js';
 
 export function createApp({ db, config, charsheet, sessions, fivee }) {
@@ -38,6 +39,7 @@ export function createApp({ db, config, charsheet, sessions, fivee }) {
   app.use('/api/auth', authRoutes({ charsheet, sessions }));
   app.use('/api/characters', characterRoutes({ charsheet, db }));
   app.use('/api/books', bookRoutes({ db, fivee }));
+  app.use('/api/settings', settingsRoutes({ db }));
 
   app.use(express.static(path.join(config.root, 'public'), { extensions: ['html'] }));
 
