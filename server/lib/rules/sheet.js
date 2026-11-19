@@ -4,6 +4,7 @@
 // (items, coins, roll history, …) as char-sheet has it.
 
 import { ABILITIES, SKILLS, mod, signed, skillName } from './core.js';
+import { featLines } from './adopt.js';
 
 const UNIT = { action: 'Action', bonus: 'Bonus Action', reaction: 'Reaction', minute: 'minute', hour: 'hour' };
 
@@ -212,7 +213,8 @@ export function fromSheet(sheet) {
     abilities: { method: 'imported', base: scores, bonus: {}, scores },
     skills: skills.map(skillName),
     saves: ABILITIES.filter((a) => sheet[`save-prof-${a}`] === true || sheet[`save-prof-${a}`] === 'true'),
-    feats: String(sheet.feats || '').split('\n').filter(Boolean).map((l) => ({ name: l, source: '', from: 'char-sheet' })),
+    // Block-aware ("-------" separators: first line = name): each feat once, not each explanation line.
+    feats: featLines(sheet.feats).filter((f) => f.name).map((f) => ({ name: f.name, source: '', from: 'char-sheet' })),
     equipment: null,
     spells: {
       cantrips: spells.filter((s) => Number(s.level) === 0).map((s) => ({ name: s.name, source: s.book || '' })),

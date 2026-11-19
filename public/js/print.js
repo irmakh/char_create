@@ -15,6 +15,24 @@
   const has = (v) => v !== undefined && v !== null && String(v).trim() !== '';
   const parse = (s) => { try { return JSON.parse(s || '[]'); } catch { return []; } };
 
+  // Feats/features text: blocks between "-------" lines (first line = name, the rest = explanation), the same
+  // rule the confirm screen uses. Text without dashed lines is shown as it is.
+  const SEP = /^\s*-{3,}\s*$/;
+  function textBlocks(text) {
+    const lines = String(text || '').split('\n');
+    if (!lines.some((l) => SEP.test(l))) return el('div', { class: 'text' }, text);
+    const blocks = [];
+    let cur = [];
+    for (const l of lines) { if (SEP.test(l)) { if (cur.some((x) => x.trim())) blocks.push(cur); cur = []; } else cur.push(l); }
+    if (cur.some((x) => x.trim())) blocks.push(cur);
+    return el('div', null, blocks.map((b) => {
+      const rows = b.map((x) => x.trim());
+      const i = rows.findIndex(Boolean);
+      const rest = rows.slice(i + 1).filter(Boolean).join('\n');
+      return el('div', { class: 'blk' }, el('strong', null, rows[i]), rest ? el('div', { class: 'text' }, rest) : null);
+    }));
+  }
+
   function render(file) {
     const s = file.sheet || {};
     const c = file.character || null;
@@ -79,8 +97,8 @@
       el('div', { class: 'cols' },
         section('Proficiencies', el('div', { class: 'text' }, [has(s['prof-armor']) && `Armor: ${s['prof-armor']}`, has(s['prof-wpn']) && `Weapons: ${s['prof-wpn']}`, has(s['prof-tools']) && `Tools: ${s['prof-tools']}`, has(s.languages) && `Languages: ${s.languages}`].filter(Boolean).join('\n') || '–')),
         section('Hit dice', el('div', null, has(s.hd) ? s.hd : c ? c.derived.hitDice : '–'))),
-      feats ? section('Feats', el('div', { class: 'text' }, feats)) : null,
-      features ? section('Features and traits', el('div', { class: 'text' }, features)) : null,
+      feats ? section('Feats', textBlocks(feats)) : null,
+      features ? section('Features and traits', textBlocks(features)) : null,
       spells.length ? section('Spells', el('p', { class: 'muted', style: 'margin:0 0 4px' }, [has(s['sp-dc']) && `Save DC ${s['sp-dc']}`, has(s['sp-atk']) && `Attack ${s['sp-atk']}`, 'filled dot = prepared'].filter(Boolean).join(' · ')), ...spellNodes) : null,
       items.length || coins ? section('Equipment', el('div', null, items.join(', ') || '–'), coins ? el('div', { style: 'margin-top:4px' }, el('strong', null, 'Coins: '), coins) : null) : null,
       has(s.appearance) || has(s.backstory) || (c && (c.details.appearance || c.details.backstory))

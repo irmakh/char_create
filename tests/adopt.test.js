@@ -96,6 +96,8 @@ describe('a char-sheet character with stats', () => {
     await request(app).post('/api/characters/ch3/download').set('Cookie', dm);
     const prop = (await request(app).get('/api/characters/ch3/adopt').set('Cookie', dm)).body.proposal;
     expect(prop.feats.map((f) => [f.name, !!f.match, f.description])).toEqual([['Alert', true, 'Initiative bonus.'], ['Storm Born', false, 'You resist lightning.']]);
+    const downloaded = (await request(app).get('/api/characters/ch3').set('Cookie', dm)).body.character;
+    expect(downloaded.feats.map((f) => f.name)).toEqual(['Alert', 'Storm Born']); // explanation lines are not feats
     await request(app).post('/api/characters/ch3/adopt').set('Cookie', dm).send({
       classes: [{ name: 'Wizard', source: 'XPHB', level: 3, subclass: prop.classes[0].subclass }], scores: prop.scores, hpMax: 18,
       addHomebrew: { feats: [{ line: 'Storm Born', name: 'Storm Born' }] },
