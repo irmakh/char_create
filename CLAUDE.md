@@ -8,7 +8,7 @@
 |---|---|
 | Language / framework | **Node.js + SQLite** (server), plain browser frontend. The exact libraries are still open (`context/project.md`) |
 | Users | Private multi-user. **Same accounts as char-sheet**: users log in through char-sheet's HTTP API; the admin creates accounts (in char-sheet) |
-| Scope | Character **creation** and **level-ups** for D&D 5e, plus **add / update / download** characters to and from char-sheet over its HTTP API (server URL configurable) |
+| Scope | Character **creation** and **level-ups** for D&D 5e, plus **add / update / download** characters to and from char-sheet over its HTTP API (server URL configurable). Players work on their own characters; the **DM can add or update any character in their campaign** |
 | Rules content | **2024 rules only**: every data type 5e.tools has, from 2024 books only. **"Download book"**: like char-sheet's "Import from books", the user imports books from the public 5etools GitHub repo (`5etools-mirror-3/5etools-src`) into the app's SQLite database. Non-commercial, personal use |
 | char-sheet API | Changes cc needs are made by the user in the char-sheet project: record each in `context/charsheet_api_requests.md` **and** note it in char-sheet's memory (ask first) |
 | Hosting | **Local only for now** (Docker on this PC). Deployment decided later |

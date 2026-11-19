@@ -20,6 +20,7 @@
 - 2024 RULES ONLY (user, 2026-11-19): import every data type 5e.tools has, from 2024 books only (XPHB, XDMG, XMM...); no 2014 books.
 - SAME ACCOUNTS AS CHAR-SHEET (user, 2026-11-19): users log in to cc with char-sheet logins via its HTTP API; the admin creates accounts in char-sheet. cc can add/update/download characters to/from char-sheet and level them up. char-sheet server URL is configurable (local dev http://localhost:3000 now).
 - char-sheet API changes cc needs are made by the user in char-sheet later: record each in context/charsheet_api_requests.md AND note it in char-sheet memory with its own tool (ask first).
+- DM ROLE (user, 2026-11-19): the DM can add/update (and level up) any character in their campaign; players work on their own characters. Roles follow char-sheet.
 
 ## Learned Behaviors
 

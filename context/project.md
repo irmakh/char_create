@@ -32,6 +32,8 @@
 - **[decided]** **Character sync over char-sheet's HTTP API**: from cc, a user can **add** a character to char-sheet,
   **update** a character there, **download** a character from char-sheet into cc, and **level up** characters.
   (2026-11-19)
+- **[decided]** **Roles follow char-sheet**: a player works on their own characters; the **DM can add or update any
+  character in their campaign** (and level it up). (2026-11-19)
 - **[decided]** The **char-sheet server URL is configurable** (`args/` or `.env`): the local dev server
   (`http://localhost:3000`) now, production later. (2026-11-19)
 - **[decided]** char-sheet API changes needed by cc are made **by the user, in the char-sheet project**, later. cc
@@ -42,8 +44,7 @@
 
 - **[open]** How does a 2024 book get recognized as 2024 for the import list (a fixed list of book ids in `args/`, or
   5etools metadata)?
-- **[open]** Can players see each other's characters? Does the DM/admin see all of them? (Probably follows
-  char-sheet's roles.)
+- **[open]** Can players see (read-only) each other's characters?
 - **[open]** Character creation flow: step-by-step wizard vs single page; point buy / standard array / rolled stats.
 - **[open]** Level-up scope: HP (rolled/average), class features, subclass choice, ASI/feats, spells known/prepared,
   multiclassing.
