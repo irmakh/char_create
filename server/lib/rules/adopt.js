@@ -30,10 +30,30 @@ export function featName(line) {
   if (!s || s.length > 50 || s.split(/\s+/).length > 6 || /[.!?]$/.test(s)) return '';
   return s;
 }
-// The sheet's Feats text → candidate feat lines (comma lists split when every part looks like a name).
+// A line of dashes ("-------") separates feat blocks: first line = the feat name, the rest = its explanation.
+export const FEAT_SEPARATOR = /^\s*-{3,}\s*$/;
+
+// The sheet's Feats text → candidate feats: { line (the name line), name, description }.
+// Block format (dashed separator lines): one feat per block. Otherwise one per line (comma lists split).
 export function featLines(text) {
+  const lines = String(text || '').split('\n');
+  if (lines.some((l) => FEAT_SEPARATOR.test(l))) {
+    const blocks = [];
+    let cur = [];
+    for (const l of lines) {
+      if (FEAT_SEPARATOR.test(l)) { if (cur.length) blocks.push(cur); cur = []; } else cur.push(l);
+    }
+    if (cur.length) blocks.push(cur);
+    return blocks.map((b) => b.map((l) => l.trim())).map((b) => {
+      const i = b.findIndex(Boolean);
+      if (i < 0) return null;
+      const first = b[i];
+      const name = first.replace(/^[•\-*–—·]+\s*/, '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+      return { line: first, name: name.length <= 80 ? name : '', description: b.slice(i + 1).filter(Boolean).join('\n') };
+    }).filter(Boolean);
+  }
   const out = [];
-  for (const raw of String(text || '').split('\n')) {
+  for (const raw of lines) {
     const line = raw.trim();
     if (!line) continue;
     const parts = line.includes(',') && !line.includes(':') ? line.split(',').map((p) => p.trim()) : [line];
@@ -81,12 +101,12 @@ export function proposeAdoption(db, campaignId, ch) {
   // Every line of the sheet's Feats text: matched to a book feat, an existing homemade feat, not found, or not a
   // feat name at all (description text, kept on the sheet as it is).
   const rawFeats = ch.sheetText ? ch.sheetText.feats : (ch.feats || []).map((f) => f.name).join('\n');
-  const featRows = featLines(rawFeats).map(({ line, name }) => {
-    if (!name) return { line, name: '', match: null, notAName: true };
+  const featRows = featLines(rawFeats).map(({ line, name, description = '' }) => {
+    if (!name) return { line, name: '', description, match: null, notAName: true };
     const hit = pickFirst(feats.filter((x) => norm(x.name) === norm(name)));
     const home = !hit && homeFeats.find((h) => norm(h) === norm(name));
     return {
-      line, name,
+      line, name, description,
       match: hit ? { name: hit.name, source: hit.source, category: hit.category || '', text: entriesText(hit.entries).join(' ').slice(0, 220) }
         : home ? { name: home, source: 'Homemade' } : null,
     };
@@ -126,12 +146,12 @@ export function proposeAdoption(db, campaignId, ch) {
 }
 
 // A hidden homemade draft for something the sheet names but no imported book has.
-function draftHomebrew(db, campaignId, kind, name, now) {
+function draftHomebrew(db, campaignId, kind, name, now, text = '') {
   const existing = db.prepare('SELECT id FROM homebrew WHERE campaign_id = ? AND kind = ? AND lower(name) = lower(?)').get(String(campaignId), kind, name);
   if (existing) return false;
   const data = kind === 'feat'
-    ? { name, category: 'G', prerequisite: '', minLevel: 4, abilityIncrease: [], repeatable: false, benefits: '', needsDetails: true, fromCharsheet: true }
-    : { name, abilities: [], skills: [], feat: null, tool: '', equipment: '', description: '', needsDetails: true, fromCharsheet: true };
+    ? { name, category: 'G', prerequisite: '', minLevel: 4, abilityIncrease: [], repeatable: false, benefits: String(text).slice(0, 4000), needsDetails: true, fromCharsheet: true }
+    : { name, abilities: [], skills: [], feat: null, tool: '', equipment: '', description: String(text).slice(0, 4000), needsDetails: true, fromCharsheet: true };
   db.prepare('INSERT INTO homebrew (campaign_id, kind, name, data_json, shown, created_by, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)')
     .run(String(campaignId), kind, name, JSON.stringify(data), 'char-sheet import', now);
   return true;
@@ -181,7 +201,7 @@ export function applyAdoption(db, campaignId, ch, choice, now = new Date().toISO
     if (f.match) return { name: f.match.name, source: f.match.source, from: 'char-sheet', fromSheet: true };
     if (addFeats.has(f.line)) {
       const name = addFeats.get(f.line);
-      if (draftHomebrew(db, campaignId, 'feat', name, now)) created.feats.push(name);
+      if (draftHomebrew(db, campaignId, 'feat', name, now, f.description || '')) created.feats.push(name);
       return { name, source: 'Homemade', from: 'char-sheet', fromSheet: true };
     }
     return { name: f.name, source: '', from: 'char-sheet', fromSheet: true, notFound: true };

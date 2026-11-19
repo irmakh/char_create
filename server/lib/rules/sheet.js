@@ -150,7 +150,13 @@ export function levelUpDelta(sheet, prev, next, newSpellObjects = []) {
   const key = (f) => `${f.name}|${f.from}`;
   const oldFeats = new Set((prev.feats || []).map(key));
   const newFeatLines = (next.feats || []).filter((f) => !oldFeats.has(key(f))).map((f) => `${f.name} (${f.from})`);
-  if (newFeatLines.length) { s.feats = [String(s.feats || '').trim(), ...newFeatLines].filter(Boolean).join('\n'); changes.push(`feats: ${newFeatLines.join(', ')}`); }
+  if (newFeatLines.length) {
+    const before = String(s.feats || '').trim();
+    // A sheet that keeps feats as blocks separated by "-------" lines gets new feats as new blocks.
+    const blocks = /^\s*-{3,}\s*$/m.test(before);
+    s.feats = blocks ? [before, ...newFeatLines].filter(Boolean).join('\n-------\n') : [before, ...newFeatLines].filter(Boolean).join('\n');
+    changes.push(`feats: ${newFeatLines.join(', ')}`);
+  }
   const oldFeatures = new Set(prev.derived.features || []);
   const newFeatures = (next.derived.features || []).filter((f) => !oldFeatures.has(f));
   if (newFeatures.length) { s.features = [String(s.features || '').trim(), ...newFeatures].filter(Boolean).join('\n'); changes.push(`${newFeatures.length} new feature line(s)`); }

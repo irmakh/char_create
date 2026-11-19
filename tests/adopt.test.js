@@ -26,6 +26,15 @@ describe('feat names from the sheet', () => {
       .toEqual(['Alert', 'Tough', '', 'Magic Initiate; Wizard']);
     expect(featLines('Alert, Lucky').map((x) => x.name)).toEqual(['Alert', 'Lucky']);
   });
+
+  it('reads blocks between dashed lines: first line is the name, the rest its explanation', async () => {
+    const { featLines } = await import('../server/lib/rules/adopt.js');
+    const text = 'Alert\nYou gain +PB to initiative.\nYou can swap initiative.\n-------\nStorm Born\nYou resist lightning: long explanation, with commas: and colons.\n-------\n';
+    expect(featLines(text)).toEqual([
+      { line: 'Alert', name: 'Alert', description: 'You gain +PB to initiative.\nYou can swap initiative.' },
+      { line: 'Storm Born', name: 'Storm Born', description: 'You resist lightning: long explanation, with commas: and colons.' },
+    ]);
+  });
 });
 
 describe('sheet parsing', () => {
@@ -78,6 +87,23 @@ describe('a char-sheet character with stats', () => {
     const rebuild = await request(app).put('/api/characters/ch3/build').set('Cookie', dm).send({ draft: {} });
     expect(rebuild.status).toBe(409);
     expect(['LEVELED', 'FROM_SHEET']).toContain(rebuild.body.code);
+  });
+
+  it('block-format feats: a ticked homemade feat gets its explanation as Benefits; a level-up feat is added as a new block', async () => {
+    const { app, db, dm } = await setup();
+    const feats = 'Alert\nInitiative bonus.\n-------\nStorm Born\nYou resist lightning.';
+    cs.state.characters.find((c) => c.id === 'ch3').data = { ...BORIN, level: '3', feats };
+    await request(app).post('/api/characters/ch3/download').set('Cookie', dm);
+    const prop = (await request(app).get('/api/characters/ch3/adopt').set('Cookie', dm)).body.proposal;
+    expect(prop.feats.map((f) => [f.name, !!f.match, f.description])).toEqual([['Alert', true, 'Initiative bonus.'], ['Storm Born', false, 'You resist lightning.']]);
+    await request(app).post('/api/characters/ch3/adopt').set('Cookie', dm).send({
+      classes: [{ name: 'Wizard', source: 'XPHB', level: 3, subclass: prop.classes[0].subclass }], scores: prop.scores, hpMax: 18,
+      addHomebrew: { feats: [{ line: 'Storm Born', name: 'Storm Born' }] },
+    });
+    expect(JSON.parse(db.prepare("SELECT data_json FROM homebrew WHERE name = 'Storm Born'").get().data_json).benefits).toBe('You resist lightning.');
+    await request(app).post('/api/characters/ch3/levelup').set('Cookie', dm).send({ class: { name: 'Wizard', source: 'XPHB' }, asi: { mode: 'asi', increases: { int: 2 } } });
+    await request(app).post('/api/characters/ch3/push').set('Cookie', dm);
+    expect(cs.state.characters.find((c) => c.id === 'ch3').data.feats).toBe(`${feats}\n-------\nAbility Score Improvement (Level 4)`);
   });
 
   it('adds nothing to Homemade when nothing is ticked', async () => {

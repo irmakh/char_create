@@ -199,7 +199,7 @@
         row('Skills', p.sheet.skills.join(', '), el('span', null, p.sheet.expertise.length ? `Expertise: ${p.sheet.expertise.join(', ')}` : 'kept as on the sheet')),
         row('Saves', p.sheet.saves.map((s) => s.toUpperCase()).join(', '), el('span', null, 'kept as on the sheet')),
       ];
-      const featRows = p.feats.map((f) => row('Feat line', f.line,
+      const featRows = p.feats.map((f) => row('Feat', f.description ? el('span', null, el('strong', { style: 'color:var(--bone)' }, f.line), el('div', { class: 'cc-small', style: 'white-space:pre-line' }, f.description.length > 300 ? f.description.slice(0, 300) + '…' : f.description)) : f.line,
         f.notAName ? status(null, 'looks like description: kept on the sheet as text')
           : f.match ? el('span', null, status(true, `${f.match.name} (${f.match.source})`), f.match.text ? el('div', { class: 'cc-muted cc-small' }, f.match.text) : null)
             : status(false, `"${f.name}" not found`)));
@@ -207,7 +207,7 @@
 
       // Not-found feats and background: added to Homemade only when ticked, under a name that can be corrected.
       const missing = [
-        ...p.feats.filter((f) => !f.notAName && !f.match).map((f) => ({ kind: 'feat', line: f.line, name: f.name })),
+        ...p.feats.filter((f) => !f.notAName && !f.match).map((f) => ({ kind: 'feat', line: f.line, name: f.name, description: f.description || '' })),
         ...(p.background.sheet && !p.background.match ? [{ kind: 'background', line: p.background.sheet, name: p.background.sheet }] : []),
       ];
       const missingRows = missing.map((x) => {
@@ -220,7 +220,7 @@
         nm.addEventListener('input', () => { c.name = nm.value; });
         return el('label', { style: 'display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);padding:var(--s2) 0;border-top:1px solid var(--rule)' },
           cb, el('span', { style: 'min-width:110px;font-weight:600' }, x.kind === 'feat' ? 'Homemade feat' : 'Homemade background'), nm,
-          el('span', { class: 'cc-muted cc-small', style: 'flex:1 1 100%' }, `From the sheet: "${x.line}"`));
+          el('span', { class: 'cc-muted cc-small', style: 'flex:1 1 100%;white-space:pre-line' }, x.description ? `From the sheet: "${x.line}". Its explanation goes into the draft's Benefits: ${x.description.length > 200 ? x.description.slice(0, 200) + '…' : x.description}` : `From the sheet: "${x.line}"`));
       });
 
       $('body').replaceChildren(
