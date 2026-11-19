@@ -27,7 +27,7 @@
         ? [act('Download from char-sheet', 'download', true)]
         : [el('a', { class: 'lt-btn lt-btn-primary', href: `/wizard?id=${q}` }, 'Build character')];
     const more = el('div', { class: 'cc-actions', style: 'width:100%;gap:var(--s1)' },
-      el('a', { class: 'lt-btn lt-btn-quiet', href: `/history?id=${q}` }, 'History'),
+      user.role === 'dm' ? el('a', { class: 'lt-btn lt-btn-quiet', href: `/history?id=${q}` }, 'History') : null,
       c.status !== 'empty' ? el('a', { class: 'lt-btn lt-btn-quiet', href: `/api/characters/${q}/export`, download: '' }, 'Export') : null,
       el('button', { type: 'button', class: 'lt-btn-quiet', onclick: () => importInto(c, user) }, 'Import'),
       c.status !== 'empty' ? el('a', { class: 'lt-btn lt-btn-quiet', href: `/print?id=${q}`, target: '_blank', rel: 'noopener' }, 'Print') : null);

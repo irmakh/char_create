@@ -345,20 +345,20 @@ export function characterRoutes({ charsheet, db }) {
     res.json({ ok: true, imported: { cc: !!character, charsheet: !!sheet } });
   });
 
-  // ── Versions ──────────────────────────────────────────────────────────────
-  r.get('/:id/versions', requireSignIn, (req, res) => {
+  // ── Versions (DM only; they are still saved before every change, players' changes included) ──
+  r.get('/:id/versions', requireDm, (req, res) => {
     if (!guard(req, res)) return;
     res.json(versions.list(req.session.user.campaignId, req.params.id));
   });
 
   // Save a version now, on purpose (no change made).
-  r.post('/:id/versions', requireSignIn, async (req, res) => {
+  r.post('/:id/versions', requireDm, async (req, res) => {
     if (!guard(req, res)) return;
     await snapshot(req, 'Saved by hand');
     res.status(201).json(versions.list(req.session.user.campaignId, req.params.id)[0] || null);
   });
 
-  r.get('/:id/versions/:vid', requireSignIn, (req, res) => {
+  r.get('/:id/versions/:vid', requireDm, (req, res) => {
     if (!guard(req, res)) return;
     const v = versions.get(req.session.user.campaignId, req.params.id, req.params.vid);
     if (!v) return res.status(404).json({ error: 'No such version' });
@@ -367,7 +367,7 @@ export function characterRoutes({ charsheet, db }) {
 
   // Restore a version: cc's copy always; the char-sheet sheet too when asked (charsheet: true).
   // The current state is saved as a version first, so a restore can be undone.
-  r.post('/:id/versions/:vid/restore', requireSignIn, async (req, res) => {
+  r.post('/:id/versions/:vid/restore', requireDm, async (req, res) => {
     if (!guard(req, res)) return;
     const user = req.session.user;
     const v = versions.get(user.campaignId, req.params.id, req.params.vid);

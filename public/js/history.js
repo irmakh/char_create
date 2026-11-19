@@ -118,6 +118,10 @@
     user = u;
     if (!user) return;
     if (!id) { showMsg($('msg'), 'No character chosen.', 'err'); return; }
+    if (user.role !== 'dm') {
+      document.querySelector('main').replaceChildren(el('h1', null, 'History'), el('p', { class: 'cc-msg' }, 'Only the DM can see a character’s history.'), el('a', { href: '/', class: 'lt-btn' }, 'Back to characters'));
+      return;
+    }
     try {
       const cur = await api('GET', `/api/characters/${encodeURIComponent(id)}`);
       if (cur.character) $('title').textContent = `History of ${cur.character.name}`;

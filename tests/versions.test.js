@@ -82,15 +82,19 @@ describe('character versions', () => {
     expect(res.body).toMatchObject({ reason: 'Saved by hand', hasCc: false, hasSheet: true, level: 5 });
   });
 
-  it('keeps players to their own history; only the DM deletes versions', async () => {
+  it('history is the DM’s: players cannot list, view, save, restore or delete versions (they are still saved)', async () => {
     const { app, dm } = await setup();
-    await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
-    const p3 = await signIn(request, app, { type: 'character', characterId: 'ch3', password: 'pw3' });
-    expect((await request(app).get('/api/characters/ch1/versions').set('Cookie', p3)).status).toBe(403);
     const p1 = await signIn(request, app, { type: 'character', characterId: 'ch1', password: 'pw1' });
-    const list = (await request(app).get('/api/characters/ch1/versions').set('Cookie', p1)).body;
-    expect(list.length).toBeGreaterThan(0);
-    expect((await request(app).delete(`/api/characters/ch1/versions/${list[0].id}`).set('Cookie', p1)).status).toBe(403);
-    expect((await request(app).delete(`/api/characters/ch1/versions/${list[0].id}`).set('Cookie', dm)).status).toBe(200);
+    // A player's own level up still saves a version.
+    await request(app).post('/api/characters/ch1/levelup').set('Cookie', p1).send({ class: W });
+    const list = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body;
+    expect(list[0]).toMatchObject({ reason: 'Before level up to 2', actor: 'Arwil' });
+    const vid = list[0].id;
+    expect((await request(app).get('/api/characters/ch1/versions').set('Cookie', p1)).status).toBe(403);
+    expect((await request(app).get(`/api/characters/ch1/versions/${vid}`).set('Cookie', p1)).status).toBe(403);
+    expect((await request(app).post('/api/characters/ch1/versions').set('Cookie', p1)).status).toBe(403);
+    expect((await request(app).post(`/api/characters/ch1/versions/${vid}/restore`).set('Cookie', p1).send({})).status).toBe(403);
+    expect((await request(app).delete(`/api/characters/ch1/versions/${vid}`).set('Cookie', p1)).status).toBe(403);
+    expect((await request(app).delete(`/api/characters/ch1/versions/${vid}`).set('Cookie', dm)).status).toBe(200);
   });
 });
