@@ -291,7 +291,7 @@ export function characterRoutes({ charsheet, db }) {
       ch.sheetText = { feats: String(sheet.feats || ''), features: String(sheet.features || '') };
     }
     const inSync = row.synced_hash === hashData(row.data_json);
-    const plan = planSend(sheet, row.synced_json ? JSON.parse(row.synced_json) : null, ch, inSync);
+    const plan = planSend(sheet, row.synced_json ? JSON.parse(row.synced_json) : null, ch, inSync, user.campaignId, req.params.id);
     if (plan.error) return res.status(409).json({ error: plan.error, code: plan.code });
     // Spells on the sheet without a link to the campaign's spell library get one (same name and book); a spell the
     // library lacks is added to it first. In a preview nothing is added or linked, only listed.
@@ -309,6 +309,7 @@ export function characterRoutes({ charsheet, db }) {
     await charsheet.putCharacter(auth, req.params.id, plan.sheet);
     // Read back what char-sheet stored, for the sync fingerprint.
     const stored = await charsheet.getCharacter(auth, req.params.id).catch(() => null);
+    delete ch.restoredFrom;   // the snapshot is on the sheet now; the next send is a normal one
     const json = JSON.stringify(ch);
     db.prepare('UPDATE characters SET data_json = ?, synced_hash = ?, synced_json = ?, synced_sheet_hash = ? WHERE id = ?')
       .run(json, hashData(json), json, sheetHash(stored ? stored.data : plan.sheet), row.id);
@@ -354,7 +355,23 @@ export function characterRoutes({ charsheet, db }) {
 
   // What a send would write: { sheet, changes } | { nothing } | { error, code }. Never recalculates values already
   // on a sheet: a sheet with stats only gets what changed since cc's copy last matched it (prev).
-  function planSend(sheet, prev, ch, inSync) {
+  function planSend(sheet, prev, ch, inSync, campaignId, csId) {
+    // A copy restored from a version: the whole sheet of that moment goes back, plus anything levelled up since.
+    if (ch.restoredFrom && campaignId) {
+      const v = versions.get(campaignId, csId, ch.restoredFrom.versionId);
+      if (v && v.sheet_json && v.cc_json) {
+        const snap = JSON.parse(v.sheet_json);
+        const at = new Date(v.created_at).toISOString().slice(0, 16).replace('T', ' ');
+        const verCc = JSON.parse(v.cc_json);
+        const { restoredFrom, ...cur } = ch; // eslint-disable-line no-unused-vars
+        const since = levelUpDelta(snap, verCc, cur, spellObjectsFor(db, newSpellRefs(verCc, cur)));
+        return {
+          sheet: since.sheet,
+          changes: [`the whole char-sheet sheet as it was on ${at} UTC (HP, items, coins, spells, notes, everything)`, ...since.changes.map((x) => `then: ${x}`)],
+          restored: true,
+        };
+      }
+    }
     if (sheetHasStats(sheet)) {
       if (inSync) return { nothing: true, changes: [] };
       if (!prev) {
@@ -489,6 +506,10 @@ export function characterRoutes({ charsheet, db }) {
     const row = rowFor(user.campaignId, req.params.id);
     if (v.cc_json) {
       const ch = JSON.parse(v.cc_json);
+      // Only cc's copy came back: the next send puts back the whole char-sheet sheet of that moment too (the user
+      // wants a send to be the entire snapshot of the character at that time).
+      if (!toCharsheet && v.sheet_json) ch.restoredFrom = { versionId: v.id, at: v.created_at };
+      else delete ch.restoredFrom;
       // In sync again only when both halves of a version that was in sync came back.
       saveRow(user, req.params.id, ch, toCharsheet && v.synced ? hashData(v.cc_json) : undefined);
       if (toCharsheet && v.synced) {

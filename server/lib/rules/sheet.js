@@ -5,7 +5,7 @@
 
 import { ABILITIES, SKILLS, mod, signed, skillName } from './core.js';
 import { featLines } from './adopt.js';
-import { appendFeatText } from '../../../public/js/lib/feattext.js';
+import { appendFeatText, removeFeatText } from '../../../public/js/lib/feattext.js';
 
 const UNIT = { action: 'Action', bonus: 'Bonus Action', reaction: 'Reaction', minute: 'minute', hour: 'hour' };
 
@@ -105,16 +105,45 @@ export function levelUpDelta(sheet, prev, next, newSpellObjects = []) {
   // to send it. The differences are written in either direction and shown in the confirmation window first.)
   if (lvNext !== lvPrev) { s.level = String(lvNext); changes.push(`level ${lvPrev} → ${lvNext}`); }
 
-  // Class text only when a class was added (multiclass) or a multiclass split changed.
+  // Class text whenever cc's classes differ from when it last matched (a class added, a multiclass split changed, or
+  // a step back that removed a class).
   const clsText = (c) => (c.classes.length === 1 ? c.classes[0].name : c.classes.map((k) => `${k.name} ${k.level}`).join(' / '));
-  if (next.classes.length > 1 && clsText(next) !== clsText(prev)) { s.class = clsText(next); changes.push(`class: ${s.class}`); }
+  if (clsText(next) !== clsText(prev)) { s.class = clsText(next); changes.push(`class: ${s.class}`); }
 
-  // A subclass chosen in these level ups is added to the sheet's subclass text.
+  // Subclasses: one chosen in these level ups is added to the sheet's text; one that is gone (a step back) is removed.
+  const subs = (c) => c.classes.map((k) => k.subclass && k.subclass.name).filter(Boolean);
+  const gone = subs(prev).filter((n) => !subs(next).includes(n));
+  if (gone.length) {
+    const kept = String(s.subclass || '').split('/').map((x) => x.trim()).filter((x) => x && !gone.includes(x));
+    s.subclass = kept.join(' / ');
+    changes.push(`removed subclass: ${gone.join(', ')}`);
+  }
   for (const k of next.classes) {
     const before = prev.classes.find((p) => p.name === k.name);
     if (k.subclass && !(before && before.subclass)) {
       s.subclass = [String(s.subclass || '').trim(), k.subclass.name].filter(Boolean).join(' / ');
       changes.push(`subclass: ${k.subclass.name}`);
+    }
+  }
+
+  // A step back: features, feats, skills and spells the removed levels had brought are taken off the sheet again
+  // (only what cc added; the sheet's own text and spells stay).
+  if (lvNext < lvPrev) {
+    // Feature lines cc wrote as "<Class> <level>: <name>" for class levels that are gone.
+    const top = new Map(next.classes.map((k) => [k.name, k.level]));
+    const lostLine = (line) => {
+      const m = String(line).match(/^(.+?) (\d+): /);
+      return !!m && prev.classes.some((k) => k.name === m[1]) && Number(m[2]) > (top.get(m[1]) || 0);
+    };
+    const before = String(s.features || '').split('\n');
+    const kept = before.filter((l) => !lostLine(l.trim()));
+    if (kept.length !== before.length) { s.features = kept.join('\n'); changes.push(`removed ${before.length - kept.length} feature line(s) of the removed levels`); }
+    // Feats taken at the removed levels ("Level N").
+    const nextKeys = new Set((next.feats || []).map((f) => `${f.name}|${f.from}`));
+    const lostFeats = (prev.feats || []).filter((f) => !nextKeys.has(`${f.name}|${f.from}`) && /^Level \d+$/.test(f.from || ''));
+    if (lostFeats.length) {
+      s.feats = removeFeatText(s.feats, lostFeats.map((f) => ({ name: f.name, note: f.from })));
+      changes.push(`removed feats: ${lostFeats.map((f) => f.name).join(', ')}`);
     }
   }
 
@@ -182,6 +211,19 @@ export function levelUpDelta(sheet, prev, next, newSpellObjects = []) {
     s[`sk-${i}`] = signed(base + add);
     changes.push(`${n}: ${gotExp && gotProf ? 'proficiency and expertise' : gotExp ? 'expertise' : 'proficiency'} (+${add})`);
   });
+  // Skills / expertise that are gone (a step back): the box is unticked and the bonus taken off the sheet's value.
+  SKILLS.forEach(([n], i) => {
+    const lostProf = (prev.skills || []).includes(n) && !(next.skills || []).includes(n);
+    const lostExp = (prev.expertise || []).includes(n) && !(next.expertise || []).includes(n);
+    if (!lostProf && !lostExp) return;
+    const pbPrev = prev.derived.proficiencyBonus;
+    const take = (lostProf ? pbPrev : 0) + (lostExp ? pbPrev : 0);
+    if (lostProf) s[`sk-prof-${i}`] = false;
+    if (lostExp) s[`sk-exp-${i}`] = false;
+    const cur = num(s[`sk-${i}`]);
+    if (cur !== null) s[`sk-${i}`] = signed(cur - take);
+    changes.push(`removed ${n} ${lostProf && lostExp ? 'proficiency and expertise' : lostExp ? 'expertise' : 'proficiency'} (−${take})`);
+  });
 
   // New spells: added when the sheet does not have them; spells already there stay untouched.
   let onSheet = [];
@@ -189,7 +231,18 @@ export function levelUpDelta(sheet, prev, next, newSpellObjects = []) {
   const have = new Set(onSheet.filter(Boolean).map((x) => String(x.name || '').toLowerCase()));
   const prepared = new Set([...(next.spells.prepared || []), ...(next.spells.granted || [])].map((x) => `${x.name}|${x.source}`));
   const add = newSpellObjects.filter((x) => !have.has(x.name.toLowerCase())).map((x) => sheetSpell(x, x.level === 0 || prepared.has(`${x.name}|${x.source}`)));
-  if (add.length) { s._spells = JSON.stringify([...onSheet, ...add]); changes.push(`spells: ${add.map((x) => x.name).join(', ')}`); }
+  if (add.length) { s._spells = JSON.stringify([...onSheet, ...add]); changes.push(`spells: ${add.map((x) => x.name).join(', ')}`); onSheet = [...onSheet, ...add]; }
+  // Spells cc's copy no longer has (a step back): removed from the sheet's list.
+  const allSp = (c) => [...(c.spells.cantrips || []), ...(c.spells.prepared || []), ...(c.spells.known || []), ...(c.spells.granted || [])].map((x) => x.name.toLowerCase());
+  const nextSp = new Set(allSp(next));
+  const lostSp = new Set(allSp(prev).filter((x) => !nextSp.has(x)));
+  if (lvNext < lvPrev && lostSp.size) {
+    const keptSp = onSheet.filter((x) => !(x && lostSp.has(String(x.name || '').toLowerCase())));
+    if (keptSp.length !== onSheet.length) {
+      changes.push(`removed spells: ${onSheet.filter((x) => x && lostSp.has(String(x.name || '').toLowerCase())).map((x) => x.name).join(', ')}`);
+      s._spells = JSON.stringify(keptSp);
+    }
+  }
 
   return { sheet: s, changes };
 }

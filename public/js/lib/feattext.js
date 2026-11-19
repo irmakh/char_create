@@ -83,3 +83,27 @@ export function appendFeatText(text, add) {
   }
   return [before, ...add.map((f) => `${f.name}${f.note ? ` (${f.note})` : ''}`)].filter(Boolean).join('\n');
 }
+
+// Removes feats cc added (a step back to a lower level): [{ name, note }] as appendFeatText wrote them. In the
+// sections style: the name line and the dashed section under it holding the note; otherwise the "Name (note)" line.
+export function removeFeatText(text, items) {
+  const lines = String(text || '').replace(/\r/g, '').split('\n');
+  for (const f of items) {
+    const name = String(f.name).trim();
+    const note = String(f.note || '').trim();
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i].trim();
+      // Sections style: "Name", "-----", "note", "-----" → all four lines go.
+      if (l === name && note && SEP.test(lines[i + 1] || '') && (lines[i + 2] || '').trim() === note && SEP.test(lines[i + 3] || '')) {
+        lines.splice(i, 4);
+        break;
+      }
+      // Lines style: "Name (note)" (or a bare "Name").
+      if (l === `${name} (${note})` || (!note && l === name)) {
+        lines.splice(i, 1);
+        break;
+      }
+    }
+  }
+  return lines.join('\n').replace(/^\n+/, '').replace(/\n+$/, '');
+}

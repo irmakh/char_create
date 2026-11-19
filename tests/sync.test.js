@@ -110,10 +110,34 @@ describe('sync from char-sheet before anything', () => {
     await request(app).post(`/api/characters/ch1/versions/${v.id}/restore`).set('Cookie', dm).send({});
     const pv = await request(app).post('/api/characters/ch1/push').set('Cookie', dm).send({ preview: true });
     expect(pv.status).toBe(200);
-    expect(pv.body.changes).toEqual(expect.arrayContaining(['level 2 → 1', 'max HP −6']));
+    expect(pv.body.changes[0]).toMatch(/^the whole char-sheet sheet as it was on/); // the version's snapshot
     const res = await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
     expect(res.status).toBe(200);
     expect(sheet()).toMatchObject({ level: '1', hpmax: '8' });
+  });
+
+  it('after restoring an older copy here, a send puts back the whole sheet of that moment (spells, HP, items…)', async () => {
+    const { app, dm } = await setup();
+    sheet().gp = '10';
+    sheet()._spells = JSON.stringify([{ name: 'Light', level: 0, book: 'XPHB' }]);
+    await request(app).get('/api/characters').set('Cookie', dm); // sync in
+    await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W, spells: { prepared: [{ name: 'Shield', source: 'XPHB' }] } });
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    sheet().gp = '500';
+    expect(JSON.parse(sheet()._spells).map((s) => s.name)).toEqual(['Light', 'Shield']);
+    await request(app).get('/api/characters').set('Cookie', dm);
+    // Restore only cc's copy to before the level up, then send.
+    const v = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body.find((x) => x.reason === 'Before level up to 2');
+    await request(app).post(`/api/characters/ch1/versions/${v.id}/restore`).set('Cookie', dm).send({});
+    const pv = await request(app).post('/api/characters/ch1/push').set('Cookie', dm).send({ preview: true });
+    expect(pv.body.changes[0]).toMatch(/^the whole char-sheet sheet as it was on/);
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    const now = cs.state.characters.find((c) => c.id === 'ch1').data;
+    expect(now).toMatchObject({ level: '1', gp: '10', hpmax: '8' });
+    expect(JSON.parse(now._spells).map((s) => s.name)).toEqual(['Light']);
+    // The next send is a normal one again.
+    const again = await request(app).post('/api/characters/ch1/push').set('Cookie', dm).send({ preview: true });
+    expect(again.body.changes.join(' ')).not.toMatch(/whole char-sheet sheet/);
   });
 
   it('refuses to apply a level up whose preview was made before char-sheet changed', async () => {
