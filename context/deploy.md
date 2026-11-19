@@ -1,5 +1,20 @@
 # Deploy: cc.kimse.me on the char-sheet server
 
+> **Since 2026-11-19 (evening): behind Caddy.** Caddy (systemd service, enabled at boot) owns ports 443/80 and serves
+> **https://cc.kimse.me** (-> Character Creator on 127.0.0.1:3100) and **https://dnd.kimse.me** (-> char-sheet on
+> 127.0.0.1:3000, `TRUST_PROXY=1`). Old https://cc.kimse.me:8443 links redirect. Caddy gets and renews both
+> certificates itself (Let's Encrypt, contact irmakh@gmail.com in /etc/caddy/Caddyfile). Config: /etc/caddy/Caddyfile.
+> Plan and checks: `context/caddy_plan.md`. Backups taken before: ~/hdd1/dnd-new-bk-20261119-caddy, cc-data/cc.db.before-caddy,
+> dnd-new/.env.before-caddy, cc/.env.before-caddy, ~/iptables.before-caddy.
+>
+> Rollback: `sudo systemctl disable --now caddy`, put both .env.before-caddy files back, restart char-sheet and cc in
+> their screens (the old certbot certificates are valid until about 2027-02-17).
+>
+> Everything below the line describes the first deploy (own HTTPS on 8443) and is kept as history; the restart
+> procedure for cc is unchanged.
+
+---
+
 > Decided 2026-11-19: Character Creator runs on the same server as char-sheet (89.168.88.208), as plain
 > `node server.js` in its own GNU screen session, serving **HTTPS itself on port 8443** (char-sheet holds 443/80).
 > Address: **https://cc.kimse.me:8443**. Certificate: Let's Encrypt, certbot standalone, issued while char-sheet is

@@ -1,7 +1,9 @@
 # Plan: Caddy in front of char-sheet and Character Creator (both on port 443)
 
-> Status: **plan only, nothing done yet** (written 2026-11-19 at the user's request). Every server step needs the
-> user's explicit go, and the switch itself needs a time the user picks (char-sheet is down about 1–2 minutes).
+> Status: **DONE 2026-11-19 16:53 UTC** by Claude with the user's permission (both apps down ~15 s). Verified: both
+> domains 200 with Caddy's certificates (to 2027-02-17, auto-renewed), http->https, :8443 redirect, char-sheet WebSocket
+> 101, cc -> char-sheet internal OK, ports 3000/3100 closed from outside, HSTS sent. Not yet done: the cc change that
+> forwards each user's address to char-sheet (request 1), and step 7 clean-up (certbot timer).
 
 ## Goal
 
