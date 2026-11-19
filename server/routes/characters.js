@@ -8,6 +8,7 @@ import { csAuth } from '../lib/charsheet.js';
 import { requireSignIn, requireDm } from '../lib/sessions.js';
 import { buildContext, classSpells, checkDraft } from '../lib/rules/build.js';
 import { toSheet, mergeIntoSheet, fromSheet } from '../lib/rules/sheet.js';
+import { levelUpOptions, applyLevelUp } from '../lib/rules/levelup.js';
 
 // The full 5etools objects of chosen spells (for the char-sheet sheet).
 function spellObjectsFor(db, refs) {
@@ -94,6 +95,30 @@ export function characterRoutes({ charsheet, db }) {
     if (errors.length) return res.status(400).json({ error: errors[0], errors, code: 'BAD_DRAFT' });
     const row = saveRow(user, req.params.id, character);
     res.json({ character, status: statusOf(row) });
+  });
+
+  // What the next level offers.
+  r.get('/:id/levelup', requireSignIn, async (req, res) => {
+    if (!guard(req, res)) return;
+    const row = rowFor(req.session.user.campaignId, req.params.id);
+    if (!row) return res.status(404).json({ error: 'Build the character here first', code: 'NOT_BUILT' });
+    const ch = JSON.parse(row.data_json);
+    if (ch.importedFromSheet) return res.status(409).json({ error: 'This character was downloaded from char-sheet without its build details, so it cannot be levelled up here. Build it in the wizard first.', code: 'NO_BUILD' });
+    res.json({ character: ch, ...levelUpOptions(db, req.session.user.campaignId, ch) });
+  });
+
+  // Apply one level.
+  r.post('/:id/levelup', requireSignIn, async (req, res) => {
+    if (!guard(req, res)) return;
+    const user = req.session.user;
+    const row = rowFor(user.campaignId, req.params.id);
+    if (!row) return res.status(404).json({ error: 'Build the character here first', code: 'NOT_BUILT' });
+    const ch = JSON.parse(row.data_json);
+    if (ch.importedFromSheet) return res.status(409).json({ error: 'Build this character in the wizard first.', code: 'NO_BUILD' });
+    const out = applyLevelUp(db, user.campaignId, ch, req.body || {});
+    if (out.errors.length) return res.status(400).json({ error: out.errors[0], errors: out.errors, code: 'BAD_LEVELUP' });
+    const saved = saveRow(user, req.params.id, out.character);
+    res.json({ character: out.character, gain: out.gain, rolled: out.rolled, status: statusOf(saved) });
   });
 
   // Send cc's copy to char-sheet: cc's keys over the sheet char-sheet has.

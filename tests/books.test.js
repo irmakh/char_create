@@ -50,7 +50,7 @@ describe('book import', () => {
     const res = await request(app).post('/api/books/XPHB/import').set('Cookie', cookie);
     expect(res.status).toBe(200);
     const rows = db.prepare('SELECT type, key FROM entities WHERE source = ? ORDER BY type, key').all('XPHB');
-    expect(rows.filter((r) => r.type === 'classFeature').map((r) => r.key)).toEqual([
+    expect(rows.filter((r) => r.type === 'classFeature' && r.key.startsWith('Ability')).map((r) => r.key)).toEqual([
       'Ability Score Improvement|Wizard|XPHB|4', 'Ability Score Improvement|Wizard|XPHB|8',
     ]);
     expect(rows.map((r) => r.type)).not.toContain('subspecies');

@@ -26,22 +26,25 @@ export function fakeFivee(overrides = {}) {
     'items-base.json': { baseitem: [{ name: 'Dagger', source: 'XPHB' }] },
     'languages.json': { language: [{ name: 'Common', source: 'XPHB' }] },
     'skills.json': { skill: [{ name: 'Arcana', source: 'XPHB', ability: 'int' }] },
-    'class/index.json': { wizard: 'class-wizard.json' },
+    'class/index.json': { wizard: 'class-wizard.json', fighter: 'class-fighter.json' },
     'class/class-wizard.json': {
-      class: [{ name: 'Wizard', source: 'XPHB', hd: { number: 1, faces: 6 }, proficiency: ['int', 'wis'], primaryAbility: [{ int: true }], spellcastingAbility: 'int', cantripProgression: [3, 3, 3, 4], preparedSpellsProgression: [4, 5, 6, 7], startingProficiencies: { skills: [{ choose: { from: ['arcana', 'history', 'insight', 'investigation', 'medicine', 'nature', 'religion'], count: 2 } }], weapons: ['simple'] }, startingEquipment: { entries: ['(A) gear; or (B) gold'] } }, { name: 'Wizard', source: 'PHB' }],
+      class: [{ name: 'Wizard', source: 'XPHB', hd: { number: 1, faces: 6 }, proficiency: ['int', 'wis'], primaryAbility: [{ int: true }], spellcastingAbility: 'int', casterProgression: 'full', cantripProgression: [3, 3, 3, 4, 4], preparedSpellsProgression: [4, 5, 6, 7, 9], multiclassing: { requirements: { int: 13 } }, subclassTitle: 'Wizard Subclass', classFeatures: ['Spellcasting|Wizard|XPHB|1', 'Scholar|Wizard|XPHB|2', { classFeature: 'Wizard Subclass|Wizard|XPHB|3', gainSubclassFeature: true }, 'Ability Score Improvement|Wizard|XPHB|4'], startingProficiencies: { skills: [{ choose: { from: ['arcana', 'history', 'insight', 'investigation', 'medicine', 'nature', 'religion'], count: 2 } }], weapons: ['simple'] }, startingEquipment: { entries: ['(A) gear; or (B) gold'] } }, { name: 'Wizard', source: 'PHB' }],
       subclass: [
         { name: 'Evoker', shortName: 'Evoker', source: 'XPHB', className: 'Wizard', classSource: 'XPHB' },
         { name: 'Old School', shortName: 'Old', source: 'PHB', className: 'Wizard', classSource: 'XPHB' },
       ],
       classFeature: [
+        { name: 'Scholar', source: 'XPHB', className: 'Wizard', classSource: 'XPHB', level: 2, entries: ['Expertise in a skill.'] },
+        { name: 'Wizard Subclass', source: 'XPHB', className: 'Wizard', classSource: 'XPHB', level: 3, entries: ['Choose a subclass.'] },
         { name: 'Ability Score Improvement', source: 'XPHB', className: 'Wizard', classSource: 'XPHB', level: 4 },
         { name: 'Ability Score Improvement', source: 'XPHB', className: 'Wizard', classSource: 'XPHB', level: 8 },
       ],
-      subclassFeature: [],
+      subclassFeature: [{ name: 'Evocation Savant', source: 'XPHB', className: 'Wizard', classSource: 'XPHB', subclassShortName: 'Evoker', subclassSource: 'XPHB', level: 3, entries: ['Savant.'] }],
     },
+    'class/class-fighter.json': { class: [{ name: 'Fighter', source: 'XPHB', hd: { number: 1, faces: 10 }, proficiency: ['str', 'con'], primaryAbility: [{ str: true }, { dex: true }], multiclassing: { requirements: { or: [{ str: 13, dex: 13 }] } }, startingProficiencies: { skills: [{ choose: { from: ['athletics', 'perception'], count: 2 } }] }, classFeatures: ['Second Wind|Fighter|XPHB|1'] }], classFeature: [{ name: 'Second Wind', source: 'XPHB', className: 'Fighter', classSource: 'XPHB', level: 1, entries: ['Heal.'] }], subclass: [], subclassFeature: [] },
     'spells/index.json': { XPHB: 'spells-xphb.json', PHB: 'spells-phb.json' },
-    'spells/spells-xphb.json': { spell: [{ name: 'Magic Missile', source: 'XPHB', level: 1, school: 'V', time: [{ number: 1, unit: 'action' }], range: { type: 'point', distance: { type: 'feet', amount: 120 } }, duration: [{ type: 'instant' }] }, { name: 'Fire Bolt', source: 'XPHB', level: 0, school: 'V' }, { name: 'Light', source: 'XPHB', level: 0 }, { name: 'Cure Wounds', source: 'XPHB', level: 1 }] },
-    'spells/sources.json': { XPHB: { 'Magic Missile': { class: [{ name: 'Wizard', source: 'XPHB' }] }, 'Fire Bolt': { class: [{ name: 'Wizard', source: 'XPHB' }] }, 'Light': { class: [{ name: 'Wizard', source: 'XPHB' }] }, 'Cure Wounds': { class: [{ name: 'Cleric', source: 'XPHB' }] } } },
+    'spells/spells-xphb.json': { spell: [{ name: 'Magic Missile', source: 'XPHB', level: 1, school: 'V', time: [{ number: 1, unit: 'action' }], range: { type: 'point', distance: { type: 'feet', amount: 120 } }, duration: [{ type: 'instant' }] }, { name: 'Fire Bolt', source: 'XPHB', level: 0, school: 'V' }, { name: 'Light', source: 'XPHB', level: 0 }, { name: 'Cure Wounds', source: 'XPHB', level: 1 }, { name: 'Misty Step', source: 'XPHB', level: 2 }, { name: 'Shield', source: 'XPHB', level: 1 }, { name: 'Mage Hand', source: 'XPHB', level: 0 }] },
+    'spells/sources.json': { XPHB: { 'Magic Missile': { class: [{ name: 'Wizard', source: 'XPHB' }] }, 'Fire Bolt': { class: [{ name: 'Wizard', source: 'XPHB' }] }, 'Light': { class: [{ name: 'Wizard', source: 'XPHB' }] }, 'Cure Wounds': { class: [{ name: 'Cleric', source: 'XPHB' }] }, 'Misty Step': { class: [{ name: 'Wizard', source: 'XPHB' }] }, 'Shield': { class: [{ name: 'Wizard', source: 'XPHB' }] }, 'Mage Hand': { class: [{ name: 'Wizard', source: 'XPHB' }] } } },
     ...overrides,
   };
   const parserJs = 'Parser.SRC_XO = "XO";\nParser.SOURCES_UNIVERSES_BEYOND = new Set([Parser.SRC_XO]);';

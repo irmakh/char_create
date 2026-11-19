@@ -51,7 +51,10 @@ export function toSheet(ch, spellObjects = []) {
     'speed-base': String(ch.derived.speed),
     init: signed(ch.derived.initiative),
     feats: ch.feats.map((f) => `${f.name} (${f.from})`).join('\n'),
-    features: (ch.derived.traits || []).length ? `Species traits: ${ch.derived.traits.join(', ')}` : '',
+    features: [
+      (ch.derived.traits || []).length ? `Species traits: ${ch.derived.traits.join(', ')}` : '',
+      ...(ch.derived.features || []),
+    ].filter(Boolean).join('\n'),
     'prof-armor': (ch.derived.armor || []).join(', '),
     'prof-wpn': (ch.derived.weapons || []).join(', '),
     'prof-tools': ch.derived.tool || '',
