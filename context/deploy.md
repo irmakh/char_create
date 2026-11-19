@@ -84,6 +84,7 @@ char-sheet stays at `/home/ubuntu/hdd1/dnd-new/` and is not changed (only stoppe
 - Upload with `tools/deploy/upload.sh`; if `package.json` changed, `npm ci --omit=dev` in `/home/ubuntu/hdd1/cc`.
 - In screen `cc`: `screen -S cc -p 0 -X stuff $'\003'`, wait until its node process is gone, then
   `screen -S cc -p 0 -X stuff 'node server.js\n'`. Never touch char-sheet's screen (`*.pts-0.instance-…`).
-- Tell the two node processes apart by the screen they run in, not by `/proc/<pid>/cwd` (readlink on it printed
+- Tell the two node processes apart by the screen they run in (works: cc screen pid from `screen -ls` → its shell
+  `pgrep -P <screen>` → cc node `pgrep -P <shell> -f "node server.js"`), not by `/proc/<pid>/cwd` (readlink on it printed
   nothing on this server): the cc one is the child of the `cc` screen's shell (`ps -o pid,ppid,cmd`).
 - Check: `curl -s https://cc.kimse.me:8443/api/health`, and that char-sheet's node pid is unchanged.
