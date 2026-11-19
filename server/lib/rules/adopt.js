@@ -3,7 +3,7 @@
 // feats, spells) to the imported books so it can be levelled up without a rebuild. Feats and backgrounds that are
 // not found become hidden homemade drafts for the DM to complete.
 
-import { ABILITIES, mod, proficiencyBonus } from './core.js';
+import { ABILITIES, mod, proficiencyBonus, entriesText } from './core.js';
 import { readSettings, allowedBookCodes } from '../../routes/settings.js';
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
@@ -21,8 +21,26 @@ export function parseClasses(classText, totalLevel) {
   return parts.map((p) => { const m = p.match(/^(.*?)\s+(\d+)$/); return m ? { name: m[1], level: Number(m[2]) } : { name: p, level: 1 }; });
 }
 
-// "Alert (Background: Sage)" → "Alert"; "Magic Initiate; Wizard" stays.
-const featName = (line) => String(line || '').replace(/\s*\((?:background|species|level|char-sheet)[^)]*\)\s*$/i, '').trim();
+// One line of the sheet's Feats text → a feat name, or '' when the line looks like description, not a name.
+// "Alert (Background: Sage)" → "Alert"; "• Tough: +2 HP per level" → "Tough"; "Magic Initiate; Wizard" stays.
+export function featName(line) {
+  let s = String(line || '').trim().replace(/^[•\-*–—·]+\s*/, '');
+  s = s.replace(/\s*\([^)]*\)\s*$/, '');                 // a trailing note: "(Background: Sage)", "(XPHB)"
+  s = s.split(/\s*:\s+|\s+[–—-]\s+/)[0].trim();          // name before "Name: text" / "Name - text"
+  if (!s || s.length > 50 || s.split(/\s+/).length > 6 || /[.!?]$/.test(s)) return '';
+  return s;
+}
+// The sheet's Feats text → candidate feat lines (comma lists split when every part looks like a name).
+export function featLines(text) {
+  const out = [];
+  for (const raw of String(text || '').split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    const parts = line.includes(',') && !line.includes(':') ? line.split(',').map((p) => p.trim()) : [line];
+    for (const p of parts) out.push({ line: p, name: featName(p) });
+  }
+  return out;
+}
 
 export function proposeAdoption(db, campaignId, ch) {
   const settings = readSettings(db, campaignId);
@@ -60,17 +78,29 @@ export function proposeAdoption(db, campaignId, ch) {
 
   const feats = all(db, 'feat');
   const homeFeats = db.prepare("SELECT name FROM homebrew WHERE campaign_id = ? AND kind = 'feat'").all(String(campaignId)).map((h) => h.name);
-  const featRows = (ch.feats || []).map((f) => {
-    const name = featName(f.name);
+  // Every line of the sheet's Feats text: matched to a book feat, an existing homemade feat, not found, or not a
+  // feat name at all (description text, kept on the sheet as it is).
+  const rawFeats = ch.sheetText ? ch.sheetText.feats : (ch.feats || []).map((f) => f.name).join('\n');
+  const featRows = featLines(rawFeats).map(({ line, name }) => {
+    if (!name) return { line, name: '', match: null, notAName: true };
     const hit = pickFirst(feats.filter((x) => norm(x.name) === norm(name)));
     const home = !hit && homeFeats.find((h) => norm(h) === norm(name));
-    return { line: f.name, name, match: hit ? { name: hit.name, source: hit.source } : home ? { name: home, source: 'Homemade' } : null };
-  }).filter((f) => f.name);
+    return {
+      line, name,
+      match: hit ? { name: hit.name, source: hit.source, category: hit.category || '', text: entriesText(hit.entries).join(' ').slice(0, 220) }
+        : home ? { name: home, source: 'Homemade' } : null,
+    };
+  });
 
   const spells = all(db, 'spell');
-  const spellRows = [...(ch.spells.cantrips || []), ...(ch.spells.prepared || []), ...(ch.spells.known || [])].map((s) => {
+  const tagged = [
+    ...(ch.spells.cantrips || []).map((s) => ({ ...s, state: 'cantrip' })),
+    ...(ch.spells.prepared || []).map((s) => ({ ...s, state: 'prepared' })),
+    ...(ch.spells.known || []).map((s) => ({ ...s, state: 'not prepared' })),
+  ];
+  const spellRows = tagged.map((s) => {
     const hit = spells.find((x) => norm(x.name) === norm(s.name) && (!s.source || x.source === s.source)) || spells.find((x) => norm(x.name) === norm(s.name));
-    return { name: s.name, match: hit ? { name: hit.name, source: hit.source, level: hit.level || 0 } : null };
+    return { name: s.name, state: s.state, match: hit ? { name: hit.name, source: hit.source, level: hit.level || 0 } : null };
   });
 
   // Subclasses per class ("Wizard|XPHB" → list), for when the user picks another class on the form.
@@ -84,9 +114,14 @@ export function proposeAdoption(db, campaignId, ch) {
     species: { sheet: ch.species.name, match: species ? { name: species.name, source: species.source } : null },
     background: { sheet: ch.background.name, match: background ? { name: background.name, source: background.source } : homeBg ? { name: homeBg.name, source: 'Homemade' } : null },
     feats: featRows,
-    spells: { matched: spellRows.filter((s) => s.match).length, unmatched: spellRows.filter((s) => !s.match).map((s) => s.name) },
+    spells: { list: spellRows, matched: spellRows.filter((s) => s.match).length, unmatched: spellRows.filter((s) => !s.match).map((s) => s.name) },
     scores: ch.abilities.scores,
     hpMax: ch.derived.hpMax,
+    sheet: {
+      name: ch.name, level: ch.derived.level, classText: ch.classes.map((c) => c.name).join(' / '),
+      subclass: subNames.join(' / '), species: ch.species.name, background: ch.background.name,
+      skills: ch.skills || [], expertise: ch.expertise || [], saves: ch.saves || [],
+    },
   };
 }
 
@@ -135,16 +170,31 @@ export function applyAdoption(db, campaignId, ch, choice, now = new Date().toISO
   if (!Number.isInteger(hpMax) || hpMax < 1) errors.push('Max HP must be a whole number above 0.');
   if (errors.length) return { errors };
 
+  // Homemade drafts only for what the user ticked (choice.addHomebrew), under the names they gave; nothing is
+  // added on its own. Unticked unknown feats stay on the character as plain names.
+  const add = (choice && choice.addHomebrew) || {};
+  const addFeats = new Map((Array.isArray(add.feats) ? add.feats : [])
+    .filter((x) => x && typeof x.line === 'string' && typeof x.name === 'string' && x.name.trim())
+    .map((x) => [x.line, x.name.trim().slice(0, 100)]));
   const created = { feats: [], backgrounds: [] };
-  const feats = proposal.feats.map((f) => {
+  const feats = proposal.feats.filter((f) => !f.notAName).map((f) => {
     if (f.match) return { name: f.match.name, source: f.match.source, from: 'char-sheet', fromSheet: true };
-    if (draftHomebrew(db, campaignId, 'feat', f.name, now)) created.feats.push(f.name);
-    return { name: f.name, source: 'Homemade', from: 'char-sheet', fromSheet: true };
+    if (addFeats.has(f.line)) {
+      const name = addFeats.get(f.line);
+      if (draftHomebrew(db, campaignId, 'feat', name, now)) created.feats.push(name);
+      return { name, source: 'Homemade', from: 'char-sheet', fromSheet: true };
+    }
+    return { name: f.name, source: '', from: 'char-sheet', fromSheet: true, notFound: true };
   });
   let background = proposal.background.match;
   if (!background && ch.background.name) {
-    if (draftHomebrew(db, campaignId, 'background', ch.background.name, now)) created.backgrounds.push(ch.background.name);
-    background = { name: ch.background.name, source: 'Homemade' };
+    const bgName = add.background && typeof add.background.name === 'string' ? add.background.name.trim().slice(0, 100) : '';
+    if (bgName) {
+      if (draftHomebrew(db, campaignId, 'background', bgName, now)) created.backgrounds.push(bgName);
+      background = { name: bgName, source: 'Homemade' };
+    } else {
+      background = { name: ch.background.name, source: '', notFound: true };
+    }
   }
   // Spells keep their sheet entry when no imported book has them.
   const matchSpell = (list) => list.map((s) => {

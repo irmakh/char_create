@@ -127,8 +127,12 @@
     showMsg($('msg'), 'Applying…');
     try {
       const out = await api('POST', `/api/characters/${encodeURIComponent(id)}/levelup`, choice);
-      if (send) await api('POST', `/api/characters/${encodeURIComponent(id)}/push`);
-      location.href = `/?saved=${encodeURIComponent(`${out.character.name} is now level ${out.character.derived.level}${out.rolled ? ` (rolled ${out.rolled}, +${out.gain} HP)` : ''}.`)}`;
+      let sent = '';
+      if (send) {
+        const p = await api('POST', `/api/characters/${encodeURIComponent(id)}/push`);
+        sent = p.changes && p.changes.length ? ` Added to char-sheet: ${p.changes.join('; ')}.` : '';
+      }
+      location.href = `/?saved=${encodeURIComponent(`${out.character.name} is now level ${out.character.derived.level}${out.rolled ? ` (rolled ${out.rolled}, +${out.gain} HP)` : ''}.${sent}`)}`;
     } catch (err) {
       showMsg($('msg'), err.message, 'err');
     }
@@ -171,27 +175,78 @@
       }));
       const hp = el('input', { type: 'number', min: '1', value: String(hpMax) });
       hp.addEventListener('change', () => { hpMax = Number(hp.value) || 1; });
-      const unmatchedFeats = p.feats.filter((f) => !f.match).map((f) => f.name);
-      const bgMissing = !p.background.match && p.background.sheet;
+
+      // Sheet value → what it matched, one row each.
+      const status = (ok, text) => el('span', { class: 'cc-chip ' + (ok === true ? 'ok' : ok === false ? 'gold' : '') }, text);
+      const row = (label, sheetVal, matchNode) => el('tr', null,
+        el('td', { style: 'font-weight:600;white-space:nowrap' }, label),
+        el('td', { class: 'cc-muted' }, sheetVal || '–'),
+        el('td', null, matchNode));
+      const table = (headRows) => el('div', { style: 'overflow-x:auto;border:1px solid var(--rule);border-radius:var(--r-md)' },
+        el('table', { class: 'wz-table', style: 'width:100%;border-collapse:collapse;min-width:560px' },
+          el('thead', null, el('tr', null, ...['', 'On the sheet', 'In Character Creator'].map((h) => el('th', { style: 'text-align:left;padding:var(--s2) var(--s3);color:var(--ash);font-size:var(--t-sm)' }, h)))),
+          el('tbody', null, headRows)));
+      const m = (x) => (x ? status(true, `${x.name} (${x.source})`) : status(false, 'not found'));
+
+      const sheetRows = [
+        row('Name', p.sheet.name, el('span', null, p.sheet.name)),
+        row('Class', p.sheet.classText, el('span', null, p.classes.map((c) => (c.match ? `${c.match.name} (${c.match.source})` : 'choose above')).join(' / '))),
+        row('Level', String(p.sheet.level), el('span', null, String(p.classes.reduce((n, c) => n + c.level, 0)))),
+        row('Subclass', p.sheet.subclass, el('span', null, p.classes.map((c) => (c.subclass ? `${c.subclass.name} (${c.subclass.source})` : '–')).join(' / '))),
+        row('Species', p.species.sheet, m(p.species.match)),
+        row('Background', p.background.sheet, p.background.sheet ? m(p.background.match) : el('span', null, '–')),
+        row('Max HP', String(p.hpMax), el('span', null, 'as entered above')),
+        row('Skills', p.sheet.skills.join(', '), el('span', null, p.sheet.expertise.length ? `Expertise: ${p.sheet.expertise.join(', ')}` : 'kept as on the sheet')),
+        row('Saves', p.sheet.saves.map((s) => s.toUpperCase()).join(', '), el('span', null, 'kept as on the sheet')),
+      ];
+      const featRows = p.feats.map((f) => row('Feat line', f.line,
+        f.notAName ? status(null, 'looks like description: kept on the sheet as text')
+          : f.match ? el('span', null, status(true, `${f.match.name} (${f.match.source})`), f.match.text ? el('div', { class: 'cc-muted cc-small' }, f.match.text) : null)
+            : status(false, `"${f.name}" not found`)));
+      const spellRows = p.spells.list.map((s) => row('Spell', `${s.name} (${s.state})`, s.match ? status(true, `${s.match.name} (${s.match.source}, level ${s.match.level})`) : status(false, 'not found: stays on the sheet as it is')));
+
+      // Not-found feats and background: added to Homemade only when ticked, under a name that can be corrected.
+      const missing = [
+        ...p.feats.filter((f) => !f.notAName && !f.match).map((f) => ({ kind: 'feat', line: f.line, name: f.name })),
+        ...(p.background.sheet && !p.background.match ? [{ kind: 'background', line: p.background.sheet, name: p.background.sheet }] : []),
+      ];
+      const missingRows = missing.map((x) => {
+        const k = `${x.kind}|${x.line}`;
+        if (!(k in addChoice)) addChoice[k] = { on: false, name: x.name };
+        const c = addChoice[k];
+        const cb = el('input', { type: 'checkbox', checked: c.on ? true : null, style: 'width:20px;height:20px;accent-color:var(--arc)' });
+        cb.addEventListener('change', () => { c.on = cb.checked; });
+        const nm = el('input', { type: 'text', value: c.name, maxlength: '100', style: 'flex:1 1 220px', 'aria-label': 'Name to add' });
+        nm.addEventListener('input', () => { c.name = nm.value; });
+        return el('label', { style: 'display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);padding:var(--s2) 0;border-top:1px solid var(--rule)' },
+          cb, el('span', { style: 'min-width:110px;font-weight:600' }, x.kind === 'feat' ? 'Homemade feat' : 'Homemade background'), nm,
+          el('span', { class: 'cc-muted cc-small', style: 'flex:1 1 100%' }, `From the sheet: "${x.line}"`));
+      });
+
       $('body').replaceChildren(
         panel('Classes', ...rows),
         panel('Ability scores and hit points', abil, el('label', { class: 'cc-field', style: 'max-width:200px' }, 'Max HP', hp)),
-        panel('Matched from the sheet',
-          el('p', { style: 'margin:0' }, `Species: ${p.species.match ? `${p.species.match.name} (${p.species.match.source})` : `"${p.species.sheet || '–'}" not found (kept as text)`}`),
-          el('p', { style: 'margin:0' }, `Background: ${p.background.match ? `${p.background.match.name} (${p.background.match.source})` : bgMissing ? `"${p.background.sheet}" not found` : '–'}`),
-          el('p', { style: 'margin:0' }, `Feats: ${p.feats.filter((f) => f.match).map((f) => f.match.name).join(', ') || 'none matched'}`),
-          el('p', { style: 'margin:0' }, `Spells: ${p.spells.matched} matched${p.spells.unmatched.length ? `; kept as on the sheet: ${p.spells.unmatched.join(', ')}` : ''}`),
-          unmatchedFeats.length || bgMissing ? el('p', { class: 'cc-msg' }, `Not in the imported books, so they will be added to Homemade as hidden drafts for the DM to fill in: ${[...unmatchedFeats, ...(bgMissing ? [`${p.background.sheet} (background)`] : [])].join(', ')}.`) : null,
-          el('p', { class: 'cc-muted cc-small', style: 'margin:0' }, 'The sheet’s own Features and Feats text in char-sheet is kept; new level-up lines are added below it.')),
+        panel('What the sheet says, and what it matched', table([...sheetRows, ...featRows, ...spellRows]),
+          el('p', { class: 'cc-muted cc-small', style: 'margin:0' }, 'Nothing on the char-sheet sheet changes here. Later sends only add what a level up brings (level, HP gained, new feats, features and spells) on top of what the sheet has.')),
+        missing.length ? panel('Not in the imported books',
+          el('p', { style: 'margin:0' }, 'Tick the ones to add to Homemade as hidden drafts (you fill in their details on the Homemade page). Unticked ones are not added; they stay on the sheet as they are.'),
+          ...missingRows) : null,
         el('div', { class: 'cc-actions', style: 'justify-content:flex-end' },
           el('a', { class: 'lt-btn', href: '/' }, 'Cancel'),
           el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: confirmIt }, 'Confirm and continue to level up')));
     }
+    const addChoice = {};
 
     async function confirmIt() {
       showMsg($('msg'), 'Saving…');
+      const ticked = Object.entries(addChoice).filter(([, c]) => c.on && c.name.trim());
+      const addHomebrew = {
+        feats: ticked.filter(([k]) => k.startsWith('feat|')).map(([k, c]) => ({ line: k.slice(5), name: c.name.trim() })),
+        background: (ticked.find(([k]) => k.startsWith('background|')) || [null, null])[1] ? { name: ticked.find(([k]) => k.startsWith('background|'))[1].name.trim() } : null,
+      };
+      if (ticked.length && !confirm(`Add to Homemade as hidden drafts: ${ticked.map(([, c]) => c.name.trim()).join(', ')}?`)) { showMsg($('msg'), ''); return; }
       try {
-        const res = await api('POST', `/api/characters/${encodeURIComponent(id)}/adopt`, { classes: pick, scores, hpMax });
+        const res = await api('POST', `/api/characters/${encodeURIComponent(id)}/adopt`, { classes: pick, scores, hpMax, addHomebrew });
         const made = [...res.created.feats, ...res.created.backgrounds];
         showMsg($('msg'), made.length ? `Confirmed. Added to Homemade as drafts: ${made.join(', ')}.` : 'Confirmed.', 'ok');
         await load();

@@ -97,6 +97,11 @@ const MIGRATIONS = [
   );
   CREATE INDEX character_versions_char ON character_versions(campaign_id, charsheet_id, id);
   `,
+  // 4: cc's copy as it was when it last matched char-sheet (after a download, a confirm or a send). A send after
+  // level ups writes only the difference from this onto the sheet, never recalculating what is already there.
+  `
+  ALTER TABLE characters ADD COLUMN synced_json TEXT;
+  `,
 ];
 
 export function openDb(file) {

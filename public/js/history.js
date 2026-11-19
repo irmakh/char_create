@@ -58,6 +58,18 @@
     } catch (err) { showMsg($('msg'), err.message, 'err'); }
   }
 
+  const picked = new Set();
+  async function removeMany(list) {
+    const chosen = list.filter((v) => picked.has(v.id));
+    if (!chosen.length || !confirm(`Delete ${chosen.length} version(s)? This cannot be undone.\n\n${chosen.map((v) => `${when(v.at)} · ${v.reason}`).join('\n')}`)) return;
+    let done = 0;
+    for (const v of chosen) {
+      try { await api('DELETE', `/api/characters/${encodeURIComponent(id)}/versions/${v.id}`); done++; picked.delete(v.id); } catch (err) { showMsg($('msg'), err.message, 'err'); }
+    }
+    showMsg($('msg'), `Deleted ${done} version(s).`, 'ok');
+    load();
+  }
+
   async function remove(v) {
     if (!confirm(`Delete the version of ${when(v.at)}? This cannot be undone.`)) return;
     try { await api('DELETE', `/api/characters/${encodeURIComponent(id)}/versions/${v.id}`); load(); }
@@ -71,8 +83,22 @@
         $('list').replaceChildren(el('div', { class: 'hv-row cc-muted' }, 'No versions yet. One is saved before the next change to this character.'));
         return;
       }
-      $('list').replaceChildren(...list.map((v) => el('div', { class: 'hv-row' },
+      const isDm = user.role === 'dm';
+      for (const sid of [...picked]) if (!list.some((v) => v.id === sid)) picked.delete(sid);
+      const all = el('input', { type: 'checkbox', 'aria-label': 'Select all versions', checked: list.length && picked.size === list.length ? true : null, style: 'width:20px;height:20px;accent-color:var(--arc)' });
+      all.addEventListener('change', () => { picked.clear(); if (all.checked) list.forEach((v) => picked.add(v.id)); load(); });
+      const bar = isDm ? el('div', { class: 'hv-row', style: 'flex-direction:row;align-items:center;gap:var(--s3)' },
+        all, el('span', { class: 'cc-small cc-muted', style: 'flex:1' }, picked.size ? `${picked.size} selected` : 'Select all'),
+        el('button', { type: 'button', class: 'lt-btn lt-btn-danger', disabled: picked.size ? null : true, onclick: () => removeMany(list) }, 'Delete selected')) : null;
+      const box = (v) => {
+        if (!isDm) return null;
+        const cb = el('input', { type: 'checkbox', 'aria-label': `Select version of ${when(v.at)}`, checked: picked.has(v.id) ? true : null, style: 'width:20px;height:20px;accent-color:var(--arc)' });
+        cb.addEventListener('change', () => { if (cb.checked) picked.add(v.id); else picked.delete(v.id); load(); });
+        return cb;
+      };
+      $('list').replaceChildren(...(bar ? [bar] : []), ...list.map((v) => el('div', { class: 'hv-row' },
         el('div', { class: 'hv-top' },
+          box(v),
           el('span', { class: 'hv-when' }, when(v.at)),
           el('span', { class: 'hv-what' }, el('strong', null, v.reason),
             el('span', { class: 'cc-muted cc-small' }, [v.level ? `Level ${v.level}` : '', v.summary, v.actor ? `by ${v.actor}` : ''].filter(Boolean).join(' · '))),

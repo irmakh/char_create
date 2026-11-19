@@ -19,6 +19,15 @@ async function setup() {
   return { app, db, dm };
 }
 
+describe('feat names from the sheet', () => {
+  it('takes the name and skips description lines', async () => {
+    const { featLines } = await import('../server/lib/rules/adopt.js');
+    expect(featLines('Alert (Background: Sage)\n• Tough: +2 HP per level\nYou can see in the dark up to 60 feet.\nMagic Initiate; Wizard').map((x) => x.name))
+      .toEqual(['Alert', 'Tough', '', 'Magic Initiate; Wizard']);
+    expect(featLines('Alert, Lucky').map((x) => x.name)).toEqual(['Alert', 'Lucky']);
+  });
+});
+
 describe('sheet parsing', () => {
   it('reads single and multiclass class text', () => {
     expect(parseClasses('Wizard', 5)).toEqual([{ name: 'Wizard', level: 5 }]);
@@ -49,13 +58,15 @@ describe('a char-sheet character with stats', () => {
     expect(prop.feats.map((f) => [f.name, !!f.match])).toEqual([['Alert', true], ['Mystery Feat', false]]);
     expect(prop.subclassesByClass['Wizard|XPHB'].map((s) => s.name)).toEqual(['Evoker']);
 
+    // Only what is ticked is added, under the name given (the feat renamed here).
     const ok = await request(app).post('/api/characters/ch3/adopt').set('Cookie', dm).send({
       classes: [{ name: 'Wizard', source: 'XPHB', level: 5, subclass: prop.classes[0].subclass }], scores: prop.scores, hpMax: 32,
+      addHomebrew: { feats: [{ line: 'Mystery Feat', name: 'Mystery Gift' }], background: { name: 'Lamplighter' } },
     });
     expect(ok.status).toBe(200);
-    expect(ok.body.created).toEqual({ feats: ['Mystery Feat'], backgrounds: ['Lamplighter'] });
+    expect(ok.body.created).toEqual({ feats: ['Mystery Gift'], backgrounds: ['Lamplighter'] });
     const drafts = db.prepare('SELECT kind, name, shown, data_json FROM homebrew ORDER BY kind').all();
-    expect(drafts.map((d) => [d.kind, d.name, d.shown, JSON.parse(d.data_json).needsDetails])).toEqual([['background', 'Lamplighter', 0, true], ['feat', 'Mystery Feat', 0, true]]);
+    expect(drafts.map((d) => [d.kind, d.name, d.shown, JSON.parse(d.data_json).needsDetails])).toEqual([['background', 'Lamplighter', 0, true], ['feat', 'Mystery Gift', 0, true]]);
 
     // Players do not see the drafts.
     const player = await signIn(request, app, { type: 'character', characterId: 'ch3', password: 'pw3' });
@@ -67,6 +78,47 @@ describe('a char-sheet character with stats', () => {
     const rebuild = await request(app).put('/api/characters/ch3/build').set('Cookie', dm).send({ draft: {} });
     expect(rebuild.status).toBe(409);
     expect(['LEVELED', 'FROM_SHEET']).toContain(rebuild.body.code);
+  });
+
+  it('adds nothing to Homemade when nothing is ticked', async () => {
+    const { app, db, dm } = await setup();
+    await request(app).post('/api/characters/ch3/download').set('Cookie', dm);
+    const prop = (await request(app).get('/api/characters/ch3/adopt').set('Cookie', dm)).body.proposal;
+    const ok = await request(app).post('/api/characters/ch3/adopt').set('Cookie', dm).send({ classes: [{ name: 'Wizard', source: 'XPHB', level: 5, subclass: prop.classes[0].subclass }], scores: prop.scores, hpMax: 32 });
+    expect(ok.body.created).toEqual({ feats: [], backgrounds: [] });
+    expect(db.prepare('SELECT COUNT(*) n FROM homebrew').get().n).toBe(0);
+    expect(ok.body.character.feats.find((f) => f.name === 'Mystery Feat')).toMatchObject({ notFound: true });
+  });
+
+  it('a send after level up only adds: ASI on top of the sheet score, new feat line, nothing recalculated', async () => {
+    const { app, dm } = await setup();
+    cs.state.characters.find((c) => c.id === 'ch3').data = { ...BORIN, level: '3', int: '17', 'sk-2': '+6', speed: '35', hpmax: '20', hpcur: '7', hd: '3d6' };
+    await request(app).post('/api/characters/ch3/download').set('Cookie', dm);
+    const prop = (await request(app).get('/api/characters/ch3/adopt').set('Cookie', dm)).body.proposal;
+    await request(app).post('/api/characters/ch3/adopt').set('Cookie', dm).send({ classes: [{ name: 'Wizard', source: 'XPHB', level: 3, subclass: prop.classes[0].subclass }], scores: { ...prop.scores, int: 16 }, hpMax: 18 });
+    const up = await request(app).post('/api/characters/ch3/levelup').set('Cookie', dm).send({ class: { name: 'Wizard', source: 'XPHB' }, asi: { mode: 'asi', increases: { int: 2 } } });
+    expect(up.status).toBe(200);
+    const push = await request(app).post('/api/characters/ch3/push').set('Cookie', dm);
+    const sheet = cs.state.characters.find((c) => c.id === 'ch3').data;
+    expect(sheet.int).toBe('19');          // the sheet's 17 + 2 (cc thought 16)
+    expect(sheet.hpmax).toBe('26');        // the sheet's 20 + 6 gained (cc thought 18)
+    expect(sheet.hpcur).toBe('7');         // current HP untouched
+    expect(sheet['sk-2']).toBe('+6');      // skill value untouched
+    expect(sheet.speed).toBe('35');        // speed untouched
+    expect(sheet.hd).toBe('4d6');
+    expect(sheet.feats.split('\n').at(-1)).toBe('Ability Score Improvement (Level 4)');
+    expect(push.body.changes.join(' ')).toMatch(/level 3 → 4/);
+  });
+
+  it('refuses to send without knowing what is new, instead of overwriting', async () => {
+    const { app, db, dm } = await setup();
+    await request(app).post('/api/characters/ch3/download').set('Cookie', dm);
+    const prop = (await request(app).get('/api/characters/ch3/adopt').set('Cookie', dm)).body.proposal;
+    await request(app).post('/api/characters/ch3/adopt').set('Cookie', dm).send({ classes: [{ name: 'Wizard', source: 'XPHB', level: 5, subclass: prop.classes[0].subclass }], scores: prop.scores, hpMax: 32 });
+    db.prepare('UPDATE characters SET synced_json = NULL, synced_hash = NULL').run();
+    const res = await request(app).post('/api/characters/ch3/push').set('Cookie', dm);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('NO_BASELINE');
   });
 
   it('level up + send keeps each spell’s prepared box and notes; only new spells are added', async () => {
@@ -104,7 +156,11 @@ describe('a char-sheet character with stats', () => {
     expect(sheet.feats).toBe('Alert (Background: Sage)\nMystery Feat');
     expect(sheet['prof-armor']).toBe('Light');
     expect(sheet['sk-exp-2']).toBe(true);
-    expect(sheet['sk-2']).toBe('+10'); // INT 18 (+4) + proficiency 3 x2
+    // Only the level up goes on top: nothing already on the sheet is recalculated.
+    expect(sheet['sk-2']).toBeUndefined();
+    expect(sheet.int).toBe('18');
     expect(sheet.level).toBe('5');
+    expect(sheet.hpmax).toBe('38'); // the sheet's 32 + the 6 gained, not cc's own total
+    expect(sheet.profbonus).toBe('+3'); // level 5 raised it
   });
 });

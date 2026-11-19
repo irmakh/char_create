@@ -39,13 +39,39 @@
     }, label)));
   }
 
+  const selected = new Set();
+
   function renderList() {
-    $('list').replaceChildren(...(items.filter((x) => x.kind === kind).map((x) => el('button', {
-      type: 'button', 'aria-current': String(!!current && current.id === x.id),
-      onclick: () => { current = JSON.parse(JSON.stringify(x)); renderAll(); },
-    }, el('span', { class: 'nm' }, el('strong', null, x.name), el('small', { class: 'cc-muted' }, x.kind === 'feat' ? (CATS.find((c) => c[0] === x.category) || [, ''])[1] : `${x.abilities.join(', ').toUpperCase()} · ${x.feat ? x.feat.name : ''}`)),
-    el('span', { class: 'cc-chip ' + (x.needsDetails ? 'gold' : x.shown ? 'ok' : '') }, x.needsDetails ? 'Needs details' : x.shown ? 'Shown' : 'Draft')))));
-    if (!$('list').children.length) $('list').append(el('p', { class: 'cc-muted', style: 'padding:var(--s3);margin:0' }, `No homemade ${kind === 'feat' ? 'feats' : 'backgrounds'} yet.`));
+    const mine = items.filter((x) => x.kind === kind);
+    for (const sid of [...selected]) if (!mine.some((x) => x.id === sid)) selected.delete(sid);
+    const all = el('input', { type: 'checkbox', 'aria-label': 'Select all', checked: mine.length && selected.size === mine.length ? true : null, style: 'width:20px;height:20px;accent-color:var(--arc)' });
+    all.addEventListener('change', () => { selected.clear(); if (all.checked) mine.forEach((x) => selected.add(x.id)); renderList(); });
+    const bar = el('div', { style: 'display:flex;align-items:center;gap:var(--s2);padding:var(--s2) var(--s3);border-bottom:1px solid var(--rule)' },
+      all, el('span', { class: 'cc-small cc-muted', style: 'flex:1' }, selected.size ? `${selected.size} selected` : 'Select all'),
+      el('button', { type: 'button', class: 'lt-btn lt-btn-danger', disabled: selected.size ? null : true, onclick: removeSelected, style: 'width:auto;border:1px solid var(--blood);border-radius:var(--r-sm)' }, 'Delete selected'));
+    const rows = mine.map((x) => {
+      const cb = el('input', { type: 'checkbox', 'aria-label': `Select ${x.name}`, checked: selected.has(x.id) ? true : null, style: 'width:20px;height:20px;margin-left:var(--s3);flex:none;accent-color:var(--arc)' });
+      cb.addEventListener('change', () => { if (cb.checked) selected.add(x.id); else selected.delete(x.id); renderList(); });
+      return el('div', { style: 'display:flex;align-items:center;border-bottom:1px solid var(--rule)' }, cb, el('button', {
+        type: 'button', 'aria-current': String(!!current && current.id === x.id), style: 'border-bottom:0',
+        onclick: () => { current = JSON.parse(JSON.stringify(x)); renderAll(); },
+      }, el('span', { class: 'nm' }, el('strong', null, x.name), el('small', { class: 'cc-muted' }, x.kind === 'feat' ? (CATS.find((c) => c[0] === x.category) || [, ''])[1] : `${(x.abilities || []).join(', ').toUpperCase()} · ${x.feat ? x.feat.name : ''}`)),
+      el('span', { class: 'cc-chip ' + (x.needsDetails ? 'gold' : x.shown ? 'ok' : '') }, x.needsDetails ? 'Needs details' : x.shown ? 'Shown' : 'Draft')));
+    });
+    $('list').replaceChildren(...(mine.length ? [bar, ...rows] : [el('p', { class: 'cc-muted', style: 'padding:var(--s3);margin:0' }, `No homemade ${kind === 'feat' ? 'feats' : 'backgrounds'} yet.`)]));
+  }
+
+  async function removeSelected() {
+    const names = items.filter((x) => selected.has(x.id)).map((x) => x.name);
+    if (!names.length || !confirm(`Delete ${names.length} homemade item(s)?\n\n${names.join('\n')}`)) return;
+    let done = 0;
+    for (const sid of [...selected]) {
+      try { await api('DELETE', `/api/homebrew/${sid}`); done++; selected.delete(sid); } catch (err) { showMsg($('msg'), err.message, 'err'); }
+    }
+    if (current && !items.some((x) => x.id === current.id && !names.includes(x.name))) current = null;
+    await load();
+    renderAll();
+    showMsg($('msg'), `Deleted ${done} item(s).`, 'ok');
   }
 
   function renderForm() {

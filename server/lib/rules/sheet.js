@@ -91,6 +91,88 @@ export function toSheet(ch, spellObjects = []) {
   return out;
 }
 
+// After level ups: write only what changed between prev (cc's copy when it last matched the sheet) and next onto
+// the sheet as it is. Values already on the sheet are never recalculated; gains are added on top of them.
+// Returns { sheet, changes } or { error } when next is not a step forward from prev.
+export function levelUpDelta(sheet, prev, next, newSpellObjects = []) {
+  const s = { ...(sheet || {}) };
+  const changes = [];
+  const lvPrev = prev.derived.level;
+  const lvNext = next.derived.level;
+  if (lvNext < lvPrev) return { error: 'This copy is at a lower level than when it last matched char-sheet. Use "Restore everything" in History, or download the sheet again.' };
+  if (lvNext !== lvPrev) { s.level = String(lvNext); changes.push(`level ${lvPrev} → ${lvNext}`); }
+
+  // Class text only when a class was added (multiclass) or a multiclass split changed.
+  const clsText = (c) => (c.classes.length === 1 ? c.classes[0].name : c.classes.map((k) => `${k.name} ${k.level}`).join(' / '));
+  if (next.classes.length > 1 && clsText(next) !== clsText(prev)) { s.class = clsText(next); changes.push(`class: ${s.class}`); }
+
+  // A subclass chosen in these level ups is added to the sheet's subclass text.
+  for (const k of next.classes) {
+    const before = prev.classes.find((p) => p.name === k.name);
+    if (k.subclass && !(before && before.subclass)) {
+      s.subclass = [String(s.subclass || '').trim(), k.subclass.name].filter(Boolean).join(' / ');
+      changes.push(`subclass: ${k.subclass.name}`);
+    }
+  }
+
+  // Hit points: the gain goes on top of the sheet's max HP (current HP is left alone).
+  const gain = (next.derived.hpMax || 0) - (prev.derived.hpMax || 0);
+  if (gain) {
+    const base = Number(s.hpmax);
+    s.hpmax = String((Number.isFinite(base) && String(s.hpmax).trim() !== '' ? base : prev.derived.hpMax) + gain);
+    changes.push(`max HP +${gain}`);
+  }
+
+  // Hit dice: "4d6" becomes "5d6" when the sheet holds one simple pool of that die; otherwise left as it is.
+  const levelsGained = lvNext - lvPrev;
+  if (levelsGained > 0 && next.classes.length === 1) {
+    const m = String(s.hd || '').trim().match(/^(\d+)d(\d+)$/);
+    if (m && Number(m[2]) === next.classes[0].hd) { s.hd = `${Number(m[1]) + levelsGained}d${m[2]}`; changes.push(`hit dice ${s.hd}`); }
+  }
+
+  // Ability Score Improvements: added to the score on the sheet.
+  for (const a of ABILITIES) {
+    const d = (next.abilities.scores[a] || 0) - (prev.abilities.scores[a] || 0);
+    if (d) {
+      const base = Number(s[a]);
+      s[a] = String((Number.isFinite(base) && String(s[a]).trim() !== '' ? base : prev.abilities.scores[a]) + d);
+      changes.push(`${a.toUpperCase()} +${d}`);
+    }
+  }
+
+  // Proficiency bonus only when the level up raised it (skill and save numbers are not touched).
+  if (next.derived.proficiencyBonus !== prev.derived.proficiencyBonus) {
+    s.profbonus = signed(next.derived.proficiencyBonus);
+    changes.push(`proficiency bonus ${s.profbonus}`);
+  }
+
+  // New feats and features: appended below what the sheet has.
+  const key = (f) => `${f.name}|${f.from}`;
+  const oldFeats = new Set((prev.feats || []).map(key));
+  const newFeatLines = (next.feats || []).filter((f) => !oldFeats.has(key(f))).map((f) => `${f.name} (${f.from})`);
+  if (newFeatLines.length) { s.feats = [String(s.feats || '').trim(), ...newFeatLines].filter(Boolean).join('\n'); changes.push(`feats: ${newFeatLines.join(', ')}`); }
+  const oldFeatures = new Set(prev.derived.features || []);
+  const newFeatures = (next.derived.features || []).filter((f) => !oldFeatures.has(f));
+  if (newFeatures.length) { s.features = [String(s.features || '').trim(), ...newFeatures].filter(Boolean).join('\n'); changes.push(`${newFeatures.length} new feature line(s)`); }
+
+  // New spells: added when the sheet does not have them; spells already there stay untouched.
+  let onSheet = [];
+  try { onSheet = JSON.parse(s._spells || '[]'); } catch { onSheet = []; }
+  const have = new Set(onSheet.filter(Boolean).map((x) => String(x.name || '').toLowerCase()));
+  const prepared = new Set((next.spells.prepared || []).map((x) => `${x.name}|${x.source}`));
+  const add = newSpellObjects.filter((x) => !have.has(x.name.toLowerCase())).map((x) => sheetSpell(x, x.level === 0 || prepared.has(`${x.name}|${x.source}`)));
+  if (add.length) { s._spells = JSON.stringify([...onSheet, ...add]); changes.push(`spells: ${add.map((x) => x.name).join(', ')}`); }
+
+  return { sheet: s, changes };
+}
+
+// Spells in next that prev did not have (cantrips, prepared and known lists).
+export function newSpellRefs(prev, next) {
+  const all = (c) => [...(c.spells.cantrips || []), ...(c.spells.prepared || []), ...(c.spells.known || [])];
+  const had = new Set(all(prev).map((x) => `${x.name}|${x.source}`.toLowerCase()));
+  return all(next).filter((x) => !had.has(`${x.name}|${x.source}`.toLowerCase()));
+}
+
 // Lays cc's keys over the sheet char-sheet has: unmanaged keys stay; spells cc did not add stay too.
 export function mergeIntoSheet(existing, managed) {
   const out = { ...(existing || {}), ...managed };

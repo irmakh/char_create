@@ -42,8 +42,9 @@
     if (path === 'download' && c.cc && !confirm(`Replace ${c.name}'s copy here with the sheet from char-sheet?`)) return;
     showMsg($('msg'), path === 'push' ? 'Sending to char-sheet…' : 'Downloading from char-sheet…');
     try {
-      await api('POST', `/api/characters/${encodeURIComponent(c.charsheetId)}/${path}`);
-      showMsg($('msg'), path === 'push' ? `${c.name} sent to char-sheet.` : `${c.name} downloaded from char-sheet.`, 'ok');
+      const out = await api('POST', `/api/characters/${encodeURIComponent(c.charsheetId)}/${path}`);
+      const what = out && out.changes && out.changes.length ? ` Added: ${out.changes.join('; ')}.` : '';
+      showMsg($('msg'), path === 'push' ? `${c.name} sent to char-sheet.${what || ' Nothing new to add.'}` : `${c.name} downloaded from char-sheet.`, 'ok');
       load(user);
     } catch (err) {
       showMsg($('msg'), err.message, 'err');
