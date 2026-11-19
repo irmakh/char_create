@@ -50,12 +50,15 @@ export function sessionMiddleware(store) {
   };
 }
 
+// Secure (HTTPS only) when the app runs behind HTTPS (config.secureCookies).
+const secure = (res) => !!(res.req && res.req.app && res.req.app.get('config') && res.req.app.get('config').secureCookies);
+
 export function setSessionCookie(res, id) {
-  res.cookie(COOKIE, id, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: LIFETIME_MS });
+  res.cookie(COOKIE, id, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: LIFETIME_MS, secure: secure(res) });
 }
 
 export function clearSessionCookie(res) {
-  res.clearCookie(COOKIE, { path: '/' });
+  res.clearCookie(COOKIE, { path: '/', secure: secure(res) });
 }
 
 export function requireSignIn(req, res, next) {

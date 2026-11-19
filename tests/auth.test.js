@@ -35,6 +35,17 @@ describe('sign-in through char-sheet', () => {
     expect(after.status).toBe(401);
   });
 
+  it('marks the session cookie Secure only behind HTTPS', async () => {
+    const plain = makeApp({ charsheetUrl: cs.url }).app;
+    expect(await signIn(request, plain)).toMatch(/^cc_sid=/);
+    const cap = await request(plain).get('/api/auth/captcha');
+    const r1 = await request(plain).post('/api/auth/login').send({ campaignId: 'c1', type: 'dm', password: 'dmpw', captchaId: cap.body.id, captchaAnswer: '7' });
+    expect(r1.headers['set-cookie'][0]).not.toMatch(/Secure/);
+    const { loadConfig } = await import('../server/config.js');
+    expect(loadConfig({ SSL_KEY: '/k', SSL_CERT: '/c' }).secureCookies).toBe(true);
+    expect(loadConfig({}).secureCookies).toBe(false);
+  });
+
   it('signs a player in to their character', async () => {
     const { app } = makeApp({ charsheetUrl: cs.url });
     const cookie = await signIn(request, app, { type: 'character', characterId: 'ch1', password: 'pw1' });

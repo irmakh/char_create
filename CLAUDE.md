@@ -13,7 +13,7 @@
 | Rules content | **2024 rules only**: every data type 5e.tools has, from 2024 books only. **No fixed book list**: which books are 2024 is decided from the 5etools data each time books are fetched. **"Download book"**: like char-sheet's "Import from books", the user imports books from the public 5etools GitHub repo (`5etools-mirror-3/5etools-src`) into the app's SQLite database. Non-commercial, personal use |
 | Theme and homemade | Theme + UI size picker like char-sheet (21 templates, 6 sizes). DM can add **homemade feats and backgrounds** per campaign; players pick them in creation and level-up |
 | char-sheet API | Changes cc needs are made by the user in the char-sheet project: record each in `context/charsheet_api_requests.md` **and** note it in char-sheet's memory (ask first) |
-| Hosting | **Local only for now** (Docker on this PC). Deployment decided later |
+| Hosting | Dev: Docker on this PC. **Production: https://cc.kimse.me:8443** on the char-sheet server (own HTTPS port; `context/deploy.md`). Claude uploads with pscp when asked; **server commands are the user's** |
 | Dev environment | **Windows PC + Docker** (repo at `E:\cc`): the `dev` container in `compose.yaml` (Node + Python for the tools) |
 | Git | Local repository, branch `main`. **Local only: no remote, never push** (user, 2026-11-19). A remote, if added later, will be private |
 
@@ -95,6 +95,7 @@ The solution:
 
 * `project.md`: everything decided so far and every open question, with status tags
 * `charsheet_api_requests.md`: char-sheet API changes cc needs (the user makes them in char-sheet)
+* `deploy.md`: production on the char-sheet server (https://cc.kimse.me:8443), upload tool, the user's server steps
 * `roadmap.md`: milestones and what is next
 * (planned: `architecture.md` once the stack details are chosen, `rules_5e.md` for the rules the app implements)
 

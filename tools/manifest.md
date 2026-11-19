@@ -13,3 +13,9 @@
 | `embed_memory.py` | Embeds memory entries with the local bge-small model so semantic and hybrid search can find them (`--all`, `--stats`). |
 | `semantic_search.py` | Meaning-based search over embedded entries, or entries similar to a given id (`--similar-to`). |
 | `hybrid_search.py` | Combined keyword (BM25) and semantic search over memory; the default search. |
+
+## Deploy (`tools/deploy/`)
+
+| Tool | Purpose |
+|---|---|
+| `upload.sh` | Stages the app files only (git-tracked `server.js`, `server/`, `public/`, `package*.json`, `.npmrc`, plus `app.yaml` and `env.production.example`) and uploads them with pscp to `/home/ubuntu/hdd1/cc` on the char-sheet server (`--dry-run`: stage and list only); runs on the Windows host in Git Bash. Server steps: `context/deploy.md`. |

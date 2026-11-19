@@ -32,6 +32,7 @@ export function createApp({ db, config, charsheet, sessions, fivee }) {
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Referrer-Policy', 'same-origin');
     res.set('X-Frame-Options', 'SAMEORIGIN');
+    if (config.ssl) res.set('Strict-Transport-Security', 'max-age=31536000');
     next();
   });
   app.use(sessionMiddleware(sessions));
