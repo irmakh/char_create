@@ -78,6 +78,10 @@
   page({ active: 'books' }).then(async (user) => {
     if (!user) return;
     isDm = user.role === 'dm';
+    if (!isDm) {
+      document.querySelector('main').replaceChildren(el('h1', null, 'Books'), el('p', { class: 'cc-msg' }, 'Only the DM can see and manage books.'), el('a', { href: '/', class: 'lt-btn' }, 'Back to characters'));
+      return;
+    }
     if (isDm) { $('dm-actions').hidden = false; $('check').addEventListener('click', check); }
     try { await loadImported(); } catch (err) { showMsg($('msg'), err.message, 'err'); }
   });

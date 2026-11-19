@@ -85,11 +85,12 @@ describe('book import', () => {
     expect(db.prepare('SELECT COUNT(*) n FROM entities').get().n).toBe(0);
   });
 
-  it('lets only the DM import; anyone signed in can list', async () => {
+  it('books are the DM’s: players can neither import nor list them', async () => {
     const { app } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
     const cookie = await signIn(request, app, { type: 'character', characterId: 'ch1', password: 'pw1' });
     expect((await request(app).post('/api/books/XPHB/import').set('Cookie', cookie)).status).toBe(403);
-    expect((await request(app).get('/api/books').set('Cookie', cookie)).status).toBe(200);
+    expect((await request(app).get('/api/books').set('Cookie', cookie)).status).toBe(403);
+    expect((await request(app).get('/api/books/available').set('Cookie', cookie)).status).toBe(403);
   });
 
   it('shows the available list with import state', async () => {

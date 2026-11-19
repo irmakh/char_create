@@ -39,8 +39,9 @@
   }
 
   function header(user, active) {
-    const links = [['characters', '/', 'Characters'], ['books', '/books', 'Books']];
-    if (user.role === 'dm') links.push(['homemade', '/homemade', 'Homemade'], ['settings', '/settings', 'Campaign settings']);
+    // Players see only their characters; books, homemade content and settings are the DM's.
+    const links = [['characters', '/', 'Characters']];
+    if (user.role === 'dm') links.push(['books', '/books', 'Books'], ['homemade', '/homemade', 'Homemade'], ['settings', '/settings', 'Campaign settings']);
     const nav = el('nav', { class: 'cc-nav', 'aria-label': 'Main' },
       links.map(([id, href, label]) => el('a', { href, 'aria-current': id === active ? 'page' : null }, label)));
     const who = user.role === 'dm' ? 'DM' : (user.characterName || 'Player');
