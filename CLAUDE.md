@@ -7,9 +7,10 @@
 | Decision | Choice |
 |---|---|
 | Language / framework | **Node.js + SQLite** (server), plain browser frontend. The exact libraries are still open (`context/project.md`) |
-| Users | Private multi-user: accounts for the user and their group. No public sign-up decided yet |
-| Scope | Character **creation** and **level-ups** for D&D 5e |
-| Rules content | **"Download book"**: like char-sheet's "Import from books", the user imports books from the public 5etools GitHub repo (`5etools-mirror-3/5etools-src`) into the app's SQLite database. Non-commercial, personal use |
+| Users | Private multi-user. **Same accounts as char-sheet**: users log in through char-sheet's HTTP API; the admin creates accounts (in char-sheet) |
+| Scope | Character **creation** and **level-ups** for D&D 5e, plus **add / update / download** characters to and from char-sheet over its HTTP API (server URL configurable) |
+| Rules content | **2024 rules only**: every data type 5e.tools has, from 2024 books only. **"Download book"**: like char-sheet's "Import from books", the user imports books from the public 5etools GitHub repo (`5etools-mirror-3/5etools-src`) into the app's SQLite database. Non-commercial, personal use |
+| char-sheet API | Changes cc needs are made by the user in the char-sheet project: record each in `context/charsheet_api_requests.md` **and** note it in char-sheet's memory (ask first) |
 | Hosting | **Local only for now** (Docker on this PC). Deployment decided later |
 | Dev environment | **Windows PC + Docker** (repo at `E:\cc`): the `dev` container in `compose.yaml` (Node + Python for the tools) |
 | Git | Local repository, branch `main`. **Local only: no remote, never push** (user, 2026-11-19). A remote, if added later, will be private |
@@ -91,6 +92,7 @@ The solution:
 ## **5. Context Layer: Domain Knowledge (`context/`)**
 
 * `project.md`: everything decided so far and every open question, with status tags
+* `charsheet_api_requests.md`: char-sheet API changes cc needs (the user makes them in char-sheet)
 * `roadmap.md`: milestones and what is next
 * (planned: `architecture.md` once the stack details are chosen, `rules_5e.md` for the rules the app implements)
 

@@ -6,8 +6,9 @@
 
 ## Next
 
-1. Answer the open questions in `context/project.md` (rules edition, which 5etools data types, accounts).
+1. Answer the remaining open questions in `context/project.md` (cc's own character store vs char-sheet only, creation flow, level-up scope, frontend).
 2. Decide the app layout and libraries; write `context/architecture.md`.
 3. Write the run/test goals (`goals/`), with permission.
-4. Milestone 1: accounts + create a level-1 character, saved in SQLite.
+4. Milestone 1: log in with a char-sheet account, import 2024 books, create a level-1 character.
 5. Milestone 2: level-ups.
+6. Milestone 3: add / update / download characters to and from char-sheet.

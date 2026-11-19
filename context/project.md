@@ -11,6 +11,10 @@
 - **[decided]** Hosting: **local only for now** (Docker on this PC). Deployment comes later. (2026-11-19)
 - **[decided]** Git: **local only, no pushing** for now. If a remote is added later it will be **private**. (2026-11-19)
 
+## Rules and data
+
+- **[decided]** **2024 rules only**: import **every data type 5e.tools has, from 2024 books only** (XPHB, XDMG, XMM
+  and other 2024 books). No 2014 books (PHB, DMG, older supplements). (2026-11-19)
 - **[decided]** **"Download book" option** works like char-sheet's "Import from books" (working there today): on a
   user's explicit action, the app fetches a book's data from the **public 5etools GitHub repository**
   (`5etools-mirror-3/5etools-src`) and imports it into the app's SQLite database. (2026-11-19)
@@ -21,16 +25,29 @@
   - Reference implementation: char-sheet `Application/lib/spell-source.js`, `lib/monster-source.js` (resolves 5etools
     `_copy`/`_mod`), `scripts/import_spells.mjs`. Reuse the approach; never change char-sheet from here.
 
+## Accounts and char-sheet link
+
+- **[decided]** **Same accounts as char-sheet**: users log in to cc with their char-sheet login, through char-sheet's
+  HTTP API. Accounts are created by the admin (in char-sheet). cc keeps no separate user list. (2026-11-19)
+- **[decided]** **Character sync over char-sheet's HTTP API**: from cc, a user can **add** a character to char-sheet,
+  **update** a character there, **download** a character from char-sheet into cc, and **level up** characters.
+  (2026-11-19)
+- **[decided]** The **char-sheet server URL is configurable** (`args/` or `.env`): the local dev server
+  (`http://localhost:3000`) now, production later. (2026-11-19)
+- **[decided]** char-sheet API changes needed by cc are made **by the user, in the char-sheet project**, later. cc
+  records every needed change in `context/charsheet_api_requests.md` **and** notes it in char-sheet's memory.
+  (2026-11-19)
+
 ## Open questions
 
-- **[open]** Which books/data types are needed for character building: classes, subclasses, races/species,
-  backgrounds, feats, spells, items (5etools files under `data/`)?
-- **[open]** Which rules edition: 2014 (SRD 5.1) or 2024 (SRD 5.2), or both?
-- **[open]** Accounts: how do users get in (invite only, admin-created accounts)? Can players see each other's
-  characters? Does a DM role exist?
+- **[open]** How does a 2024 book get recognized as 2024 for the import list (a fixed list of book ids in `args/`, or
+  5etools metadata)?
+- **[open]** Can players see each other's characters? Does the DM/admin see all of them? (Probably follows
+  char-sheet's roles.)
 - **[open]** Character creation flow: step-by-step wizard vs single page; point buy / standard array / rolled stats.
 - **[open]** Level-up scope: HP (rolled/average), class features, subclass choice, ASI/feats, spells known/prepared,
   multiclassing.
 - **[open]** Frontend approach: plain HTML/JS like char-sheet, or a framework.
-- **[open]** Link to char-sheet: standalone, or export characters into char-sheet later?
+- **[open]** Does cc keep its own copy of characters (SQLite), or is char-sheet the only store and cc a builder on
+  top of it?
 - **[open]** Final name of the app.

@@ -17,12 +17,15 @@
 - Git: local repo, branch main, no remote yet.
 - "Download book" = char-sheet's "Import from books": the user imports books from the public 5etools GitHub repo (5etools-mirror-3/5etools-src) into the app's SQLite DB. 5ETOOLS DATA NEVER IN THE PROJECT: fetch in memory only, no cache files, never stored or committed (same rule as char-sheet).
 - Git is LOCAL ONLY (user, 2026-11-19): no remote, never push. A remote, if ever added, will be private.
+- 2024 RULES ONLY (user, 2026-11-19): import every data type 5e.tools has, from 2024 books only (XPHB, XDMG, XMM...); no 2014 books.
+- SAME ACCOUNTS AS CHAR-SHEET (user, 2026-11-19): users log in to cc with char-sheet logins via its HTTP API; the admin creates accounts in char-sheet. cc can add/update/download characters to/from char-sheet and level them up. char-sheet server URL is configurable (local dev http://localhost:3000 now).
+- char-sheet API changes cc needs are made by the user in char-sheet later: record each in context/charsheet_api_requests.md AND note it in char-sheet memory with its own tool (ask first).
 
 ## Learned Behaviors
 
 ## Current Projects
 
-- Project setup done 2026-11-19. Next: answer the open questions in context/project.md (rules edition, which 5etools data types, accounts), then the app layout.
+- Project setup done 2026-11-19. Next: answer the open questions in context/project.md (own character store vs char-sheet only, creation flow, level-up scope, frontend), then the app layout.
 
 ## Technical Context
 
