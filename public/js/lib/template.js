@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-10-15 20:44
+// Written by Irmak Hakman — 2026-11-19 16:26
 // Copyright (c) 2026 Irmak Hakman
 // SPDX-License-Identifier: BUSL-1.1  (see LICENSE)
 
@@ -63,7 +63,8 @@
   const TEMPLATE_FS = 1.2;   // must match FS in scripts/build_templates.py
 
   const isConsole = document.documentElement.hasAttribute('data-console');
-  const keep = isConsole || !!window.RpgNative;
+  // Character Creator: html[data-keep-template] keeps the choice in localStorage, so it is remembered between visits.
+  const keep = isConsole || !!window.RpgNative || document.documentElement.hasAttribute('data-keep-template');
   function box() { return keep ? localStorage : sessionStorage; }
 
   function read() {

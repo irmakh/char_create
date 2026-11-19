@@ -91,3 +91,17 @@
 - **[proposed]** Homemade items belong to one campaign, can be copied to another, and have a "show to players" switch
   (draft until shown). Shown in the UI mockup; not confirmed by the user.
 - **[open]** Do homemade feats and backgrounds go to char-sheet with the character (as text), or stay in cc only?
+
+## Decisions after the char-sheet API research (2026-11-19)
+
+- **[decided]** Sign-in uses char-sheet's passwords: choose the campaign, then **DM** (campaign DM password) or **a
+  character** (that character's password), plus char-sheet's captcha, which cc shows and forwards.
+- **[decided]** **Character slots:** the DM creates an empty character slot (in char-sheet, from cc) and gives it to a
+  player. The player signs in to that slot (setting its first password if it has none), builds the character in cc,
+  and cc saves it into char-sheet. A player sees and edits only the character they signed in to.
+- **[decided]** **The campaign's DM** changes campaign settings, imports books and manages homemade content.
+- **[decided]** **2024 books = published on or after the 2024 Player's Handbook (XPHB) date** in 5etools `books.json`
+  (the rule 5etools itself uses), read on every check. **Books 5etools marks "Universes Beyond" (e.g. WoW) are
+  excluded.**
+- **[decided]** char-sheet change asked for: trust a forwarded client address (with a shared secret) for the login
+  lockout (`context/charsheet_api_requests.md` request 1).

@@ -25,6 +25,7 @@
 - Decided 2026-11-19: app name is Character Creator (cc stays the short name for folder/container/compose). Campaign settings screen covers HP method (average default), ability score methods, multiclassing on/off, feats, allowed books. NO FIXED BOOK LIST: decide which books are 2024 from the 5etools data each time books are fetched; nothing hard-coded.
 - Campaign settings allowed books (user, 2026-11-19): chosen by book code from the books already imported into Character Creator; the settings screen never fetches from 5etools.
 - Decided 2026-11-19: theme + UI size picker like char-sheet (21 templates, 6 sizes, per person; copy its templates.css/template.js approach). DM can add homemade feats and backgrounds per campaign; players pick them in character creation and level up.
+- char-sheet has NO user accounts (2026-11-19): DM password per campaign, password per character, super-admin password. cc login = campaign + DM or character password + char-sheet captcha (shown by cc). DM creates empty character slots for players; player signs in to the slot, builds it in cc, cc PUTs it. Campaign DM manages settings, books, homemade. 2024 books = published >= XPHB date, Universes Beyond excluded. API details: context/charsheet_api_requests.md.
 
 ## Learned Behaviors
 

@@ -1,0 +1,71 @@
+// Written by Irmak Hakman — 2026-11-19 16:30
+// char-sheet API client. cc talks to char-sheet server to server: char-sheet has no CORS, and its session tokens
+// stay on the cc server. Every call names the campaign with X-Campaign-Id and, when signed in, sends the token in
+// the header char-sheet expects for that role. API facts: context/charsheet_api_requests.md.
+
+const TIMEOUT_MS = 15000;
+
+export class CharsheetError extends Error {
+  constructor(status, body) {
+    super((body && (body.error || body.message)) || `char-sheet answered ${status}`);
+    this.status = status;
+    this.code = body && body.code;
+    this.body = body;
+    this.expose = true;
+  }
+}
+
+export function createCharsheetClient({ baseUrl, fetchImpl = globalThis.fetch }) {
+  async function call(method, path, { body, campaignId, token, role, headers = {} } = {}) {
+    const h = { Accept: 'application/json', ...headers };
+    if (body !== undefined) h['Content-Type'] = 'application/json';
+    if (campaignId) h['X-Campaign-Id'] = String(campaignId);
+    if (token) h[role === 'character' ? 'X-Character-Password' : 'X-Master-Password'] = token;
+    let res;
+    try {
+      res = await fetchImpl(baseUrl + path, {
+        method,
+        headers: h,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch (err) {
+      const e = new CharsheetError(502, { error: 'char-sheet could not be reached', code: 'CHARSHEET_DOWN' });
+      e.cause = err;
+      throw e;
+    }
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = { error: text.slice(0, 200) }; }
+    if (!res.ok) throw new CharsheetError(res.status, data);
+    return data;
+  }
+
+  const enc = encodeURIComponent;
+  return {
+    campaigns: () => call('GET', '/api/campaigns'),
+    campaign: (id) => call('GET', `/api/campaigns/${enc(id)}`),
+    captcha: () => call('GET', '/api/auth/captcha'),
+    login: ({ campaignId, type, characterId, password, captchaId, captchaAnswer }) =>
+      call('POST', '/api/auth/login', {
+        campaignId,
+        body: { type, characterId, password, captchaId, captchaAnswer, remember: false },
+      }),
+    setupPassword: ({ campaignId, characterId, newPassword, setupTicket }) =>
+      call('PUT', `/api/characters/${enc(characterId)}/password`, {
+        campaignId,
+        body: { new_password: newPassword, setupTicket },
+      }),
+    logout: ({ campaignId, token, role }) => call('POST', '/api/auth/logout', { campaignId, token, role, body: { token } }),
+    listCharacters: (s) => call('GET', '/api/characters', s),
+    getCharacter: (s, id) => call('GET', `/api/characters/${enc(id)}`, s),
+    createCharacter: (s, { name, password }) =>
+      call('POST', '/api/characters', { ...s, body: { name, char_type: 'pc', ...(password ? { password } : {}) } }),
+    putCharacter: (s, id, data) => call('PUT', `/api/characters/${enc(id)}`, { ...s, body: { data } }),
+  };
+}
+
+// The part of a cc session the client needs: { campaignId, token, role }.
+export function csAuth(session) {
+  return { campaignId: session.user.campaignId, token: session.csToken, role: session.user.role };
+}

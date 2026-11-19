@@ -1,0 +1,73 @@
+// Written by Irmak Hakman — 2026-11-19 16:50
+// Shared page code: the API helper, the signed-in user, and the header (brand, menu by role, theme button slot,
+// who is signed in). Each page calls CC.page({ active }) and gets the user back, or is sent to the sign-in page.
+
+(function () {
+  const ICON = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M12 2 21 7v10l-9 5-9-5V7z"/><path d="M12 2v6M3 7l9 1 9-1M12 8l-6 9h12z"/></svg>';
+
+  async function api(method, url, body) {
+    const res = await fetch(url, {
+      method,
+      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: 'same-origin',
+    });
+    let data = null;
+    try { data = await res.json(); } catch { data = null; }
+    if (!res.ok) {
+      const err = new Error((data && data.error) || `Request failed (${res.status})`);
+      err.status = res.status;
+      err.code = data && data.code;
+      if (res.status === 401 && err.code === 'SIGNED_OUT' && !location.pathname.startsWith('/login')) {
+        location.href = '/login';
+      }
+      throw err;
+    }
+    return data;
+  }
+
+  function el(tag, attrs, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === 'class') n.className = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) n.append(kid.nodeType ? kid : String(kid));
+    return n;
+  }
+
+  function header(user, active) {
+    const links = [['characters', '/', 'Characters'], ['books', '/books', 'Books']];
+    if (user.role === 'dm') links.push(['homemade', '/homemade', 'Homemade'], ['settings', '/settings', 'Campaign settings']);
+    const nav = el('nav', { class: 'cc-nav', 'aria-label': 'Main' },
+      links.map(([id, href, label]) => el('a', { href, 'aria-current': id === active ? 'page' : null }, label)));
+    const who = user.role === 'dm' ? 'DM' : (user.characterName || 'Player');
+    const signOut = el('button', { type: 'button', class: 'lt-btn-quiet', onclick: async () => { await api('POST', '/api/auth/logout'); location.href = '/login'; } }, 'Sign out');
+    const brand = el('a', { class: 'cc-brand', href: '/' });
+    brand.innerHTML = ICON;
+    brand.append(el('span', null, 'Character Creator'));
+    return el('header', { class: 'cc-hdr' }, brand, nav,
+      el('span', { 'data-tpl-slot': true }),
+      el('span', { class: 'cc-who' },
+        el('span', { class: 'cc-ring', 'aria-hidden': 'true' }, who.slice(0, 1).toUpperCase()),
+        el('span', null, who, el('small', null, `${user.role === 'dm' ? 'DM' : 'Player'} · ${user.campaignName || 'campaign'}`))),
+      signOut);
+  }
+
+  async function page({ active }) {
+    let me;
+    try { me = await api('GET', '/api/auth/me'); } catch { location.href = '/login'; return null; }
+    document.body.prepend(header(me.user, active));
+    if (window.RpgTemplate) window.RpgTemplate.remount();
+    return me.user;
+  }
+
+  function showMsg(node, text, kind) {
+    node.textContent = text || '';
+    node.className = 'cc-msg' + (kind ? ' ' + kind : '');
+  }
+
+  window.CC = { api, el, page, showMsg, ICON };
+})();

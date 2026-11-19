@@ -1,11 +1,18 @@
-// Written by Irmak Hakman — 2026-11-19 16:05
-// Builds the Express app. Kept separate from server.js so tests can create an app with an in-memory database.
+// Written by Irmak Hakman — 2026-11-19 16:35
+// Builds the Express app. Kept separate from server.js so tests can create an app with an in-memory database and
+// fake char-sheet / 5etools clients.
 
 import path from 'node:path';
 import express from 'express';
 import compression from 'compression';
+import { createCharsheetClient } from './lib/charsheet.js';
+import { createSessionStore, sessionMiddleware } from './lib/sessions.js';
+import { authRoutes } from './routes/auth.js';
 
-export function createApp({ db, config }) {
+export function createApp({ db, config, charsheet, sessions }) {
+  charsheet = charsheet || createCharsheetClient({ baseUrl: config.charsheetUrl });
+  sessions = sessions || createSessionStore(db);
+
   const app = express();
   app.disable('x-powered-by');
   app.set('db', db);
@@ -16,20 +23,31 @@ export function createApp({ db, config }) {
   app.use((req, res, next) => {
     res.set('X-Content-Type-Options', 'nosniff');
     res.set('Referrer-Policy', 'same-origin');
+    res.set('X-Frame-Options', 'SAMEORIGIN');
     next();
   });
+  app.use(sessionMiddleware(sessions));
 
   app.get('/api/health', (req, res) => {
     res.json({ ok: true, name: config.name, version: config.version });
   });
+  app.use('/api/auth', authRoutes({ charsheet, sessions }));
 
   app.use(express.static(path.join(config.root, 'public'), { extensions: ['html'] }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
-  // Last: errors become a JSON message, never a stack trace.
+  // Last: errors become a JSON message, never a stack trace. char-sheet errors keep their status and code.
   app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
-    console.error(err);
-    res.status(err.status || 500).json({ error: err.expose ? err.message : 'Something went wrong' });
+    const status = err.status || 500;
+    if (err.name === 'CharsheetError' || err.constructor?.name === 'CharsheetError') {
+      if (status >= 500) console.warn(`char-sheet: ${err.message}`);
+    } else if (status >= 500) {
+      console.error(err);
+    }
+    res.status(status).json({
+      error: err.expose ? err.message : 'Something went wrong',
+      ...(err.code && typeof err.code === 'string' ? { code: err.code } : {}),
+    });
   });
   return app;
 }
