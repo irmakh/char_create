@@ -9,6 +9,7 @@ import { requireSignIn, requireDm } from '../lib/sessions.js';
 import { buildContext, classSpells, checkDraft } from '../lib/rules/build.js';
 import { toSheet, mergeIntoSheet, fromSheet } from '../lib/rules/sheet.js';
 import { levelUpOptions, applyLevelUp } from '../lib/rules/levelup.js';
+import { proposeAdoption, applyAdoption } from '../lib/rules/adopt.js';
 
 // The full 5etools objects of chosen spells (for the char-sheet sheet).
 function spellObjectsFor(db, refs) {
@@ -25,6 +26,13 @@ export function summaryOf(data) {
 }
 export const levelOf = (data) => (data.classes || []).reduce((n, c) => n + (Number(c.level) || 0), 0);
 
+// Does a char-sheet sheet already hold a character (not just an empty slot)?
+export function sheetHasStats(data) {
+  if (!data || typeof data !== 'object') return false;
+  return ['class', 'level', 'species', 'race', 'background', 'str', 'dex', 'con', 'int', 'wis', 'cha', 'hpmax']
+    .some((k) => data[k] !== undefined && String(data[k]).trim() !== '');
+}
+
 export function canSee(user, charsheetId) {
   return user.role === 'dm' || String(user.characterId) === String(charsheetId);
 }
@@ -33,26 +41,38 @@ export function characterRoutes({ charsheet, db }) {
   const r = asyncRouter();
   const byCampaign = db.prepare('SELECT * FROM characters WHERE campaign_id = ?');
 
-  function card(cs, row) {
+  // status: synced / changed (cc has it), charsheet-only (char-sheet has stats, cc does not), empty (a bare slot).
+  function card(cs, row, sheetHasStats) {
     const data = row ? JSON.parse(row.data_json) : null;
     let status = 'empty';
     if (row) status = row.synced_hash === hashData(row.data_json) ? 'synced' : 'changed';
-    else if (cs.name) status = 'charsheet-only';
+    else if (sheetHasStats) status = 'charsheet-only';
     return {
       charsheetId: String(cs.id),
       name: (data && data.name) || cs.name || '',
       hasPassword: !!cs.has_password,
       status,
-      cc: row ? { id: row.id, level: levelOf(data), summary: summaryOf(data), updatedAt: row.updated_at } : null,
+      cc: row ? {
+        id: row.id, level: levelOf(data), summary: summaryOf(data), updatedAt: row.updated_at,
+        fromSheet: !!(data.importedFromSheet || data.adopted), needsConfirm: !!data.importedFromSheet,
+      } : null,
     };
   }
 
   r.get('/', requireSignIn, async (req, res) => {
     const user = req.session.user;
-    const list = (await charsheet.listCharacters(csAuth(req.session))) || [];
+    const auth = csAuth(req.session);
+    const list = (await charsheet.listCharacters(auth)) || [];
     const rows = new Map(byCampaign.all(user.campaignId).map((x) => [String(x.charsheet_id), x]));
     const visible = list.filter((c) => (c.char_type || 'pc') === 'pc' && canSee(user, c.id));
-    res.json(visible.map((c) => card(c, rows.get(String(c.id)))));
+    // For characters cc does not have yet, look at the sheet: a bare slot can be built, a filled sheet must be
+    // downloaded (building would overwrite its stats).
+    const stats = await Promise.all(visible.map(async (c) => {
+      if (rows.has(String(c.id))) return false;
+      const got = await charsheet.getCharacter(auth, c.id).catch(() => null);
+      return sheetHasStats(got && got.data);
+    }));
+    res.json(visible.map((c, i) => card(c, rows.get(String(c.id)), stats[i])));
   });
 
   const rowFor = (campaignId, csId) => db.prepare('SELECT * FROM characters WHERE campaign_id = ? AND charsheet_id = ?').get(String(campaignId), String(csId));
@@ -87,8 +107,19 @@ export function characterRoutes({ charsheet, db }) {
     if (!guard(req, res)) return;
     const user = req.session.user;
     const existing = rowFor(user.campaignId, req.params.id);
-    if (existing && levelOf(JSON.parse(existing.data_json)) > 1 && !(req.body && req.body.restart)) {
+    const restart = !!(req.body && req.body.restart);
+    if (existing && levelOf(JSON.parse(existing.data_json)) > 1 && !restart) {
       return res.status(409).json({ error: 'This character is above level 1: saving a new level-1 build would undo its level ups.', code: 'LEVELED' });
+    }
+    const existingData = existing ? JSON.parse(existing.data_json) : null;
+    if (existingData && (existingData.importedFromSheet || existingData.adopted) && !restart) {
+      return res.status(409).json({ error: 'This character came from char-sheet: a new build would overwrite its stats. Level it up instead.', code: 'FROM_SHEET' });
+    }
+    if (!existing && !restart) {
+      const got = await charsheet.getCharacter(csAuth(req.session), req.params.id).catch(() => null);
+      if (sheetHasStats(got && got.data)) {
+        return res.status(409).json({ error: 'This character already has stats in char-sheet: download it instead of building it (a build would overwrite them).', code: 'EXISTS_IN_CHARSHEET' });
+      }
     }
     const ctx = buildContext(db, user.campaignId);
     const { errors, character } = checkDraft(ctx, req.body && req.body.draft, (cls) => classSpells(db, user.campaignId, cls, 1));
@@ -103,8 +134,31 @@ export function characterRoutes({ charsheet, db }) {
     const row = rowFor(req.session.user.campaignId, req.params.id);
     if (!row) return res.status(404).json({ error: 'Build the character here first', code: 'NOT_BUILT' });
     const ch = JSON.parse(row.data_json);
-    if (ch.importedFromSheet) return res.status(409).json({ error: 'This character was downloaded from char-sheet without its build details, so it cannot be levelled up here. Build it in the wizard first.', code: 'NO_BUILD' });
+    if (ch.importedFromSheet) return res.status(409).json({ error: 'Confirm this character’s details first.', code: 'NEEDS_ADOPT' });
     res.json({ character: ch, ...levelUpOptions(db, req.session.user.campaignId, ch) });
+  });
+
+  // A downloaded character: what cc could match from the sheet.
+  r.get('/:id/adopt', requireSignIn, async (req, res) => {
+    if (!guard(req, res)) return;
+    const row = rowFor(req.session.user.campaignId, req.params.id);
+    if (!row) return res.status(404).json({ error: 'Download it from char-sheet first', code: 'NOT_BUILT' });
+    const ch = JSON.parse(row.data_json);
+    res.json({ name: ch.name, level: ch.derived.level, proposal: proposeAdoption(db, req.session.user.campaignId, ch) });
+  });
+
+  // Confirm the matched details; unmatched feats and backgrounds become hidden homemade drafts.
+  r.post('/:id/adopt', requireSignIn, async (req, res) => {
+    if (!guard(req, res)) return;
+    const user = req.session.user;
+    const row = rowFor(user.campaignId, req.params.id);
+    if (!row) return res.status(404).json({ error: 'Download it from char-sheet first', code: 'NOT_BUILT' });
+    const out = applyAdoption(db, user.campaignId, JSON.parse(row.data_json), req.body || {});
+    if (out.errors.length) return res.status(400).json({ error: out.errors[0], errors: out.errors, code: 'BAD_ADOPT' });
+    const json = JSON.stringify(out.character);
+    // Nothing new for char-sheet yet: the copy stays "in sync" if it was.
+    saveRow(user, req.params.id, out.character, row.synced_hash === hashData(row.data_json) ? hashData(json) : undefined);
+    res.json({ character: out.character, created: out.created });
   });
 
   // Apply one level.
@@ -114,7 +168,7 @@ export function characterRoutes({ charsheet, db }) {
     const row = rowFor(user.campaignId, req.params.id);
     if (!row) return res.status(404).json({ error: 'Build the character here first', code: 'NOT_BUILT' });
     const ch = JSON.parse(row.data_json);
-    if (ch.importedFromSheet) return res.status(409).json({ error: 'Build this character in the wizard first.', code: 'NO_BUILD' });
+    if (ch.importedFromSheet) return res.status(409).json({ error: 'Confirm this character’s details first.', code: 'NEEDS_ADOPT' });
     const out = applyLevelUp(db, user.campaignId, ch, req.body || {});
     if (out.errors.length) return res.status(400).json({ error: out.errors[0], errors: out.errors, code: 'BAD_LEVELUP' });
     const saved = saveRow(user, req.params.id, out.character);
@@ -130,6 +184,12 @@ export function characterRoutes({ charsheet, db }) {
     const ch = JSON.parse(row.data_json);
     const auth = csAuth(req.session);
     const current = await charsheet.getCharacter(auth, req.params.id);
+    if (ch.adopted && !ch.sheetText) {
+      // Adopted before cc kept the sheet's text: keep what char-sheet has now, add cc's new lines below it.
+      ch.sheetText = { feats: String((current && current.data && current.data.feats) || ''), features: String((current && current.data && current.data.features) || '') };
+      db.prepare('UPDATE characters SET data_json = ? WHERE id = ?').run(JSON.stringify(ch), row.id);
+      row.data_json = JSON.stringify(ch);
+    }
     const spellObjs = spellObjectsFor(db, [...(ch.spells.cantrips || []), ...(ch.spells.prepared || [])]);
     await charsheet.putCharacter(auth, req.params.id, mergeIntoSheet(current && current.data, toSheet(ch, spellObjs)));
     db.prepare('UPDATE characters SET synced_hash = ? WHERE id = ?').run(hashData(row.data_json), row.id);

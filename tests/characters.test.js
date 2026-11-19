@@ -15,7 +15,8 @@ describe('characters list', () => {
     expect(res.status).toBe(200);
     const ids = res.body.map((c) => c.charsheetId);
     expect(ids).toContain('ch1');
-    expect(res.body.find((c) => c.charsheetId === 'ch1').status).toBe('charsheet-only');
+    expect(res.body.find((c) => c.charsheetId === 'ch1').status).toBe('empty');
+    expect(res.body.find((c) => c.charsheetId === 'ch3').status).toBe('charsheet-only');
   });
 
   it('shows a player only their own character', async () => {

@@ -44,7 +44,7 @@
       type: 'button', 'aria-current': String(!!current && current.id === x.id),
       onclick: () => { current = JSON.parse(JSON.stringify(x)); renderAll(); },
     }, el('span', { class: 'nm' }, el('strong', null, x.name), el('small', { class: 'cc-muted' }, x.kind === 'feat' ? (CATS.find((c) => c[0] === x.category) || [, ''])[1] : `${x.abilities.join(', ').toUpperCase()} · ${x.feat ? x.feat.name : ''}`)),
-    el('span', { class: 'cc-chip ' + (x.shown ? 'ok' : '') }, x.shown ? 'Shown' : 'Draft')))));
+    el('span', { class: 'cc-chip ' + (x.needsDetails ? 'gold' : x.shown ? 'ok' : '') }, x.needsDetails ? 'Needs details' : x.shown ? 'Shown' : 'Draft')))));
     if (!$('list').children.length) $('list').append(el('p', { class: 'cc-muted', style: 'padding:var(--s3);margin:0' }, `No homemade ${kind === 'feat' ? 'feats' : 'backgrounds'} yet.`));
   }
 
@@ -52,6 +52,9 @@
     const f = $('form');
     if (!current) { f.replaceChildren(el('p', { class: 'cc-muted' }, 'Choose an item, or press New.')); return; }
     const parts = [el('h2', null, current.id ? current.name || 'Untitled' : `New ${kind}`)];
+    if (current.needsDetails) {
+      parts.push(el('p', { class: 'cc-msg' }, 'Added from a char-sheet character: the sheet only had its name. Fill in the details and save; it stays hidden from players until you show it.'));
+    }
     if (kind === 'background') {
       const featSel = el('select', null, el('option', { value: '' }, 'Choose an origin feat'),
         ...originFeats.map((x, i) => el('option', { value: String(i), selected: current.feat && current.feat.name === x.name && current.feat.source === x.source ? true : null }, `${x.name} (${x.homemade ? 'homemade' : x.source})`)));

@@ -1,0 +1,171 @@
+// Written by Irmak Hakman — 2026-11-19 21:30
+// Adopting a character downloaded from char-sheet: match the sheet's text (class, subclass, species, background,
+// feats, spells) to the imported books so it can be levelled up without a rebuild. Feats and backgrounds that are
+// not found become hidden homemade drafts for the DM to complete.
+
+import { ABILITIES, mod, proficiencyBonus } from './core.js';
+import { readSettings, allowedBookCodes } from '../../routes/settings.js';
+
+const norm = (s) => String(s || '').toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
+
+function all(db, type) {
+  // Every imported book, newest first: a campaign may not allow a book any more, but its character still uses it.
+  return db.prepare(`SELECT e.data_json, b.published FROM entities e JOIN books b ON b.code = e.source WHERE e.type = ? ORDER BY b.published DESC`)
+    .all(type).map((r) => JSON.parse(r.data_json));
+}
+
+// "Rogue 3 / Ranger 2" or "Wizard" (+ the sheet's total level) → [{ name, level }].
+export function parseClasses(classText, totalLevel) {
+  const parts = String(classText || '').split('/').map((s) => s.trim()).filter(Boolean);
+  if (parts.length <= 1) return parts.length ? [{ name: parts[0].replace(/\s+\d+$/, ''), level: Number((parts[0].match(/(\d+)$/) || [])[1]) || totalLevel || 1 }] : [];
+  return parts.map((p) => { const m = p.match(/^(.*?)\s+(\d+)$/); return m ? { name: m[1], level: Number(m[2]) } : { name: p, level: 1 }; });
+}
+
+// "Alert (Background: Sage)" → "Alert"; "Magic Initiate; Wizard" stays.
+const featName = (line) => String(line || '').replace(/\s*\((?:background|species|level|char-sheet)[^)]*\)\s*$/i, '').trim();
+
+export function proposeAdoption(db, campaignId, ch) {
+  const settings = readSettings(db, campaignId);
+  const allowed = new Set(allowedBookCodes(db, settings));
+  const classes = all(db, 'class');
+  const subclasses = all(db, 'subclass');
+  const pickFirst = (list) => list.sort((a, b) => (allowed.has(b.source) ? 1 : 0) - (allowed.has(a.source) ? 1 : 0))[0] || null;
+
+  const sheetClasses = ch.classes.length === 1 && ch.classes[0].name.includes('/')
+    ? parseClasses(ch.classes[0].name, ch.derived.level)
+    : ch.classes.map((c) => ({ name: c.name, level: c.level }));
+  const subNames = String((ch.classes[0] && ch.classes[0].subclass && ch.classes[0].subclass.name) || '').split('/').map((s) => s.trim()).filter(Boolean);
+
+  const outClasses = sheetClasses.map((c, i) => {
+    const hits = classes.filter((k) => norm(k.name) === norm(c.name));
+    const best = pickFirst(hits);
+    const subs = best ? subclasses.filter((s) => s.className === best.name && s.classSource === best.source) : [];
+    const want = subNames[i] || (sheetClasses.length === 1 ? subNames[0] : '');
+    const sub = want ? subs.find((s) => norm(s.name) === norm(want) || norm(s.shortName) === norm(want)) : null;
+    return {
+      sheetName: c.name, level: c.level,
+      match: best ? { name: best.name, source: best.source } : null,
+      options: classes.map((k) => ({ name: k.name, source: k.source })),
+      subclassSheet: want || '',
+      subclass: sub ? { name: sub.name, shortName: sub.shortName, source: sub.source } : null,
+      subclassOptions: subs.map((s) => ({ name: s.name, shortName: s.shortName, source: s.source })),
+    };
+  });
+
+  const speciesName = norm(ch.species.name).replace(/\s*\(.*\)$/, '');
+  const species = pickFirst(all(db, 'species').filter((s) => norm(s.name) === speciesName));
+  const bgs = all(db, 'background');
+  const background = pickFirst(bgs.filter((b) => norm(b.name) === norm(ch.background.name)));
+  const homeBg = background ? null : db.prepare("SELECT name FROM homebrew WHERE campaign_id = ? AND kind = 'background'").all(String(campaignId)).find((h) => norm(h.name) === norm(ch.background.name));
+
+  const feats = all(db, 'feat');
+  const homeFeats = db.prepare("SELECT name FROM homebrew WHERE campaign_id = ? AND kind = 'feat'").all(String(campaignId)).map((h) => h.name);
+  const featRows = (ch.feats || []).map((f) => {
+    const name = featName(f.name);
+    const hit = pickFirst(feats.filter((x) => norm(x.name) === norm(name)));
+    const home = !hit && homeFeats.find((h) => norm(h) === norm(name));
+    return { line: f.name, name, match: hit ? { name: hit.name, source: hit.source } : home ? { name: home, source: 'Homemade' } : null };
+  }).filter((f) => f.name);
+
+  const spells = all(db, 'spell');
+  const spellRows = [...(ch.spells.cantrips || []), ...(ch.spells.prepared || [])].map((s) => {
+    const hit = spells.find((x) => norm(x.name) === norm(s.name) && (!s.source || x.source === s.source)) || spells.find((x) => norm(x.name) === norm(s.name));
+    return { name: s.name, match: hit ? { name: hit.name, source: hit.source, level: hit.level || 0 } : null };
+  });
+
+  // Subclasses per class ("Wizard|XPHB" → list), for when the user picks another class on the form.
+  const subclassesByClass = {};
+  for (const s of subclasses) {
+    (subclassesByClass[`${s.className}|${s.classSource}`] ||= []).push({ name: s.name, shortName: s.shortName, source: s.source });
+  }
+  return {
+    subclassesByClass,
+    classes: outClasses,
+    species: { sheet: ch.species.name, match: species ? { name: species.name, source: species.source } : null },
+    background: { sheet: ch.background.name, match: background ? { name: background.name, source: background.source } : homeBg ? { name: homeBg.name, source: 'Homemade' } : null },
+    feats: featRows,
+    spells: { matched: spellRows.filter((s) => s.match).length, unmatched: spellRows.filter((s) => !s.match).map((s) => s.name) },
+    scores: ch.abilities.scores,
+    hpMax: ch.derived.hpMax,
+  };
+}
+
+// A hidden homemade draft for something the sheet names but no imported book has.
+function draftHomebrew(db, campaignId, kind, name, now) {
+  const existing = db.prepare('SELECT id FROM homebrew WHERE campaign_id = ? AND kind = ? AND lower(name) = lower(?)').get(String(campaignId), kind, name);
+  if (existing) return false;
+  const data = kind === 'feat'
+    ? { name, category: 'G', prerequisite: '', minLevel: 4, abilityIncrease: [], repeatable: false, benefits: '', needsDetails: true, fromCharsheet: true }
+    : { name, abilities: [], skills: [], feat: null, tool: '', equipment: '', description: '', needsDetails: true, fromCharsheet: true };
+  db.prepare('INSERT INTO homebrew (campaign_id, kind, name, data_json, shown, created_by, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)')
+    .run(String(campaignId), kind, name, JSON.stringify(data), 'char-sheet import', now);
+  return true;
+}
+
+// Applies the confirmed details. choice: { classes: [{ name, source, level, subclass }], scores, hpMax }.
+export function applyAdoption(db, campaignId, ch, choice, now = new Date().toISOString()) {
+  const errors = [];
+  const proposal = proposeAdoption(db, campaignId, ch);
+  const classes = all(db, 'class');
+  const subclasses = all(db, 'subclass');
+  const picked = Array.isArray(choice && choice.classes) ? choice.classes : [];
+  const outClasses = [];
+  for (const c of picked) {
+    const data = classes.find((k) => k.name === c.name && k.source === c.source);
+    const level = Number(c.level);
+    if (!data) { errors.push(`Choose an imported class for "${c.name || '?'}".`); continue; }
+    if (!Number.isInteger(level) || level < 1 || level > 20) { errors.push(`${data.name}: level must be 1 to 20.`); continue; }
+    let sub = null;
+    if (c.subclass && c.subclass.name) {
+      const s = subclasses.find((x) => x.name === c.subclass.name && x.source === c.subclass.source && x.className === data.name);
+      if (!s) errors.push(`${data.name}: that subclass is not imported.`);
+      else sub = { name: s.name, shortName: s.shortName, source: s.source };
+    }
+    outClasses.push({ name: data.name, source: data.source, level, subclass: sub, hd: (data.hd && data.hd.faces) || 8, hpGains: [], proficiency: data.proficiency || [] });
+  }
+  if (!outClasses.length) errors.push('Choose at least one class.');
+  const total = outClasses.reduce((n, c) => n + c.level, 0);
+  if (total > 20) errors.push('Total level cannot be above 20.');
+  const scores = {};
+  for (const a of ABILITIES) {
+    scores[a] = Number(choice && choice.scores && choice.scores[a]);
+    if (!Number.isInteger(scores[a]) || scores[a] < 1 || scores[a] > 30) errors.push(`${a.toUpperCase()} must be 1 to 30.`);
+  }
+  const hpMax = Number(choice && choice.hpMax);
+  if (!Number.isInteger(hpMax) || hpMax < 1) errors.push('Max HP must be a whole number above 0.');
+  if (errors.length) return { errors };
+
+  const created = { feats: [], backgrounds: [] };
+  const feats = proposal.feats.map((f) => {
+    if (f.match) return { name: f.match.name, source: f.match.source, from: 'char-sheet', fromSheet: true };
+    if (draftHomebrew(db, campaignId, 'feat', f.name, now)) created.feats.push(f.name);
+    return { name: f.name, source: 'Homemade', from: 'char-sheet', fromSheet: true };
+  });
+  let background = proposal.background.match;
+  if (!background && ch.background.name) {
+    if (draftHomebrew(db, campaignId, 'background', ch.background.name, now)) created.backgrounds.push(ch.background.name);
+    background = { name: ch.background.name, source: 'Homemade' };
+  }
+  // Spells keep their sheet entry when no imported book has them.
+  const matchSpell = (list) => list.map((s) => {
+    const hit = db.prepare("SELECT name, source FROM entities WHERE type = 'spell' AND lower(name) = lower(?) ORDER BY source = ? DESC").get(s.name, s.source || '');
+    return hit ? { name: hit.name, source: hit.source } : s;
+  });
+
+  const next = JSON.parse(JSON.stringify(ch));
+  next.classes = outClasses.map(({ proficiency, ...rest }) => rest); // eslint-disable-line no-unused-vars
+  next.saves = next.saves && next.saves.length ? next.saves : (outClasses[0].proficiency || []);
+  next.species = { ...next.species, ...(proposal.species.match || {}), version: next.species.version || null };
+  next.background = { ...(background || next.background), homemade: background ? background.source === 'Homemade' : false };
+  next.abilities = { ...next.abilities, method: 'adopted', scores };
+  next.feats = feats;
+  next.spells = { ...next.spells, cantrips: matchSpell(next.spells.cantrips || []), prepared: matchSpell(next.spells.prepared || []) };
+  next.derived = {
+    ...next.derived, level: total, proficiencyBonus: proficiencyBonus(total), hpMax,
+    hitDice: outClasses.map((c) => `${c.level}d${c.hd}`).join(' + '), initiative: mod(scores.dex),
+    features: [],                               // features added from now on (the sheet's own text is kept)
+  };
+  next.importedFromSheet = false;
+  next.adopted = { at: now, level: total };
+  return { errors: [], character: next, created };
+}

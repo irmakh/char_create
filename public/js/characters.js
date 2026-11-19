@@ -8,7 +8,7 @@
   const STATUS = {
     synced: ['In sync with char-sheet', 'ok'],
     changed: ['Changed here · not sent yet', 'gold'],
-    'charsheet-only': ['In char-sheet · not built here yet', ''],
+    'charsheet-only': ['In char-sheet · download it to level up here', ''],
     empty: ['Empty slot · ready to build', 'gold'],
   };
 
@@ -17,13 +17,15 @@
     const built = !!c.cc;
     const q = encodeURIComponent(c.charsheetId);
     const act = (label, path, primary) => el('button', { type: 'button', class: primary ? 'lt-btn lt-btn-primary' : 'lt-btn', onclick: () => sync(path, c, user) }, label);
+    // Build only for a bare slot; a sheet that already has stats is downloaded, then confirmed and levelled up.
     const actions = built
-      ? [c.cc.level === 1 ? el('a', { class: 'lt-btn', href: `/wizard?id=${q}` }, 'Edit') : null,
-         el('a', { class: 'lt-btn', href: `/levelup?id=${q}` }, 'Level up'),
+      ? [c.cc.level === 1 && !c.cc.fromSheet ? el('a', { class: 'lt-btn', href: `/wizard?id=${q}` }, 'Edit') : null,
+         el('a', { class: 'lt-btn', href: `/levelup?id=${q}` }, c.cc.needsConfirm ? 'Confirm details & level up' : 'Level up'),
          c.status === 'changed' ? act('Send to char-sheet', 'push', true) : null,
          act('Download from char-sheet', 'download')]
-      : [el('a', { class: 'lt-btn lt-btn-primary', href: `/wizard?id=${q}` }, 'Build character'),
-         c.status === 'charsheet-only' ? act('Download from char-sheet', 'download') : null];
+      : c.status === 'charsheet-only'
+        ? [act('Download from char-sheet', 'download', true)]
+        : [el('a', { class: 'lt-btn lt-btn-primary', href: `/wizard?id=${q}` }, 'Build character')];
     return el('article', { class: 'lt-panel cc-card' },
       el('div', { style: 'display:flex;gap:var(--s3);align-items:center' },
         el('span', { class: 'cc-level', 'aria-label': built ? `Level ${c.cc.level}` : 'Not built' }, built ? String(c.cc.level) : '–'),

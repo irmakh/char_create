@@ -68,13 +68,25 @@ export function toSheet(ch, spellObjects = []) {
     out[`save-prof-${a}`] = prof;
     out[`save-${a}`] = signed(m + (prof ? pb : 0));
   }
+  const expertise = ch.expertise || [];
   SKILLS.forEach(([n, ab], i) => {
     const prof = ch.skills.includes(n);
+    const exp = expertise.includes(n);
     out[`sk-prof-${i}`] = prof;
-    out[`sk-${i}`] = signed(mod(ch.abilities.scores[ab]) + (prof ? pb : 0));
+    if (exp) out[`sk-exp-${i}`] = true;
+    out[`sk-${i}`] = signed(mod(ch.abilities.scores[ab]) + (prof ? pb : 0) * (exp ? 2 : 1));
   });
   const prepared = new Set((ch.spells.prepared || []).map((s) => `${s.name}|${s.source}`));
   out._spells = spellObjects.map((s) => sheetSpell(s, s.level === 0 || prepared.has(`${s.name}|${s.source}`)));
+
+  // An adopted character keeps the sheet's own text: new feats and features go below it, and keys cc knows nothing
+  // about (empty here) never blank what char-sheet has.
+  if (ch.sheetText) {
+    const newFeats = ch.feats.filter((f) => !f.fromSheet).map((f) => `${f.name} (${f.from})`);
+    out.feats = [ch.sheetText.feats, ...newFeats].filter(Boolean).join('\n');
+    out.features = [ch.sheetText.features, ...(ch.derived.features || [])].filter(Boolean).join('\n');
+    for (const k of Object.keys(out)) if (out[k] === '') delete out[k];
+  }
   return out;
 }
 
@@ -117,5 +129,8 @@ export function fromSheet(sheet) {
     details: { alignment: sheet.alignment || '', languages: sheet.languages || '', appearance: sheet.appearance || '', backstory: sheet.backstory || '' },
     derived: { level, proficiencyBonus: pb, hpMax: Number(sheet.hpmax) || 0, speed: Number(sheet.speed) || 30, hitDice: sheet.hd || '', initiative: mod(scores.dex), armor: [], weapons: [], tool: sheet['prof-tools'] || '', traits: [] },
     importedFromSheet: true,
+    expertise: SKILLS.filter((_, i) => sheet[`sk-exp-${i}`] === true || sheet[`sk-exp-${i}`] === 'true').map(([n]) => n),
+    // The sheet's own text, kept as it is when cc sends the character back.
+    sheetText: { feats: String(sheet.feats || ''), features: String(sheet.features || '') },
   };
 }

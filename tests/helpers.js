@@ -15,13 +15,14 @@ export async function startFakeCharsheet() {
   const state = {
     campaigns: [{ id: 'c1', name: 'Test Campaign', slug: 'test', description: '' }],
     characters: [
-      { id: 'ch1', name: 'Arwil', password: 'pw1', data: { name: 'Arwil', class: 'Wizard', level: '1' } },
+      { id: 'ch1', name: 'Arwil', password: 'pw1', data: {} },
       { id: 'ch2', name: '', password: null, data: {} },
+      { id: 'ch3', name: 'Borin', password: 'pw3', data: { name: 'Borin', class: 'Wizard', subclass: 'Evoker', level: '5', species: 'Elf (Wood Lineage)', background: 'Lamplighter', str: '8', dex: '14', con: '14', int: '18', wis: '12', cha: '10', hpmax: '32', feats: 'Alert (Background: Sage)\nMystery Feat', features: 'My own notes', 'sk-prof-2': true, 'sk-exp-2': true, 'prof-armor': 'Light' } },
     ],
     dmPassword: 'dmpw',
     tokens: {},
     captchas: {},
-    nextId: 3,
+    nextId: 4,
     seen: [],
   };
   const tok = (role, extra) => { const t = 'rpgs_' + Math.random().toString(36).slice(2); state.tokens[t] = { role, ...extra }; return t; };

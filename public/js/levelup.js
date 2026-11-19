@@ -134,17 +134,90 @@
     }
   }
 
+  // ── A character downloaded from char-sheet: confirm what was matched, once ──
+  async function adopt() {
+    const out = await api('GET', `/api/characters/${encodeURIComponent(id)}/adopt`);
+    const p = out.proposal;
+    $('title').textContent = `Confirm ${out.name}`;
+    $('sub').textContent = `Level ${out.level} · from char-sheet. Check what was matched to the imported books, then level up as usual.`;
+    $('lvl').textContent = String(out.level);
+    const pick = p.classes.map((c) => ({ ...(c.match || { name: '', source: '' }), level: c.level, subclass: c.subclass }));
+    const scores = { ...p.scores };
+    let hpMax = p.hpMax;
+    const key = (x) => (x && x.name ? `${x.name}|${x.source}` : '');
+
+    function draw() {
+      const rows = p.classes.map((c, i) => {
+        const cls = el('select', null, el('option', { value: '' }, `Choose (sheet says "${c.sheetName}")`),
+          ...c.options.map((o) => el('option', { value: key(o), selected: key(o) === key(pick[i]) ? true : null }, `${o.name} (${o.source})`)));
+        cls.addEventListener('change', () => {
+          const [name, source] = cls.value.split('|');
+          pick[i] = { name, source, level: pick[i].level, subclass: null };
+          p.classes[i].subclassOptions = p.subclassesByClass[cls.value] || [];
+          draw();
+        });
+        const lvl = el('input', { type: 'number', min: '1', max: '20', value: String(pick[i].level) });
+        lvl.addEventListener('change', () => { pick[i].level = Number(lvl.value) || 1; });
+        const sub = el('select', null, el('option', { value: '' }, c.subclassSheet ? `None matched (sheet says "${c.subclassSheet}")` : 'No subclass yet'),
+          ...c.subclassOptions.map((o) => el('option', { value: key(o), selected: key(o) === key(pick[i].subclass) ? true : null }, `${o.name} (${o.source})`)));
+        sub.addEventListener('change', () => { const o = c.subclassOptions.find((x) => key(x) === sub.value); pick[i].subclass = o || null; });
+        return el('div', { class: 'cc-form-grid' },
+          el('label', { class: 'cc-field' }, 'Class', cls), el('label', { class: 'cc-field' }, 'Class level', lvl), el('label', { class: 'cc-field' }, 'Subclass', sub));
+      });
+      const abil = el('div', { class: 'cc-form-grid', style: 'grid-template-columns:repeat(auto-fill,minmax(calc(120px*var(--fs,1)),1fr))' }, AB.map((a) => {
+        const i = el('input', { type: 'number', min: '1', max: '30', value: String(scores[a]) });
+        i.addEventListener('change', () => { scores[a] = Number(i.value) || 10; });
+        return el('label', { class: 'cc-field' }, ABN[a], i);
+      }));
+      const hp = el('input', { type: 'number', min: '1', value: String(hpMax) });
+      hp.addEventListener('change', () => { hpMax = Number(hp.value) || 1; });
+      const unmatchedFeats = p.feats.filter((f) => !f.match).map((f) => f.name);
+      const bgMissing = !p.background.match && p.background.sheet;
+      $('body').replaceChildren(
+        panel('Classes', ...rows),
+        panel('Ability scores and hit points', abil, el('label', { class: 'cc-field', style: 'max-width:200px' }, 'Max HP', hp)),
+        panel('Matched from the sheet',
+          el('p', { style: 'margin:0' }, `Species: ${p.species.match ? `${p.species.match.name} (${p.species.match.source})` : `"${p.species.sheet || '–'}" not found (kept as text)`}`),
+          el('p', { style: 'margin:0' }, `Background: ${p.background.match ? `${p.background.match.name} (${p.background.match.source})` : bgMissing ? `"${p.background.sheet}" not found` : '–'}`),
+          el('p', { style: 'margin:0' }, `Feats: ${p.feats.filter((f) => f.match).map((f) => f.match.name).join(', ') || 'none matched'}`),
+          el('p', { style: 'margin:0' }, `Spells: ${p.spells.matched} matched${p.spells.unmatched.length ? `; kept as on the sheet: ${p.spells.unmatched.join(', ')}` : ''}`),
+          unmatchedFeats.length || bgMissing ? el('p', { class: 'cc-msg' }, `Not in the imported books, so they will be added to Homemade as hidden drafts for the DM to fill in: ${[...unmatchedFeats, ...(bgMissing ? [`${p.background.sheet} (background)`] : [])].join(', ')}.`) : null,
+          el('p', { class: 'cc-muted cc-small', style: 'margin:0' }, 'The sheet’s own Features and Feats text in char-sheet is kept; new level-up lines are added below it.')),
+        el('div', { class: 'cc-actions', style: 'justify-content:flex-end' },
+          el('a', { class: 'lt-btn', href: '/' }, 'Cancel'),
+          el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: confirmIt }, 'Confirm and continue to level up')));
+    }
+
+    async function confirmIt() {
+      showMsg($('msg'), 'Saving…');
+      try {
+        const res = await api('POST', `/api/characters/${encodeURIComponent(id)}/adopt`, { classes: pick, scores, hpMax });
+        const made = [...res.created.feats, ...res.created.backgrounds];
+        showMsg($('msg'), made.length ? `Confirmed. Added to Homemade as drafts: ${made.join(', ')}.` : 'Confirmed.', 'ok');
+        await load();
+      } catch (err) {
+        showMsg($('msg'), err.message, 'err');
+      }
+    }
+    draw();
+  }
+
+  async function load() {
+    try {
+      data = await api('GET', `/api/characters/${encodeURIComponent(id)}/levelup`);
+    } catch (err) {
+      if (err.code === 'NEEDS_ADOPT') { showMsg($('msg'), ''); return adopt().catch((e) => showMsg($('msg'), e.message, 'err')); }
+      throw err;
+    }
+    if (data.maxed) { showMsg($('msg'), 'This character is level 20.', ''); return; }
+    const own = data.paths.find((p) => !p.multiclass && p.ok);
+    if (own) choice.class = { name: own.name, source: own.source };
+    render();
+  }
+
   page({ active: 'characters' }).then(async (user) => {
     if (!user) return;
     if (!id) { showMsg($('msg'), 'No character chosen.', 'err'); return; }
-    try {
-      data = await api('GET', `/api/characters/${encodeURIComponent(id)}/levelup`);
-      if (data.maxed) { showMsg($('msg'), 'This character is level 20.', ''); return; }
-      const own = data.paths.find((p) => !p.multiclass && p.ok);
-      if (own) choice.class = { name: own.name, source: own.source };
-      render();
-    } catch (err) {
-      showMsg($('msg'), err.message, 'err');
-    }
+    try { await load(); } catch (err) { showMsg($('msg'), err.message, 'err'); }
   });
 })();
