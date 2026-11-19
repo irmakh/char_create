@@ -11,6 +11,7 @@
 | Users | Private multi-user. **Same accounts as char-sheet**: users log in through char-sheet's HTTP API; the admin creates accounts (in char-sheet) |
 | Scope | Character **creation** and **level-ups** for D&D 5e, plus **add / update / download** characters to and from char-sheet over its HTTP API (server URL configurable). Players work on their own characters; the **DM can add or update any character in their campaign** |
 | Rules content | **2024 rules only**: every data type 5e.tools has, from 2024 books only. **No fixed book list**: which books are 2024 is decided from the 5etools data each time books are fetched. **"Download book"**: like char-sheet's "Import from books", the user imports books from the public 5etools GitHub repo (`5etools-mirror-3/5etools-src`) into the app's SQLite database. Non-commercial, personal use |
+| Theme and homemade | Theme + UI size picker like char-sheet (21 templates, 6 sizes). DM can add **homemade feats and backgrounds** per campaign; players pick them in creation and level-up |
 | char-sheet API | Changes cc needs are made by the user in the char-sheet project: record each in `context/charsheet_api_requests.md` **and** note it in char-sheet's memory (ask first) |
 | Hosting | **Local only for now** (Docker on this PC). Deployment decided later |
 | Dev environment | **Windows PC + Docker** (repo at `E:\cc`): the `dev` container in `compose.yaml` (Node + Python for the tools) |

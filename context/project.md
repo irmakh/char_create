@@ -76,3 +76,18 @@
 ## Open questions
 
 - *(none right now: the next step is `context/architecture.md`)*
+
+## Look: theme and size
+
+- **[decided]** **Theme and size picker like char-sheet**: the same 21 colour templates and 6 UI sizes (50%, 75%,
+  100%, 110%, 120%, 135%) in one pop-up from a palette button in the header, remembered per person. Copy char-sheet's
+  `templates.css` and `js/lib/template.js` approach into cc (never change char-sheet). (2026-11-19)
+
+## Homemade content
+
+- **[decided]** **The DM can add homemade feats and backgrounds** for their campaign (Homemade page, DM only).
+  Players see them next to the book options: homemade **backgrounds** in character creation, homemade **origin feats**
+  through backgrounds (and Human), homemade **general / fighting style / epic boon feats** at level up. (2026-11-19)
+- **[proposed]** Homemade items belong to one campaign, can be copied to another, and have a "show to players" switch
+  (draft until shown). Shown in the UI mockup; not confirmed by the user.
+- **[open]** Do homemade feats and backgrounds go to char-sheet with the character (as text), or stay in cc only?
