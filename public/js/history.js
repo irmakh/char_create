@@ -44,12 +44,16 @@
 
   async function restore(v, toCharsheet) {
     const text = toCharsheet
-      ? `Restore the version of ${when(v.at)} here AND in char-sheet?\n\nThe char-sheet sheet goes back to how it was then: changes made in char-sheet since (HP, items, coins, notes) are undone too. The current state is saved as a version first.`
-      : `Restore Character Creator's copy to the version of ${when(v.at)}? char-sheet is not changed. The current state is saved as a version first.`;
+      ? `Restore everything to ${when(v.at)}?\n\nBoth the Character Creator copy and the char-sheet sheet go back to that moment: current and max HP, items, coins, notes and stats. Changes made since are undone. The current state is saved as a version first, so this can be undone.`
+      : `Restore only the Character Creator copy to ${when(v.at)}?\n\nThe char-sheet sheet does NOT change: current HP, items, coins and notes stay as they are now. Sending to char-sheet later writes stats and max HP, but not current HP. To put everything back, use "Restore everything" instead.`;
     if (!confirm(text)) return;
     try {
-      await api('POST', `/api/characters/${encodeURIComponent(id)}/versions/${v.id}/restore`, { charsheet: toCharsheet });
-      showMsg($('msg'), toCharsheet ? 'Restored here and in char-sheet.' : 'Restored in Character Creator. Send it to char-sheet when you are ready.', 'ok');
+      const out = await api('POST', `/api/characters/${encodeURIComponent(id)}/versions/${v.id}/restore`, { charsheet: toCharsheet });
+      if (toCharsheet && out.mismatches && out.mismatches.length) {
+        showMsg($('msg'), `Restored, but char-sheet now shows something different for: ${out.mismatches.map((m) => `${m.key} (backup ${m.backup || '–'}, now ${m.now || '–'})`).join(', ')}. An open sheet or the DM table may have saved over it; restore again once they are closed.`, 'err');
+      } else {
+        showMsg($('msg'), toCharsheet ? 'Everything restored: Character Creator and char-sheet match the backup (checked).' : 'Character Creator copy restored. char-sheet was not changed.', 'ok');
+      }
       load();
     } catch (err) { showMsg($('msg'), err.message, 'err'); }
   }
@@ -77,8 +81,8 @@
             v.hasSheet ? el('span', { class: 'cc-chip ok' }, 'char-sheet sheet') : null)),
         el('div', { class: 'cc-actions' },
           el('button', { type: 'button', class: 'lt-btn-quiet', 'aria-expanded': String(open.has(v.id)), onclick: () => toggle(v) }, open.has(v.id) ? 'Hide' : 'Show'),
-          el('button', { type: 'button', class: 'lt-btn', onclick: () => restore(v, false) }, 'Restore here'),
-          v.hasSheet ? el('button', { type: 'button', class: 'lt-btn', onclick: () => restore(v, true) }, 'Restore here and in char-sheet') : null,
+          v.hasSheet ? el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => restore(v, true) }, 'Restore everything') : null,
+          v.hasCc ? el('button', { type: 'button', class: 'lt-btn', onclick: () => restore(v, false) }, 'Restore only the Character Creator copy') : null,
           user.role === 'dm' ? el('button', { type: 'button', class: 'lt-btn lt-btn-danger', onclick: () => remove(v) }, 'Delete') : null),
         open.has(v.id) && cache[v.id] ? detail(cache[v.id]) : null)));
     } catch (err) { showMsg($('msg'), err.message, 'err'); }

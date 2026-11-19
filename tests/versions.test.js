@@ -52,8 +52,9 @@ describe('character versions', () => {
     const full = (await request(app).get(`/api/characters/ch1/versions/${v.id}`).set('Cookie', dm)).body;
     expect(full.sheet).toEqual({ name: 'Arwil', gp: '50', hpcur: '3' });
 
-    await request(app).post(`/api/characters/ch1/versions/${v.id}/restore`).set('Cookie', dm).send({ charsheet: true });
+    const back = await request(app).post(`/api/characters/ch1/versions/${v.id}/restore`).set('Cookie', dm).send({ charsheet: true });
     expect(ch.data).toEqual({ name: 'Arwil', gp: '50', hpcur: '3' });
+    expect(back.body.mismatches).toEqual([]); // read back and checked
   });
 
   it('does not save a version when nothing changed since the last one', async () => {

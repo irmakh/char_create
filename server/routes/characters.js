@@ -270,7 +270,17 @@ export function characterRoutes({ charsheet, db }) {
     } else if (row) {
       db.prepare('DELETE FROM characters WHERE id = ?').run(row.id); // cc did not have the character back then
     }
-    res.json({ ok: true, restored: { cc: true, charsheet: toCharsheet } });
+    // After a full restore, read the sheet back and check the values people look at first.
+    let mismatches = [];
+    if (toCharsheet) {
+      const want = JSON.parse(v.sheet_json);
+      const got = await charsheet.getCharacter(csAuth(req.session), req.params.id).catch(() => null);
+      const have = (got && got.data) || {};
+      mismatches = ['name', 'level', 'class', 'hpcur', 'hpmax', 'hptemp']
+        .filter((k) => String(want[k] ?? '') !== String(have[k] ?? ''))
+        .map((k) => ({ key: k, backup: want[k] ?? '', now: have[k] ?? '' }));
+    }
+    res.json({ ok: true, restored: { cc: true, charsheet: toCharsheet }, mismatches });
   });
 
   r.delete('/:id/versions/:vid', requireDm, (req, res) => {
