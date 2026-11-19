@@ -11,6 +11,8 @@ import { authRoutes } from './routes/auth.js';
 import { characterRoutes } from './routes/characters.js';
 import { bookRoutes } from './routes/books.js';
 import { settingsRoutes } from './routes/settings.js';
+import { homebrewRoutes } from './routes/homebrew.js';
+import { rulesRoutes } from './routes/rules.js';
 import { createFiveeSource } from './lib/fivee/source.js';
 
 export function createApp({ db, config, charsheet, sessions, fivee }) {
@@ -40,6 +42,8 @@ export function createApp({ db, config, charsheet, sessions, fivee }) {
   app.use('/api/characters', characterRoutes({ charsheet, db }));
   app.use('/api/books', bookRoutes({ db, fivee }));
   app.use('/api/settings', settingsRoutes({ db }));
+  app.use('/api/homebrew', homebrewRoutes({ db }));
+  app.use('/api/rules', rulesRoutes({ db }));
 
   app.use(express.static(path.join(config.root, 'public'), { extensions: ['html'] }));
 
