@@ -1,0 +1,79 @@
+// Written by Irmak Hakman — 2026-11-19 22:20
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import request from 'supertest';
+import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
+import { fakeFivee } from './fivee.js';
+
+let cs;
+beforeAll(async () => { cs = await startFakeCharsheet(); });
+afterAll(async () => { await cs.close(); });
+beforeEach(() => { cs.state.characters.find((c) => c.id === 'ch1').data = {}; });
+
+const draft = {
+  class: { name: 'Wizard', source: 'XPHB' }, background: { name: 'Sage', source: 'XPHB' },
+  species: { name: 'Elf', source: 'XPHB' }, speciesVersion: 'Wood Lineage', speciesSkills: ['Perception'],
+  abilities: { method: 'standardArray', base: { int: 15, con: 14, dex: 13, wis: 12, cha: 10, str: 8 }, bonus: { int: 2, con: 1 } },
+  skills: ['Investigation', 'Insight'], equipment: 'A', spells: { cantrips: [], prepared: [] }, name: 'Arwil',
+};
+const W = { name: 'Wizard', source: 'XPHB' };
+
+async function setup() {
+  const { app, db } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
+  const dm = await signIn(request, app);
+  await request(app).post('/api/books/XPHB/import').set('Cookie', dm);
+  await request(app).put('/api/characters/ch1/build').set('Cookie', dm).send({ draft });
+  return { app, db, dm };
+}
+
+describe('character versions', () => {
+  it('saves a version before a level up and restores it', async () => {
+    const { app, dm } = await setup();
+    await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
+    const list = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body;
+    expect(list[0]).toMatchObject({ reason: 'Before level up to 2', level: 1, hasCc: true, actor: 'DM' });
+
+    const res = await request(app).post(`/api/characters/ch1/versions/${list[0].id}/restore`).set('Cookie', dm).send({});
+    expect(res.status).toBe(200);
+    const now = (await request(app).get('/api/characters/ch1').set('Cookie', dm)).body.character;
+    expect(now.derived.level).toBe(1);
+    const after = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body;
+    expect(after[0].reason).toMatch(/^Before restoring the version of/);
+    expect(after[0].level).toBe(2); // the restore itself can be undone
+  });
+
+  it('backs up the char-sheet sheet before sending, and can put it back', async () => {
+    const { app, dm } = await setup();
+    const ch = cs.state.characters.find((c) => c.id === 'ch1');
+    ch.data = { name: 'Arwil', gp: '50', hpcur: '3' };
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    expect(ch.data.class).toBe('Wizard');
+    const v = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body.find((x) => x.reason === 'Before sending to char-sheet');
+    expect(v.hasSheet).toBe(true);
+    const full = (await request(app).get(`/api/characters/ch1/versions/${v.id}`).set('Cookie', dm)).body;
+    expect(full.sheet).toEqual({ name: 'Arwil', gp: '50', hpcur: '3' });
+
+    await request(app).post(`/api/characters/ch1/versions/${v.id}/restore`).set('Cookie', dm).send({ charsheet: true });
+    expect(ch.data).toEqual({ name: 'Arwil', gp: '50', hpcur: '3' });
+  });
+
+  it('does not save a version when nothing changed since the last one', async () => {
+    const { app, dm } = await setup();
+    // 1st send: the sheet is empty (cc copy only). 2nd: the sheet now holds the character (differs). 3rd: nothing
+    // changed since the 2nd, so no new version.
+    for (let i = 0; i < 3; i++) await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    const reasons = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body.map((x) => x.reason);
+    expect(reasons.filter((r) => r === 'Before sending to char-sheet')).toHaveLength(2);
+  });
+
+  it('keeps players to their own history; only the DM deletes versions', async () => {
+    const { app, dm } = await setup();
+    await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
+    const p3 = await signIn(request, app, { type: 'character', characterId: 'ch3', password: 'pw3' });
+    expect((await request(app).get('/api/characters/ch1/versions').set('Cookie', p3)).status).toBe(403);
+    const p1 = await signIn(request, app, { type: 'character', characterId: 'ch1', password: 'pw1' });
+    const list = (await request(app).get('/api/characters/ch1/versions').set('Cookie', p1)).body;
+    expect(list.length).toBeGreaterThan(0);
+    expect((await request(app).delete(`/api/characters/ch1/versions/${list[0].id}`).set('Cookie', p1)).status).toBe(403);
+    expect((await request(app).delete(`/api/characters/ch1/versions/${list[0].id}`).set('Cookie', dm)).status).toBe(200);
+  });
+});

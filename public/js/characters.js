@@ -26,6 +26,7 @@
       : c.status === 'charsheet-only'
         ? [act('Download from char-sheet', 'download', true)]
         : [el('a', { class: 'lt-btn lt-btn-primary', href: `/wizard?id=${q}` }, 'Build character')];
+    actions.push(el('a', { class: 'lt-btn-quiet', href: `/history?id=${q}` }, 'History'));
     return el('article', { class: 'lt-panel cc-card' },
       el('div', { style: 'display:flex;gap:var(--s3);align-items:center' },
         el('span', { class: 'cc-level', 'aria-label': built ? `Level ${c.cc.level}` : 'Not built' }, built ? String(c.cc.level) : '–'),

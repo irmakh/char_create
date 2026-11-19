@@ -80,6 +80,23 @@ const MIGRATIONS = [
   CREATE INDEX entities_type ON entities(type, source);
   CREATE INDEX entities_name ON entities(type, name);
   `,
+  // 3: character versions: before every change, cc's copy and the char-sheet sheet as they were.
+  `
+  CREATE TABLE character_versions (
+    id           INTEGER PRIMARY KEY,
+    campaign_id  TEXT NOT NULL,
+    charsheet_id TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    reason       TEXT NOT NULL,             -- e.g. "Before level up"
+    actor        TEXT,                      -- "DM" or the character's name
+    level        INTEGER,
+    summary      TEXT,
+    cc_json      TEXT,                      -- cc's copy (null: cc did not have the character yet)
+    sheet_json   TEXT,                      -- the char-sheet sheet (null: could not be read)
+    synced       INTEGER NOT NULL DEFAULT 0 -- cc's copy and the sheet were in sync at that moment
+  );
+  CREATE INDEX character_versions_char ON character_versions(campaign_id, charsheet_id, id);
+  `,
 ];
 
 export function openDb(file) {

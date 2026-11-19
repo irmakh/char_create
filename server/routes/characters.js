@@ -10,6 +10,7 @@ import { buildContext, classSpells, checkDraft } from '../lib/rules/build.js';
 import { toSheet, mergeIntoSheet, fromSheet } from '../lib/rules/sheet.js';
 import { levelUpOptions, applyLevelUp } from '../lib/rules/levelup.js';
 import { proposeAdoption, applyAdoption } from '../lib/rules/adopt.js';
+import { createVersionStore } from '../lib/versions.js';
 
 // The full 5etools objects of chosen spells (for the char-sheet sheet).
 function spellObjectsFor(db, refs) {
@@ -40,6 +41,7 @@ export function canSee(user, charsheetId) {
 export function characterRoutes({ charsheet, db }) {
   const r = asyncRouter();
   const byCampaign = db.prepare('SELECT * FROM characters WHERE campaign_id = ?');
+  const versions = createVersionStore(db);
 
   // status: synced / changed (cc has it), charsheet-only (char-sheet has stats, cc does not), empty (a bare slot).
   function card(cs, row, sheetHasStats) {
@@ -95,6 +97,21 @@ export function characterRoutes({ charsheet, db }) {
   }
   const statusOf = (row) => (row.synced_hash === hashData(row.data_json) ? 'synced' : 'changed');
 
+  // A version before any change: cc's copy and the char-sheet sheet as they are now (sheet: passed in, or read).
+  async function snapshot(req, reason, sheet) {
+    const user = req.session.user;
+    let data = sheet;
+    if (data === undefined) {
+      const got = await charsheet.getCharacter(csAuth(req.session), req.params.id).catch(() => null);
+      data = got ? got.data : null;
+    }
+    versions.save({
+      campaignId: user.campaignId, charsheetId: req.params.id, reason,
+      actor: user.role === 'dm' ? 'DM' : (user.characterName || 'Player'),
+      row: rowFor(user.campaignId, req.params.id), sheet: data && Object.keys(data).length ? data : null,
+    });
+  }
+
   // cc's copy of one character (null when not built here yet), plus its char-sheet name.
   r.get('/:id', requireSignIn, async (req, res) => {
     if (!guard(req, res)) return;
@@ -124,6 +141,7 @@ export function characterRoutes({ charsheet, db }) {
     const ctx = buildContext(db, user.campaignId);
     const { errors, character } = checkDraft(ctx, req.body && req.body.draft, (cls) => classSpells(db, user.campaignId, cls, 1));
     if (errors.length) return res.status(400).json({ error: errors[0], errors, code: 'BAD_DRAFT' });
+    await snapshot(req, existing ? 'Before saving the build' : 'Before the first build');
     const row = saveRow(user, req.params.id, character);
     res.json({ character, status: statusOf(row) });
   });
@@ -155,6 +173,7 @@ export function characterRoutes({ charsheet, db }) {
     if (!row) return res.status(404).json({ error: 'Download it from char-sheet first', code: 'NOT_BUILT' });
     const out = applyAdoption(db, user.campaignId, JSON.parse(row.data_json), req.body || {});
     if (out.errors.length) return res.status(400).json({ error: out.errors[0], errors: out.errors, code: 'BAD_ADOPT' });
+    await snapshot(req, 'Before confirming details');
     const json = JSON.stringify(out.character);
     // Nothing new for char-sheet yet: the copy stays "in sync" if it was.
     saveRow(user, req.params.id, out.character, row.synced_hash === hashData(row.data_json) ? hashData(json) : undefined);
@@ -171,6 +190,7 @@ export function characterRoutes({ charsheet, db }) {
     if (ch.importedFromSheet) return res.status(409).json({ error: 'Confirm this character’s details first.', code: 'NEEDS_ADOPT' });
     const out = applyLevelUp(db, user.campaignId, ch, req.body || {});
     if (out.errors.length) return res.status(400).json({ error: out.errors[0], errors: out.errors, code: 'BAD_LEVELUP' });
+    await snapshot(req, `Before level up to ${out.character.derived.level}`);
     const saved = saveRow(user, req.params.id, out.character);
     res.json({ character: out.character, gain: out.gain, rolled: out.rolled, status: statusOf(saved) });
   });
@@ -184,6 +204,7 @@ export function characterRoutes({ charsheet, db }) {
     const ch = JSON.parse(row.data_json);
     const auth = csAuth(req.session);
     const current = await charsheet.getCharacter(auth, req.params.id);
+    await snapshot(req, 'Before sending to char-sheet', (current && current.data) || null);
     if (ch.adopted && !ch.sheetText) {
       // Adopted before cc kept the sheet's text: keep what char-sheet has now, add cc's new lines below it.
       ch.sheetText = { feats: String((current && current.data && current.data.feats) || ''), features: String((current && current.data && current.data.features) || '') };
@@ -201,11 +222,54 @@ export function characterRoutes({ charsheet, db }) {
     if (!guard(req, res)) return;
     const user = req.session.user;
     const got = await charsheet.getCharacter(csAuth(req.session), req.params.id);
+    await snapshot(req, 'Before downloading from char-sheet', (got && got.data) || null);
     const ch = fromSheet((got && got.data) || {});
     if (!ch.name) ch.name = (got && got.name) || 'Unnamed';
     const json = JSON.stringify(ch);
     saveRow(user, req.params.id, ch, hashData(json));
     res.json({ character: ch, status: 'synced' });
+  });
+
+  // ── Versions ──────────────────────────────────────────────────────────────
+  r.get('/:id/versions', requireSignIn, (req, res) => {
+    if (!guard(req, res)) return;
+    res.json(versions.list(req.session.user.campaignId, req.params.id));
+  });
+
+  r.get('/:id/versions/:vid', requireSignIn, (req, res) => {
+    if (!guard(req, res)) return;
+    const v = versions.get(req.session.user.campaignId, req.params.id, req.params.vid);
+    if (!v) return res.status(404).json({ error: 'No such version' });
+    res.json({ id: v.id, at: v.created_at, reason: v.reason, character: v.cc_json ? JSON.parse(v.cc_json) : null, sheet: v.sheet_json ? JSON.parse(v.sheet_json) : null });
+  });
+
+  // Restore a version: cc's copy always; the char-sheet sheet too when asked (charsheet: true).
+  // The current state is saved as a version first, so a restore can be undone.
+  r.post('/:id/versions/:vid/restore', requireSignIn, async (req, res) => {
+    if (!guard(req, res)) return;
+    const user = req.session.user;
+    const v = versions.get(user.campaignId, req.params.id, req.params.vid);
+    if (!v) return res.status(404).json({ error: 'No such version' });
+    const toCharsheet = !!(req.body && req.body.charsheet);
+    if (toCharsheet && !v.sheet_json) return res.status(400).json({ error: 'This version has no char-sheet sheet to restore.', code: 'NO_SHEET' });
+    await snapshot(req, `Before restoring the version of ${v.created_at.slice(0, 16).replace('T', ' ')}`);
+    if (toCharsheet) await charsheet.putCharacter(csAuth(req.session), req.params.id, JSON.parse(v.sheet_json));
+    const row = rowFor(user.campaignId, req.params.id);
+    if (v.cc_json) {
+      const ch = JSON.parse(v.cc_json);
+      // In sync again only when both halves of a version that was in sync came back.
+      saveRow(user, req.params.id, ch, toCharsheet && v.synced ? hashData(v.cc_json) : undefined);
+      if (!(toCharsheet && v.synced)) db.prepare('UPDATE characters SET synced_hash = NULL WHERE campaign_id = ? AND charsheet_id = ?').run(String(user.campaignId), String(req.params.id));
+    } else if (row) {
+      db.prepare('DELETE FROM characters WHERE id = ?').run(row.id); // cc did not have the character back then
+    }
+    res.json({ ok: true, restored: { cc: true, charsheet: toCharsheet } });
+  });
+
+  r.delete('/:id/versions/:vid', requireDm, (req, res) => {
+    const n = versions.remove(req.session.user.campaignId, req.params.id, req.params.vid);
+    if (!n) return res.status(404).json({ error: 'No such version' });
+    res.json({ ok: true });
   });
 
   // DM: a new empty character slot in char-sheet, for a player to claim and build.
