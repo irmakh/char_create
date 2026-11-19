@@ -78,3 +78,12 @@ char-sheet stays at `/home/ubuntu/hdd1/dnd-new/` and is not changed (only stoppe
 - **certbot's automatic renewal** (the timer it installed) uses standalone mode, which needs port 80; char-sheet holds
   port 80, so the automatic run fails for both domains, as before for dnd.kimse.me. Renew by hand as above (or in
   char-sheet's renew-cert routine) before the 90 days run out: first cc.kimse.me expiry is around 2027-02-17.
+
+## Restarting Character Creator only (done 2026-11-19 with the user's go)
+
+- Upload with `tools/deploy/upload.sh`; if `package.json` changed, `npm ci --omit=dev` in `/home/ubuntu/hdd1/cc`.
+- In screen `cc`: `screen -S cc -p 0 -X stuff $'\003'`, wait until its node process is gone, then
+  `screen -S cc -p 0 -X stuff 'node server.js\n'`. Never touch char-sheet's screen (`*.pts-0.instance-…`).
+- Tell the two node processes apart by the screen they run in, not by `/proc/<pid>/cwd` (readlink on it printed
+  nothing on this server): the cc one is the child of the `cc` screen's shell (`ps -o pid,ppid,cmd`).
+- Check: `curl -s https://cc.kimse.me:8443/api/health`, and that char-sheet's node pid is unchanged.
