@@ -39,16 +39,28 @@
 - **[decided]** char-sheet API changes needed by cc are made **by the user, in the char-sheet project**, later. cc
   records every needed change in `context/charsheet_api_requests.md` **and** notes it in char-sheet's memory.
   (2026-11-19)
+- **[decided]** **Players cannot see each other's characters** (only their own; the DM sees the campaign's).
+  (2026-11-19)
+- **[decided]** **cc keeps its own copy of characters** in its SQLite database, and syncs with char-sheet over the API
+  (add / update / download). (2026-11-19)
+
+## Character building
+
+- **[decided]** **Creation is a multi-step wizard**: earlier choices change what later steps offer (e.g. class and
+  species limit skills, spells and features), so each step reads the choices before it. (2026-11-19)
+- **[decided]** **Campaign settings screen**: the admin sets the character-building rules **per campaign** (e.g. the
+  HP method on level-up). **Default HP: average.** (2026-11-19)
+
+## Look and frontend
+
+- **[decided]** **Frontend just like char-sheet** (plain HTML/JS); **reuse char-sheet's design elements** (styles,
+  components, look) so the two apps feel the same. Copy what is needed into cc; never change char-sheet from here.
+  (2026-11-19)
 
 ## Open questions
 
 - **[open]** How does a 2024 book get recognized as 2024 for the import list (a fixed list of book ids in `args/`, or
   5etools metadata)?
-- **[open]** Can players see (read-only) each other's characters?
-- **[open]** Character creation flow: step-by-step wizard vs single page; point buy / standard array / rolled stats.
-- **[open]** Level-up scope: HP (rolled/average), class features, subclass choice, ASI/feats, spells known/prepared,
-  multiclassing.
-- **[open]** Frontend approach: plain HTML/JS like char-sheet, or a framework.
-- **[open]** Does cc keep its own copy of characters (SQLite), or is char-sheet the only store and cc a builder on
-  top of it?
+- **[open]** Which other options go on the campaign settings screen besides the HP method: ability score methods
+  (point buy / standard array / rolled), multiclassing on/off, feats, which books are allowed?
 - **[open]** Final name of the app.

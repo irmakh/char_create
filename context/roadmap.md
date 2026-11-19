@@ -6,7 +6,7 @@
 
 ## Next
 
-1. Answer the remaining open questions in `context/project.md` (cc's own character store vs char-sheet only, creation flow, level-up scope, frontend).
+1. Settle the campaign settings list and the 2024 book list (`context/project.md` Open questions).
 2. Decide the app layout and libraries; write `context/architecture.md`.
 3. Write the run/test goals (`goals/`), with permission.
 4. Milestone 1: log in with a char-sheet account, import 2024 books, create a level-1 character.

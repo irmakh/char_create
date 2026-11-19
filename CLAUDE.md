@@ -6,7 +6,8 @@
 
 | Decision | Choice |
 |---|---|
-| Language / framework | **Node.js + SQLite** (server), plain browser frontend. The exact libraries are still open (`context/project.md`) |
+| Language / framework | **Node.js + SQLite** (server), **plain HTML/JS frontend just like char-sheet, reusing its design elements** (copied in, never changed there). Exact libraries still open |
+| Characters | cc keeps **its own copy** in SQLite and syncs with char-sheet. Creation is a **multi-step wizard** (earlier choices shape later steps). **Campaign settings screen** (admin, per campaign): HP method on level-up, **average by default**. Players see only their own characters |
 | Users | Private multi-user. **Same accounts as char-sheet**: users log in through char-sheet's HTTP API; the admin creates accounts (in char-sheet) |
 | Scope | Character **creation** and **level-ups** for D&D 5e, plus **add / update / download** characters to and from char-sheet over its HTTP API (server URL configurable). Players work on their own characters; the **DM can add or update any character in their campaign** |
 | Rules content | **2024 rules only**: every data type 5e.tools has, from 2024 books only. **"Download book"**: like char-sheet's "Import from books", the user imports books from the public 5etools GitHub repo (`5etools-mirror-3/5etools-src`) into the app's SQLite database. Non-commercial, personal use |

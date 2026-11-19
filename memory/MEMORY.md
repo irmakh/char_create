@@ -21,12 +21,13 @@
 - SAME ACCOUNTS AS CHAR-SHEET (user, 2026-11-19): users log in to cc with char-sheet logins via its HTTP API; the admin creates accounts in char-sheet. cc can add/update/download characters to/from char-sheet and level them up. char-sheet server URL is configurable (local dev http://localhost:3000 now).
 - char-sheet API changes cc needs are made by the user in char-sheet later: record each in context/charsheet_api_requests.md AND note it in char-sheet memory with its own tool (ask first).
 - DM ROLE (user, 2026-11-19): the DM can add/update (and level up) any character in their campaign; players work on their own characters. Roles follow char-sheet.
+- Decided 2026-11-19: players cannot see each other characters; cc keeps its own character copy in SQLite and syncs with char-sheet; creation is a multi-step wizard (earlier choices shape later steps); admin campaign settings screen per campaign (HP method, average by default); frontend plain HTML/JS just like char-sheet, reusing its design elements (copied, never changed there).
 
 ## Learned Behaviors
 
 ## Current Projects
 
-- Project setup done 2026-11-19. Next: answer the open questions in context/project.md (own character store vs char-sheet only, creation flow, level-up scope, frontend), then the app layout.
+- Project setup done 2026-11-19. Next: answer the open questions in context/project.md (campaign settings list, 2024 book list), then the app layout.
 
 ## Technical Context
 
