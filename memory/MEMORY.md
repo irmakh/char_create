@@ -36,6 +36,7 @@
 - Players see only the Characters menu (2026-11-19): Books, Homemade and Campaign settings are DM-only (menu, pages and APIs).
 - Correction (2026-11-19): char-sheet Feats text style is usually NAME line, then explanation BETWEEN two ------- lines (pairs). Shared reader public/js/lib/feattext.js handles pairs/blocks/lines for server and print; appends in the sheet style; repair.js re-reads stored feats at start-up.
 - CADDY LIVE (2026-11-19 16:53 UTC): Caddy systemd service on 443/80; https://cc.kimse.me -> cc 127.0.0.1:3100 (.env PORT=3100, COOKIE_SECURE=1, CHARSHEET_URL=http://127.0.0.1:3000); https://dnd.kimse.me -> char-sheet 127.0.0.1:3000 (PORT=3000, TRUST_PROXY=1, SSL lines commented). Old :8443 redirects. Caddy renews certs. Backups *.before-caddy + dnd-new-bk-20261119-caddy. Rollback in context/deploy.md.
+- History/versions are DM-only (2026-11-19): players cannot list, view, save, restore or delete versions; versions are still saved before every change, including players changes.
 
 ## Learned Behaviors
 - Fixture tests are not enough for 5etools: always dry-run new rules code against real data in an in-memory DB (found _versions templates and empty 2024 multiclassing requirements that way, 2026-11-19).
