@@ -100,6 +100,22 @@ describe('sync from char-sheet before anything', () => {
     expect(sheet().profbonus).toBe('2');
   });
 
+  it('a copy at a lower level than char-sheet (an older version restored here) can still be sent', async () => {
+    const { app, dm } = await setup();
+    await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    expect(sheet().level).toBe('2');
+    // Restore only cc's copy to the level-1 version, then send it.
+    const v = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body.find((x) => x.reason === 'Before level up to 2');
+    await request(app).post(`/api/characters/ch1/versions/${v.id}/restore`).set('Cookie', dm).send({});
+    const pv = await request(app).post('/api/characters/ch1/push').set('Cookie', dm).send({ preview: true });
+    expect(pv.status).toBe(200);
+    expect(pv.body.changes).toEqual(expect.arrayContaining(['level 2 → 1', 'max HP −6']));
+    const res = await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    expect(res.status).toBe(200);
+    expect(sheet()).toMatchObject({ level: '1', hpmax: '8' });
+  });
+
   it('refuses to apply a level up whose preview was made before char-sheet changed', async () => {
     const { app, dm } = await setup();
     await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W, preview: true });

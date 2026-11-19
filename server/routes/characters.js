@@ -293,8 +293,17 @@ export function characterRoutes({ charsheet, db }) {
     const inSync = row.synced_hash === hashData(row.data_json);
     const plan = planSend(sheet, row.synced_json ? JSON.parse(row.synced_json) : null, ch, inSync);
     if (plan.error) return res.status(409).json({ error: plan.error, code: plan.code });
+    // Spells on the sheet without a link to the campaign's spell library get one (same name and book); a spell the
+    // library lacks is added to it first. In a preview nothing is added or linked, only listed.
+    const preview = !!(req.body && req.body.preview);
+    const link = await linkSpellLibrary(auth, plan.nothing ? sheet : plan.sheet, preview);
+    if (link.changes.length) {
+      plan.sheet = link.sheet;
+      plan.changes = [...(plan.nothing ? [] : plan.changes), ...link.changes];
+      plan.nothing = false;
+    }
     // Preview: what would be written, nothing sent (the confirmation window shows it first).
-    if (req.body && req.body.preview) return res.json({ preview: true, changes: plan.changes, nothing: !!plan.nothing, sync: syncNote(sync) });
+    if (preview) return res.json({ preview: true, changes: plan.changes, nothing: !!plan.nothing, sync: syncNote(sync) });
     if (plan.nothing) return res.json({ ok: true, status: 'synced', changes: [], sync: syncNote(sync) });
     await snapshot(req, 'Before sending to char-sheet', sheet);
     await charsheet.putCharacter(auth, req.params.id, plan.sheet);
@@ -305,6 +314,43 @@ export function characterRoutes({ charsheet, db }) {
       .run(json, hashData(json), json, sheetHash(stored ? stored.data : plan.sheet), row.id);
     res.json({ ok: true, status: 'synced', changes: plan.changes });
   });
+
+  // Links sheet spells to char-sheet's campaign spell library (libId), by name and book (the first word of "book",
+  // e.g. "XPHB p245"). Spells the library lacks are imported into it first, from cc's 5etools data. Spells that
+  // already have a link, or no book, are left as they are. dryRun: only list what would happen.
+  async function linkSpellLibrary(auth, sheetObj, dryRun) {
+    let spells;
+    try { spells = JSON.parse((sheetObj && sheetObj._spells) || '[]'); } catch { return { sheet: sheetObj, changes: [] }; }
+    const bookOf = (s) => String(s.book || '').trim().split(/\s+/)[0].toUpperCase();
+    const unlinked = spells.filter((s) => s && s.name && !s.libId && bookOf(s));
+    if (!unlinked.length) return { sheet: sheetObj, changes: [] };
+    const lib = await charsheet.listSpellLibrary(auth).catch(() => null);
+    if (!Array.isArray(lib)) return { sheet: sheetObj, changes: [] };
+    const key = (name, src) => `${String(name).trim().toLowerCase()}|${String(src || '').toUpperCase()}`;
+    const byKey = new Map(lib.map((x) => [key(x.name, x.source), x]));
+    const q = db.prepare("SELECT data_json FROM entities WHERE type = 'spell' AND lower(name) = lower(?) AND upper(source) = ?");
+    const missing = unlinked.filter((s) => !byKey.has(key(s.name, bookOf(s))));
+    const toImport = missing.map((s) => q.get(s.name, bookOf(s))).filter(Boolean).map((r) => JSON.parse(r.data_json));
+    const changes = [];
+    const willHave = new Set(toImport.map((o) => key(o.name, o.source)));
+    if (toImport.length) {
+      if (!dryRun) {
+        const out = await charsheet.importSpells(auth, toImport.map(({ _classes, _classVariants, ...o }) => o)).catch(() => null); // eslint-disable-line no-unused-vars
+        for (const x of (out && out.spells) || []) if (x && x.id) byKey.set(key(x.name, x.source), x);
+      }
+      changes.push(`added to the campaign's spell library: ${toImport.map((o) => o.name).join(', ')}`);
+    }
+    const linked = [];
+    for (const s of spells) {
+      if (!s || s.libId || !bookOf(s)) continue;
+      const k = key(s.name, bookOf(s));
+      const hit = byKey.get(k);
+      if (hit && hit.id) { if (!dryRun) s.libId = String(hit.id); linked.push(s.name); }
+      else if (dryRun && willHave.has(k)) linked.push(s.name);
+    }
+    if (linked.length) changes.push(`linked to the spell library: ${linked.join(', ')}`);
+    return { sheet: { ...sheetObj, _spells: JSON.stringify(spells) }, changes };
+  }
 
   // What a send would write: { sheet, changes } | { nothing } | { error, code }. Never recalculates values already
   // on a sheet: a sheet with stats only gets what changed since cc's copy last matched it (prev).

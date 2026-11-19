@@ -23,7 +23,7 @@ export function sheetSpell(s, prepared) {
     name: s.name,
     level: s.level || 0,
     school: s.school || '',
-    book: s.source,
+    book: [s.source, s.page ? `p${s.page}` : ''].filter(Boolean).join(' '),   // like char-sheet: "XPHB p245"
     castText: t ? `${t.number} ${UNIT[t.unit] || t.unit}` : '',
     range: dist.type === 'self' ? 'Self' : dist.type === 'touch' ? 'Touch' : dist.amount ? `${dist.amount} ${dist.type}` : (r.type || ''),
     duration: durText,
@@ -101,7 +101,8 @@ export function levelUpDelta(sheet, prev, next, newSpellObjects = []) {
   const changes = [];
   const lvPrev = prev.derived.level;
   const lvNext = next.derived.level;
-  if (lvNext < lvPrev) return { error: 'This copy is at a lower level than when it last matched char-sheet. Use "Restore everything" in History, or download the sheet again.' };
+  // (No refusal when cc's copy is at a lower level, e.g. after restoring an older version: the user asked to be able
+  // to send it. The differences are written in either direction and shown in the confirmation window first.)
   if (lvNext !== lvPrev) { s.level = String(lvNext); changes.push(`level ${lvPrev} → ${lvNext}`); }
 
   // Class text only when a class was added (multiclass) or a multiclass split changed.
@@ -122,14 +123,14 @@ export function levelUpDelta(sheet, prev, next, newSpellObjects = []) {
   if (gain) {
     const base = Number(s.hpmax);
     s.hpmax = String((Number.isFinite(base) && String(s.hpmax).trim() !== '' ? base : prev.derived.hpMax) + gain);
-    changes.push(`max HP +${gain}`);
+    changes.push(`max HP ${gain > 0 ? '+' : '−'}${Math.abs(gain)}`);
   }
 
   // Hit dice: "4d6" becomes "5d6" when the sheet holds one simple pool of that die; otherwise left as it is.
   const levelsGained = lvNext - lvPrev;
-  if (levelsGained > 0 && next.classes.length === 1) {
+  if (levelsGained !== 0 && next.classes.length === 1) {
     const m = String(s.hd || '').trim().match(/^(\d+)d(\d+)$/);
-    if (m && Number(m[2]) === next.classes[0].hd) { s.hd = `${Number(m[1]) + levelsGained}d${m[2]}`; changes.push(`hit dice ${s.hd}`); }
+    if (m && Number(m[2]) === next.classes[0].hd && Number(m[1]) + levelsGained >= 1) { s.hd = `${Number(m[1]) + levelsGained}d${m[2]}`; changes.push(`hit dice ${s.hd}`); }
   }
 
   // Ability Score Improvements: added to the score on the sheet.
@@ -138,7 +139,7 @@ export function levelUpDelta(sheet, prev, next, newSpellObjects = []) {
     if (d) {
       const base = Number(s[a]);
       s[a] = String((Number.isFinite(base) && String(s[a]).trim() !== '' ? base : prev.abilities.scores[a]) + d);
-      changes.push(`${a.toUpperCase()} +${d}`);
+      changes.push(`${a.toUpperCase()} ${d > 0 ? '+' : '−'}${Math.abs(d)}`);
     }
   }
 
@@ -237,10 +238,10 @@ export function fromSheet(sheet) {
     feats: featLines(sheet.feats).filter((f) => f.name).map((f) => ({ name: f.name, source: '', from: 'char-sheet' })),
     equipment: null,
     spells: {
-      cantrips: spells.filter((s) => Number(s.level) === 0).map((s) => ({ name: s.name, source: s.book || '' })),
+      cantrips: spells.filter((s) => Number(s.level) === 0).map((s) => ({ name: s.name, source: String(s.book || '').trim().split(/\s+/)[0] })),
       // Each spell keeps its own prepared box: known-but-not-prepared spells (a spellbook) are not "prepared".
-      prepared: spells.filter((s) => Number(s.level) > 0 && isTrue(s.prepared)).map((s) => ({ name: s.name, source: s.book || '' })),
-      known: spells.filter((s) => Number(s.level) > 0 && !isTrue(s.prepared)).map((s) => ({ name: s.name, source: s.book || '' })),
+      prepared: spells.filter((s) => Number(s.level) > 0 && isTrue(s.prepared)).map((s) => ({ name: s.name, source: String(s.book || '').trim().split(/\s+/)[0] })),
+      known: spells.filter((s) => Number(s.level) > 0 && !isTrue(s.prepared)).map((s) => ({ name: s.name, source: String(s.book || '').trim().split(/\s+/)[0] })),
       ability: null,
     },
     details: { alignment: sheet.alignment || '', languages: sheet.languages || '', appearance: sheet.appearance || '', backstory: sheet.backstory || '' },

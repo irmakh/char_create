@@ -95,6 +95,27 @@ export async function startFakeCharsheet() {
     res.json({ ok: true });
   });
 
+  // The campaign's spell library (char-sheet "Import from books").
+  state.spellLib = [{ id: 'lib-mm', name: 'Magic Missile', source: 'XPHB', level: 1 }];
+  state.spellImports = 0;
+  app.get('/api/spells', (req, res) => {
+    if (!needCampaign(req, res)) return;
+    if (!who(req)) return res.status(401).json({ error: 'Unauthorized' });
+    res.json(state.spellLib);
+  });
+  app.post('/api/spells/import', (req, res) => {
+    if (!needCampaign(req, res)) return;
+    if (!who(req)) return res.status(401).json({ error: 'Unauthorized' });
+    state.spellImports++;
+    const out = [];
+    for (const s of [].concat(req.body.spells || [])) {
+      let row = state.spellLib.find((x) => x.name.toLowerCase() === String(s.name).toLowerCase() && x.source === s.source);
+      if (!row) { row = { id: `lib-${state.spellLib.length + 1}`, name: s.name, source: s.source, level: s.level || 0 }; state.spellLib.push(row); }
+      out.push(row);
+    }
+    res.json({ imported: out.length, spells: out });
+  });
+
   const server = http.createServer(app);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${server.address().port}`;

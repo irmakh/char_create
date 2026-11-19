@@ -62,6 +62,10 @@ export function createCharsheetClient({ baseUrl, fetchImpl = globalThis.fetch })
     createCharacter: (s, { name, password }) =>
       call('POST', '/api/characters', { ...s, body: { name, char_type: 'pc', ...(password ? { password } : {}) } }),
     putCharacter: (s, id, data) => call('PUT', `/api/characters/${enc(id)}`, { ...s, body: { data } }),
+    // The campaign's spell library (char-sheet "Import from books"): [{ id, name, source, level, … }].
+    listSpellLibrary: (s) => call('GET', '/api/spells', s),
+    // Adds 5etools spell objects to the library → { spells: [{ id, name, source, level }] } (existing ones included).
+    importSpells: (s, spells) => call('POST', '/api/spells/import', { ...s, body: { spells } }),
   };
 }
 
