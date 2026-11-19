@@ -88,24 +88,39 @@
       const skillRows = [];
       const ALL = ['Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception', 'History', 'Insight', 'Intimidation', 'Investigation', 'Medicine', 'Nature', 'Perception', 'Performance', 'Persuasion', 'Religion', 'Sleight of Hand', 'Stealth', 'Survival'];
       const owned = new Set(o.proficientSkills || []);
-      const chips = (key, rule, label, pool) => {
+      // Fewer skills left than the count: only those are chosen; none left: nothing to choose (never blocks).
+      const chips = (key, rule, label, pool, tag) => {
         choice[key] = (choice[key] || []).filter((s) => pool.includes(s));
-        return el('div', { class: 'cc-field' }, `${label}: ${choice[key].length} of ${rule.count}`,
+        const need = Math.min(rule.count, pool.length);
+        if (!need) return el('div', { class: 'cc-field' }, label, el('span', { class: 'cc-muted cc-small' }, 'You already have every skill it could give; nothing to choose.'));
+        choice[key] = choice[key].slice(0, need);
+        return el('div', { class: 'cc-field' }, `${label}: ${choice[key].length} of ${need}`,
           el('div', { class: 'lu-chips' }, pool.map((s) => {
             const on = choice[key].includes(s);
-            return el('button', { type: 'button', 'aria-pressed': String(on), disabled: !on && choice[key].length >= rule.count ? true : null,
-              onclick: () => { if (on) choice[key] = choice[key].filter((x) => x !== s); else choice[key].push(s); render(); } }, s);
+            return el('button', { type: 'button', 'aria-pressed': String(on), disabled: !on && choice[key].length >= need ? true : null,
+              onclick: () => { if (on) choice[key] = choice[key].filter((x) => x !== s); else choice[key].push(s); render(); } }, tag ? tag(s) : s);
           })));
       };
       if (!o.skillChoice) choice.mcSkills = [];
       if (!(featGrants && featGrants.skills)) choice.featSkills = [];
       const taken = () => new Set([...(choice.mcSkills || []), ...(choice.featSkills || [])]);
       if (o.skillChoice) skillRows.push(chips('mcSkills', o.skillChoice, `${o.skillChoice.label} skill`, (o.skillChoice.from || ALL).filter((s) => !owned.has(s) && !(choice.featSkills || []).includes(s))));
-      if (featGrants && featGrants.skills) skillRows.push(chips('featSkills', featGrants.skills, `${featPick.name} skills${featGrants.skills.orTools ? ' (tools: add them in char-sheet)' : ''}`, (featGrants.skills.from || ALL).filter((s) => !owned.has(s) && !(choice.mcSkills || []).includes(s))));
+      if (featGrants && featGrants.skills) {
+        const fs = featGrants.skills;
+        const experts = new Set(o.expertSkills || []);
+        const pool = (fs.from || ALL).filter((s) => !(choice.mcSkills || []).includes(s) && (!owned.has(s) || (fs.orExpertise && !experts.has(s))));
+        skillRows.push(chips('featSkills', fs, `${featPick.name} skills${fs.orTools ? ' (tools: add them in char-sheet)' : ''}${fs.orExpertise ? ' (a skill you have already gives Expertise)' : ''}`, pool, (s) => (owned.has(s) ? `${s} (have it → Expertise)` : s)));
+      }
+      if (featGrants && featGrants.fixed && featGrants.fixed.length) {
+        const gets = featGrants.fixed.filter((s) => !owned.has(s));
+        skillRows.push(el('p', { style: 'margin:0' }, `${featPick.name} gives proficiency in ${gets.length ? gets.join(', ') : 'skills you already have (nothing new)'}.`));
+      }
       if (!expRule.count) choice.expertise = [];
       if (expRule.count) {
         choice.expertise = (choice.expertise || []).slice(0, expRule.count);
-        const pool = [...owned, ...taken()].filter((s) => !(o.expertSkills || []).includes(s) && (!expRule.from || (featGrants && featGrants.expertise) || expRule.from.includes(s)));
+        const viaFeat = new Set((choice.featSkills || []).filter((s) => owned.has(s)));   // owned skill picked through Keen Mind / Observant: already Expertise
+        const fixedNew = (featGrants && featGrants.fixed) || [];
+        const pool = [...owned, ...taken(), ...fixedNew].filter((s) => !(o.expertSkills || []).includes(s) && !viaFeat.has(s) && (!expRule.from || (featGrants && featGrants.expertise) || expRule.from.includes(s)));
         skillRows.push(chips('expertise', expRule, `Expertise (double proficiency)${expRule.from ? ` — one of ${expRule.from.join(', ')}` : ''}`, [...new Set(pool)].sort()));
       }
       if (skillRows.length) parts.push(panel('Skills', ...skillRows));

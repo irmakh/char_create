@@ -109,7 +109,7 @@ describe('level up', () => {
     expect(three.body.character.derived.features).toContain('Wizard 3: Evocation Savant');
     const o4 = (await opts()).body.options.find((x) => x.name === 'Wizard');
     expect(o4.asi).toBe(true);
-    expect(o4.featOptions.map((f) => f.name)).toEqual(['Grappler', 'Skill Expert', 'Skilled']);
+    expect(o4.featOptions.map((f) => f.name)).toEqual(['Grappler', 'Keen Mind', 'Skill Expert', 'Skilled']);
     expect((await up({ class: W, asi: { mode: 'asi', increases: { int: 3 } } })).status).toBe(400);
     const four = await up({ class: W, asi: { mode: 'asi', increases: { int: 2 } } });
     expect(four.body.character.abilities.scores.int).toBe(19);
@@ -121,7 +121,7 @@ describe('level up', () => {
     await request(app).post('/api/homebrew').set('Cookie', dm).send({ kind: 'feat', name: 'Night Eyes', category: 'G', shown: true });
     await up({ class: W }); await up({ class: W, subclass: { name: 'Evoker', source: 'XPHB' } });
     const o4 = (await opts()).body.options.find((x) => x.name === 'Wizard');
-    expect(o4.featOptions.map((f) => [f.name, f.homemade])).toEqual([['Grappler', false], ['Skill Expert', false], ['Skilled', false], ['Night Eyes', true]]);
+    expect(o4.featOptions.map((f) => [f.name, f.homemade])).toEqual([['Grappler', false], ['Keen Mind', false], ['Skill Expert', false], ['Skilled', false], ['Night Eyes', true]]);
     const ok = await up({ class: W, asi: { mode: 'feat', feat: { name: 'Night Eyes', source: 'Homemade' } } });
     expect(ok.body.character.feats.at(-1)).toMatchObject({ name: 'Night Eyes', from: 'Level 4' });
   });

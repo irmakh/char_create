@@ -194,10 +194,17 @@ export function featSkills(f) {
     const c = stl.choose.find((x) => (x.from || []).includes('anySkill'));
     if (c) skills = { count: c.count || 1, from: null, orTools: (c.from || []).includes('anyTool') };
   }
+  // Keen Mind, Observant: "if you already have proficiency in it, you gain Expertise in it".
+  if (skills && /already have proficiency in it, you gain Expertise/i.test(entriesText(f.entries).join(' '))) skills.orExpertise = true;
+  // Fixed skills (Boon of Skill: every skill): { athletics: true, … } without a choice.
+  const first = (f.skillProficiencies || [])[0];
+  const fixed = first && !first.choose && !first.any ? Object.keys(first).filter((k) => first[k] === true).map(skillName).filter(Boolean) : [];
   const exp = (f.expertise || [])[0];
   const expertise = exp && exp.anyProficientSkill ? { count: exp.anyProficientSkill, from: null } : null;
-  return skills || expertise ? { skills, expertise } : null;
+  return skills || expertise || fixed.length ? { skills, expertise, fixed } : null;
 }
+
+const ALL_SKILLS = ['Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception', 'History', 'Insight', 'Intimidation', 'Investigation', 'Medicine', 'Nature', 'Perception', 'Performance', 'Persuasion', 'Religion', 'Sleight of Hand', 'Stealth', 'Survival'];
 
 export function levelUpOptions(db, campaignId, ch) {
   const settings = readSettings(db, campaignId);
@@ -450,15 +457,25 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
   const chosenFeat = c.asi && c.asi.mode === 'feat' && c.asi.feat ? o.featOptions.find((x) => x.name === c.asi.feat.name && x.source === c.asi.feat.source) : null;
   const featGrants = (chosenFeat && chosenFeat.skills) || null;
   const have = new Set(ch.skills || []);
+  const expertBefore = new Set(ch.expertise || []);
   const newSkills = [];
+  const autoExpertise = [];   // an owned skill picked through Keen Mind / Observant becomes Expertise
+  // Skills fixed by the feat (Boon of Skill: all of them): the ones not owned yet.
+  for (const s of (featGrants && featGrants.fixed) || []) if (!have.has(s) && !newSkills.includes(s)) newSkills.push(s);
   const takeSkills = (picks, rule, label) => {
     const list = Array.isArray(picks) ? picks.map(skillName).filter(Boolean) : [];
     if (!rule) { if (list.length) errors.push(`${label} gives no skill choice.`); return; }
-    if (list.length !== rule.count) errors.push(`${label}: choose ${rule.count} skill${rule.count > 1 ? 's' : ''}.`);
+    // When fewer skills are left than the count, only those can be chosen (none left: nothing to choose).
+    const pool = (rule.from || ALL_SKILLS).filter((s) => !newSkills.includes(s) && (!have.has(s) || (rule.orExpertise && !expertBefore.has(s))));
+    const need = Math.min(rule.count, pool.length);
+    if (list.length !== need) errors.push(need ? `${label}: choose ${need} skill${need > 1 ? 's' : ''}.` : `${label}: you already have all its skills.`);
     for (const s of list) {
       if (rule.from && !rule.from.includes(s)) errors.push(`${label}: ${s} is not on its list.`);
-      else if (have.has(s) || newSkills.includes(s)) errors.push(`${label}: you already have ${s}.`);
-      else newSkills.push(s);
+      else if (newSkills.includes(s) || autoExpertise.includes(s)) errors.push(`${label}: ${s} is chosen twice.`);
+      else if (have.has(s)) {
+        if (rule.orExpertise && !expertBefore.has(s)) autoExpertise.push(s);
+        else errors.push(`${label}: you already have ${s}${expertBefore.has(s) ? ' with Expertise' : ''}.`);
+      } else newSkills.push(s);
     }
   };
   if (o.skillChoice) takeSkills(c.mcSkills, o.skillChoice, o.skillChoice.label);
@@ -467,9 +484,12 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
   const expCount = ((expertiseRule && expertiseRule.count) || 0) + ((featGrants && featGrants.expertise && featGrants.expertise.count) || 0);
   const expPicks = Array.isArray(c.expertise) ? c.expertise.map(skillName).filter(Boolean) : [];
   if (expCount || expPicks.length) {
-    if (expPicks.length !== expCount) errors.push(`Expertise: choose ${expCount} skill${expCount === 1 ? '' : 's'}.`);
     const prof = new Set([...have, ...newSkills]);
-    const already = new Set(ch.expertise || []);
+    const already = new Set([...(ch.expertise || []), ...autoExpertise]);
+    const restrict = expertiseRule && expertiseRule.from && !(featGrants && featGrants.expertise) ? expertiseRule.from : null;
+    const eligible = [...prof].filter((s) => !already.has(s) && (!restrict || restrict.includes(s)));
+    const need = Math.min(expCount, eligible.length);
+    if (expPicks.length !== need) errors.push(need ? `Expertise: choose ${need} skill${need === 1 ? '' : 's'}.` : 'Expertise: every skill you could choose already has it.');
     for (const s of expPicks) {
       if (!prof.has(s)) errors.push(`Expertise needs proficiency: ${s}.`);
       else if (already.has(s) || expPicks.filter((x) => x === s).length > 1) errors.push(`Expertise in ${s} is already there.`);
@@ -496,7 +516,7 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
     ability: next.spells.ability || sp.ability,
   };
   next.skills = [...(next.skills || []), ...newSkills];
-  next.expertise = [...(next.expertise || []), ...expPicks];
+  next.expertise = [...(next.expertise || []), ...autoExpertise, ...expPicks];
   // A Constitution increase raises hit points for every level already gained (2024 rule).
   const conBefore = mod(ch.abilities.scores.con);
   const conAfter = mod(scores.con);

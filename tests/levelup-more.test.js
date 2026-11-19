@@ -76,6 +76,58 @@ describe('spells a subclass grants', () => {
   });
 });
 
+describe('skills you already have', () => {
+  const W = { name: 'Wizard', source: 'XPHB' };
+  // Sage gives Arcana and History: both of Keen Mind's skills (in the test data) are owned already.
+  const WIZ = { ...base, class: W, skills: ['Investigation', 'Insight'], speciesSkills: ['Perception'],
+    abilities: { method: 'standardArray', base: { int: 15, con: 14, dex: 13, wis: 12, cha: 10, str: 8 }, bonus: { int: 2, con: 1 } } };
+  const toFour = async () => {
+    const s = await setup(WIZ);
+    await s.up({ class: W }); await s.up({ class: W, subclass: { name: 'Evoker', source: 'XPHB' } });
+    return s;
+  };
+
+  it('Keen Mind: picking a skill you already have gives Expertise in it', async () => {
+    const { up, opts } = await toFour();
+    expect((await opts('Wizard')).featOptions.find((f) => f.name === 'Keen Mind').skills.skills).toMatchObject({ count: 1, from: ['Arcana', 'History'], orExpertise: true });
+    const ok = await up({ class: W, asi: { mode: 'feat', feat: { name: 'Keen Mind', source: 'XPHB' } }, featSkills: ['History'] });
+    expect(ok.status).toBe(200);
+    expect(ok.body.character.expertise).toEqual(['History']);
+    expect(ok.body.character.skills.filter((s) => s === 'History')).toHaveLength(1); // not added twice
+  });
+
+  it('Skill Expert: a skill you already have is refused, another one is taken', async () => {
+    const { up } = await toFour();
+    const se = { mode: 'feat', feat: { name: 'Skill Expert', source: 'XPHB' }, featAbility: 'int' };
+    expect((await up({ class: W, asi: se, featSkills: ['Arcana'], expertise: ['History'] })).body.errors.join(' ')).toMatch(/already have Arcana/);
+  });
+
+  it('a skill choice with nothing left to choose does not block the level up', async () => {
+    // A Fighter who already has all four skills on the (test) Rogue multiclass list.
+    const { makeApp: mk } = await import('./helpers.js');
+    const { app, db } = mk({ charsheetUrl: cs.url, fivee: fakeFivee() });
+    const dm = await signIn(request, app);
+    await request(app).post('/api/books/XPHB/import').set('Cookie', dm);
+    const { applyLevelUp } = await import('../server/lib/rules/levelup.js');
+    const ch = {
+      name: 'T', classes: [{ name: 'Fighter', source: 'XPHB', level: 1, subclass: null, hd: 10, hpGains: [] }],
+      abilities: { scores: { str: 15, dex: 14, con: 14, int: 10, wis: 12, cha: 8 } }, feats: [],
+      skills: ['Acrobatics', 'Stealth', 'Perception', 'Insight'], expertise: [], saves: ['str', 'con'],
+      spells: { cantrips: [], prepared: [] }, derived: { level: 1, hpMax: 12, proficiencyBonus: 2, features: [] },
+    };
+    const out = applyLevelUp(db, 'c1', ch, { class: { name: 'Rogue', source: 'XPHB' }, mcSkills: [], expertise: ['Stealth', 'Perception'] });
+    expect(out.errors).toEqual([]);
+    const bad = applyLevelUp(db, 'c1', ch, { class: { name: 'Rogue', source: 'XPHB' }, mcSkills: ['Stealth'], expertise: ['Stealth', 'Perception'] });
+    expect(bad.errors.join(' ')).toMatch(/already have all its skills/);
+  });
+
+  it('Boon of Skill style fixed skills are read as a grant, not a choice', async () => {
+    const { featSkills } = await import('../server/lib/rules/levelup.js');
+    const out = featSkills({ skillProficiencies: [{ athletics: true, stealth: true }], entries: [] });
+    expect(out).toEqual({ skills: null, expertise: null, fixed: ['Athletics', 'Stealth'] });
+  });
+});
+
 describe('skills and expertise', () => {
   it('multiclassing into Rogue: one skill from its list, then Expertise in two; a send adds them on top of the sheet', async () => {
     const { app, dm, up, opts } = await setup(FIGHTER);
@@ -107,7 +159,7 @@ describe('skills and expertise', () => {
     const { up, opts } = await setup(WIZ);
     await up({ class: W }); await up({ class: W, subclass: { name: 'Evoker', source: 'XPHB' } });
     const o4 = await opts('Wizard');
-    expect(o4.featOptions.find((f) => f.name === 'Skilled').skills).toEqual({ skills: { count: 3, from: null, orTools: true }, expertise: null });
+    expect(o4.featOptions.find((f) => f.name === 'Skilled').skills).toEqual({ skills: { count: 3, from: null, orTools: true }, expertise: null, fixed: [] });
     const se = { mode: 'feat', feat: { name: 'Skill Expert', source: 'XPHB' }, featAbility: 'int' };
     expect((await up({ class: W, asi: se })).body.errors.join(' ')).toMatch(/choose 1 skill/);
     const ok = await up({ class: W, asi: se, featSkills: ['Stealth'], expertise: ['Arcana'] });
