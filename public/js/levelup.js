@@ -98,7 +98,7 @@
           api('GET', `/api/build/spells?class=${encodeURIComponent(o.name)}&maxLevel=${o.spells.maxLevel}`).then((l) => { spellCache[o.name + o.spells.maxLevel] = l; render(); });
           parts.push(panel('New spells', el('p', { class: 'cc-muted' }, 'Loading spells…')));
         } else {
-          const have = new Set([...(data.character.spells.cantrips || []), ...(data.character.spells.prepared || [])].map((s) => `${s.name}|${s.source}`));
+          const have = new Set([...(data.character.spells.cantrips || []), ...(data.character.spells.prepared || []), ...(data.character.spells.known || [])].map((s) => `${s.name}|${s.source}`));
           const group = (key, max, filter, label) => {
             const chosen = choice.spells[key];
             const items = list.filter(filter).filter((s) => !have.has(`${s.name}|${s.source}`));

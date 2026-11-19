@@ -211,7 +211,7 @@ export function characterRoutes({ charsheet, db }) {
       db.prepare('UPDATE characters SET data_json = ? WHERE id = ?').run(JSON.stringify(ch), row.id);
       row.data_json = JSON.stringify(ch);
     }
-    const spellObjs = spellObjectsFor(db, [...(ch.spells.cantrips || []), ...(ch.spells.prepared || [])]);
+    const spellObjs = spellObjectsFor(db, [...(ch.spells.cantrips || []), ...(ch.spells.prepared || []), ...(ch.spells.known || [])]);
     await charsheet.putCharacter(auth, req.params.id, mergeIntoSheet(current && current.data, toSheet(ch, spellObjs)));
     db.prepare('UPDATE characters SET synced_hash = ? WHERE id = ?').run(hashData(row.data_json), row.id);
     res.json({ ok: true, status: 'synced' });

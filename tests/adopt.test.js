@@ -69,6 +69,28 @@ describe('a char-sheet character with stats', () => {
     expect(['LEVELED', 'FROM_SHEET']).toContain(rebuild.body.code);
   });
 
+  it('level up + send keeps each spell’s prepared box and notes; only new spells are added', async () => {
+    const { app, dm } = await setup();
+    const sheetSpells = [
+      { name: 'Magic Missile', level: 1, book: 'XPHB', prepared: true, notes: 'favourite' },
+      { name: 'Shield', level: 1, book: 'XPHB', prepared: false, uses: 1 },
+      { name: 'Fire Bolt', level: 0, book: 'XPHB', prepared: false },
+    ];
+    cs.state.characters.find((c) => c.id === 'ch3').data = { ...BORIN, level: '4', _spells: JSON.stringify(sheetSpells) };
+    const dl = await request(app).post('/api/characters/ch3/download').set('Cookie', dm);
+    expect(dl.body.character.spells.prepared.map((s) => s.name)).toEqual(['Magic Missile']);
+    expect(dl.body.character.spells.known.map((s) => s.name)).toEqual(['Shield']);
+    const prop = (await request(app).get('/api/characters/ch3/adopt').set('Cookie', dm)).body.proposal;
+    await request(app).post('/api/characters/ch3/adopt').set('Cookie', dm).send({ classes: [{ name: 'Wizard', source: 'XPHB', level: 4, subclass: prop.classes[0].subclass }], scores: prop.scores, hpMax: 26 });
+    const up = await request(app).post('/api/characters/ch3/levelup').set('Cookie', dm).send({ class: { name: 'Wizard', source: 'XPHB' }, spells: { prepared: [{ name: 'Misty Step', source: 'XPHB' }] } });
+    expect(up.status).toBe(200);
+    await request(app).post('/api/characters/ch3/push').set('Cookie', dm);
+    const after = JSON.parse(cs.state.characters.find((c) => c.id === 'ch3').data._spells);
+    expect(after.map((s) => [s.name, s.prepared])).toEqual([['Magic Missile', true], ['Shield', false], ['Fire Bolt', false], ['Misty Step', true]]);
+    expect(after[0].notes).toBe('favourite');
+    expect(after[1].uses).toBe(1);
+  });
+
   it('sending back keeps the sheet’s own text, armor and expertise', async () => {
     const { app, dm } = await setup();
     await request(app).post('/api/characters/ch3/download').set('Cookie', dm);

@@ -68,7 +68,7 @@ export function proposeAdoption(db, campaignId, ch) {
   }).filter((f) => f.name);
 
   const spells = all(db, 'spell');
-  const spellRows = [...(ch.spells.cantrips || []), ...(ch.spells.prepared || [])].map((s) => {
+  const spellRows = [...(ch.spells.cantrips || []), ...(ch.spells.prepared || []), ...(ch.spells.known || [])].map((s) => {
     const hit = spells.find((x) => norm(x.name) === norm(s.name) && (!s.source || x.source === s.source)) || spells.find((x) => norm(x.name) === norm(s.name));
     return { name: s.name, match: hit ? { name: hit.name, source: hit.source, level: hit.level || 0 } : null };
   });
@@ -159,7 +159,7 @@ export function applyAdoption(db, campaignId, ch, choice, now = new Date().toISO
   next.background = { ...(background || next.background), homemade: background ? background.source === 'Homemade' : false };
   next.abilities = { ...next.abilities, method: 'adopted', scores };
   next.feats = feats;
-  next.spells = { ...next.spells, cantrips: matchSpell(next.spells.cantrips || []), prepared: matchSpell(next.spells.prepared || []) };
+  next.spells = { ...next.spells, cantrips: matchSpell(next.spells.cantrips || []), prepared: matchSpell(next.spells.prepared || []), known: matchSpell(next.spells.known || []) };
   next.derived = {
     ...next.derived, level: total, proficiencyBonus: proficiencyBonus(total), hpMax,
     hitDice: outClasses.map((c) => `${c.level}d${c.hd}`).join(' + '), initiative: mod(scores.dex),

@@ -77,6 +77,7 @@ export function toSheet(ch, spellObjects = []) {
     out[`sk-${i}`] = signed(mod(ch.abilities.scores[ab]) + (prof ? pb : 0) * (exp ? 2 : 1));
   });
   const prepared = new Set((ch.spells.prepared || []).map((s) => `${s.name}|${s.source}`));
+  // Cantrips and prepared spells are ticked; known-only spells (ch.spells.known) are not.
   out._spells = spellObjects.map((s) => sheetSpell(s, s.level === 0 || prepared.has(`${s.name}|${s.source}`)));
 
   // An adopted character keeps the sheet's own text: new feats and features go below it, and keys cc knows nothing
@@ -95,11 +96,15 @@ export function mergeIntoSheet(existing, managed) {
   const out = { ...(existing || {}), ...managed };
   let old = [];
   try { old = JSON.parse((existing && existing._spells) || '[]'); } catch { old = []; }
-  const ours = new Set(managed._spells.map((s) => s.name.toLowerCase()));
-  out._spells = JSON.stringify([...old.filter((s) => s && !ours.has(String(s.name || '').toLowerCase())), ...managed._spells]);
+  // Spells already on the sheet stay exactly as char-sheet has them (prepared box, notes, uses, library link);
+  // only spells the sheet does not have yet are added.
+  const onSheet = new Set(old.filter(Boolean).map((s) => String(s.name || '').toLowerCase()));
+  out._spells = JSON.stringify([...old, ...managed._spells.filter((s) => !onSheet.has(s.name.toLowerCase()))]);
   if (!existing || !existing.hpcur) out.hpcur = managed.hpmax;
   return out;
 }
+
+const isTrue = (v) => v === true || v === 'true' || v === 1 || v === '1' || v === 'on';
 
 // char-sheet → a cc character (for "Download from char-sheet"): what the sheet can tell, nothing invented.
 export function fromSheet(sheet) {
@@ -123,7 +128,9 @@ export function fromSheet(sheet) {
     equipment: null,
     spells: {
       cantrips: spells.filter((s) => Number(s.level) === 0).map((s) => ({ name: s.name, source: s.book || '' })),
-      prepared: spells.filter((s) => Number(s.level) > 0).map((s) => ({ name: s.name, source: s.book || '' })),
+      // Each spell keeps its own prepared box: known-but-not-prepared spells (a spellbook) are not "prepared".
+      prepared: spells.filter((s) => Number(s.level) > 0 && isTrue(s.prepared)).map((s) => ({ name: s.name, source: s.book || '' })),
+      known: spells.filter((s) => Number(s.level) > 0 && !isTrue(s.prepared)).map((s) => ({ name: s.name, source: s.book || '' })),
       ability: null,
     },
     details: { alignment: sheet.alignment || '', languages: sheet.languages || '', appearance: sheet.appearance || '', backstory: sheet.backstory || '' },
