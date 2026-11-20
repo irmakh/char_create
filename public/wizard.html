@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Written by Irmak Hakman — 2026-11-20 08:10 -->
+<!-- Written by Irmak Hakman — 2026-11-20 18:34 -->
 <html lang="en" class="lamplit" data-keep-template>
 <head>
 <meta charset="utf-8">
@@ -36,10 +36,32 @@
 .wz-spell{display:flex; gap:var(--s2); align-items:flex-start; padding:var(--s2) var(--s3); border-bottom:1px solid var(--rule)}
 .wz-spell input{width:20px; height:20px; margin-top:3px; accent-color:var(--arc)}
 .wz-spells{max-height:420px; overflow-y:auto; border:1px solid var(--rule); border-radius:var(--r-md)}
-.wz-review{display:grid; grid-template-columns:repeat(auto-fill, minmax(calc(200px*var(--fs,1)), 1fr)); gap:var(--s3)}
+.wz-review{display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, calc(200px*var(--fs,1))), 1fr)); gap:var(--s3)}
 .wz-review div{display:flex; flex-direction:column; padding:var(--s3); background:var(--sunken); border:1px solid var(--rule); border-radius:var(--r-md)}
 .wz-review span{font-size:var(--t-sm); color:var(--ash); font-weight:600}
 .wz-review strong{color:var(--bone)}
+/* Phones: the compact progress replaces the step list (opened with "All steps"); Back / Next stay at the bottom. */
+.wz-prog{display:none; flex-direction:column; gap:var(--s2)}
+.wz-prog-row{display:flex; align-items:center; justify-content:space-between; gap:var(--s2)}
+.wz-bar{display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:3px}
+.wz-bar span{height:4px; border-radius:2px; background:var(--rule-hi)}
+.wz-bar span.d{background:var(--arc)}
+.wz-bar span.c{background:var(--arc-hi)}
+.wz-bar span.s{background:var(--rule)}
+.wz-so{display:flex; flex-wrap:wrap; gap:var(--s1)}
+@media (max-width:640px){
+  .wz-prog{display:flex}
+  .wz-side{display:none}
+  .wz-side.open{display:flex}
+  .wz-side > section{display:none}
+  .wz-main{padding:var(--s4)}
+  .wz-main > div:first-child > span:first-child{display:none}
+  .wz-nav{position:sticky; bottom:calc(64px*var(--fs,1) + env(safe-area-inset-bottom, 0px)); z-index:15; margin:0 calc(-1 * var(--s4)) calc(-1 * var(--s4));
+    padding:var(--s3) var(--s4); background:var(--slate); border-top:1px solid var(--rule-hi); box-shadow:0 -10px 24px #0000004D}
+  html:not(.cc-has-tabs) .wz-nav{bottom:env(safe-area-inset-bottom, 0px)}
+  .wz-nav .lt-btn-primary{flex:1}
+  .cc-title #books{display:none}
+}
 </style>
 </head>
 <body>
@@ -52,6 +74,7 @@
     <span class="cc-muted cc-small" id="books"></span>
   </div>
   <div id="msg" class="cc-msg" role="alert"></div>
+  <div class="wz-prog" id="prog"></div>
   <div class="wz">
     <aside class="wz-side">
       <nav class="wz-steps" id="steps" aria-label="Steps"></nav>

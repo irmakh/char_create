@@ -2,6 +2,18 @@
 
 All releases, newest first. Each entry is dated and numbered by `version` in `args/app.yaml`.
 
+## 0.2.0 (2026-11-20)
+
+- Made for phones first. On a phone the header is one line (the page's name, the theme button and a round account button with Sign out), and the DM's pages are a tab bar at the bottom of the screen: Characters, Books, Homemade, Settings. Wider screens keep the header as it was.
+- Character screen: four tabs that stay at the top while you scroll (Character, char-sheet, Backups, Pictures), with the **Send** button at their end whenever there is something to send. The changes panel lists the first five changes (Show all for the rest) with a "Send 4 changes" button; the separate Send section is gone. Backups moved into their own tab. Send, Restore and Delete open a confirmation window that rises from the bottom on a phone.
+- Level up: a bar at the bottom of the screen shows the result (level, class, HP) and what is still to choose, and Apply level up works only once every choice is made.
+- Creation wizard on a phone: one line with the step and a thin progress bar instead of the ten-step list ("All steps" opens it), and Back / Next stay at the bottom.
+- Campaign settings: switches for on/off settings, round buttons for the HP method, and a Save bar that appears only when something changed (with Undo). Leaving with unsaved changes asks first.
+- Characters list: chips count what needs attention ("1 not sent", "2 different from char-sheet") and show only those characters when tapped. Each card has one main button and Level up; rarer actions (Download from char-sheet, Backups, Edit the build, Upload a backup file) are under ⋯. Empty slots show a + instead of a dash.
+- Results show as a short message at the bottom of the screen ("Saved", "Sent to char-sheet"), and an error scrolls into view, so a tap never seems to do nothing.
+- Sign-in: the theme button no longer covers the form, the captcha answer sits next to its picture with the number keypad, and the last campaign, role and character are remembered on this device (never the password).
+- Shorter help texts, with "How this works" for the details. Fixed: at the largest UI sizes, character cards and option lists no longer push the page wider than a phone screen.
+
 ## 0.1.0 (2026-11-20)
 
 - 2026-11-20: More 2024 rules worked out. Tough (+2 HP per level), Dwarven Toughness (+1 per level) and Draconic Sorcery (+1 per Sorcerer level) add their hit points, also on later levels; Alert adds the proficiency bonus to initiative; Monk and Barbarian speed rises with their levels. Fighters (and other classes with it) choose a **Fighting Style** and their **Weapon Mastery** weapons in the creation wizard and on level up; the weapons and their mastery property go to the sheet's features. Level up offers only feats the character qualifies for (level, ability scores, spellcasting, armor training, features), adds Origin and Fighting Style feats at ASI levels and the Epic Boon at 19, gives a new class's armor and weapon training when multiclassing, and lets you **replace a cantrip or a spell** you know. Subclasses in multiclass sheets are matched by name. The level-up preview lists the new weapons, replaced spells, speed and initiative.

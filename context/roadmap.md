@@ -23,6 +23,10 @@
   levels and the Epic Boon, Fighting Style and Weapon Mastery in creation and level up, multiclass armor and weapons,
   subclasses matched by name, replacing a cantrip or spell on a level up.
 
+- 2026-11-20 (released in 0.2.0): mobile-first UI/UX (proposal: https://claude.ai/artifact/Sxizx9QjVLXpW87HdVzoRN): phone
+  header and bottom tab bar, character tabs with Send, level-up and wizard bottom bars, settings switches, list
+  chips and ⋯ menus, toasts, sign-in polish.
+
 ## Next
 
 1. Optionally: run cc as the systemd service (`deploy.md`), the user's server step.

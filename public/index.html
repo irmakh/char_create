@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Written by Irmak Hakman — 2026-11-19 17:10 -->
+<!-- Written by Irmak Hakman — 2026-11-20 18:34 -->
 <html lang="en" class="lamplit" data-keep-template>
 <head>
 <meta charset="utf-8">
@@ -26,7 +26,7 @@
 
   <form id="slot-form" class="lt-panel cc-card" hidden novalidate>
     <h2>New character slot</h2>
-    <p class="cc-muted" style="margin:0">Creates an empty character in char-sheet. Give the player its name and password (or leave the password empty: the player chooses one on first sign-in).</p>
+    <p class="cc-muted" style="margin:0">An empty character in char-sheet for a player. Leave the password empty to let the player set one on first sign-in.</p>
     <div class="cc-form-grid">
       <label class="cc-field">Slot name<input id="slot-name" type="text" maxlength="100" placeholder="e.g. Ana's character"></label>
       <label class="cc-field">Password (optional)<input id="slot-pw" type="text" autocomplete="off"></label>
@@ -38,6 +38,7 @@
   </form>
 
   <div id="msg" class="cc-msg" role="status"></div>
+  <div id="summary"></div>
   <div id="list" class="cc-grid" aria-live="polite"></div>
 </main>
 <script src="/js/shell.js"></script>

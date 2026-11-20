@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 15:58
+// Written by Irmak Hakman — 2026-11-20 18:34
 // Shared page code: the API helper, the signed-in user, and the header (brand, menu by role, theme button slot,
 // who is signed in). Each page calls CC.page({ active }) and gets the user back, or is sent to the sign-in page.
 
@@ -18,6 +18,7 @@
       const err = new Error((data && data.error) || `Request failed (${res.status})`);
       err.status = res.status;
       err.code = data && data.code;
+      err.errors = data && Array.isArray(data.errors) ? data.errors : null;
       if (res.status === 401 && ['SIGNED_OUT', 'CAMPAIGN_CLOSED', 'SESSION_ENDED'].includes(err.code) && !location.pathname.startsWith('/login')) {
         location.href = err.code === 'CAMPAIGN_CLOSED' ? '/login?closed=1' : err.code === 'SESSION_ENDED' ? '/login?ended=1' : '/login';
       }
@@ -38,30 +39,92 @@
     return n;
   }
 
+  // Small line icons for the phone's bottom tab bar (stroke = currentColor, so every template recolours them).
+  const svg = (d) => `<svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const TAB_ICONS = {
+    characters: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>'),
+    books: svg('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>'),
+    homemade: svg('<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>'),
+    settings: svg('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
+    admin: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
+  };
+
+  // The header. Wide screens: logo, menu, theme button, who is signed in, Sign out (as before). Phones (CSS, under
+  // 640px): one line with the logo, the page's name, the theme button and a round button that opens a menu (who,
+  // campaign, Sign out); the DM's menu becomes a tab bar at the bottom of the screen.
   function header(user, active) {
     // Players see only their characters; books, homemade content and settings are the DM's.
-    const links = [['characters', '/', 'Characters']];
-    if (user.role === 'dm') links.push(['books', '/books', 'Books'], ['homemade', '/homemade', 'Homemade'], ['settings', '/settings', 'Campaign settings']);
-    if (user.admin) links.push(['admin', '/admin', 'Campaign logins']);
-    const nav = el('nav', { class: 'cc-nav', 'aria-label': 'Main' },
-      links.map(([id, href, label]) => el('a', { href, 'aria-current': id === active ? 'page' : null }, label)));
+    const links = [['characters', '/', 'Characters', 'Characters']];
+    if (user.role === 'dm') links.push(['books', '/books', 'Books', 'Books'], ['homemade', '/homemade', 'Homemade', 'Homemade'], ['settings', '/settings', 'Campaign settings', 'Settings']);
+    if (user.admin) links.push(['admin', '/admin', 'Campaign logins', 'Logins']);
+    const tabs = links.length > 1;
+    const nav = el('nav', { class: 'cc-nav' + (tabs ? ' cc-tabs-phone' : ''), 'aria-label': 'Main' },
+      links.map(([id, href, label, short]) => {
+        const a = el('a', { href, 'aria-current': id === active ? 'page' : null });
+        a.innerHTML = TAB_ICONS[id] || '';
+        a.append(el('span', { class: 'cc-nav-long' }, label), el('span', { class: 'cc-nav-short' }, short));
+        return a;
+      }));
+    document.documentElement.classList.toggle('cc-has-tabs', tabs);
     const who = user.admin ? 'Admin' : user.role === 'dm' ? 'DM' : (user.characterName || 'Player');
-    const signOut = el('button', { type: 'button', class: 'lt-btn-quiet', onclick: async () => { await api('POST', '/api/auth/logout'); location.href = '/login'; } }, 'Sign out');
-    const brand = el('a', { class: 'cc-brand', href: '/' });
+    const roleLine = `${user.admin ? 'Admin' : user.role === 'dm' ? 'DM' : 'Player'} · ${user.campaignName || 'campaign'}${user.campaignClosed ? ' · logins closed' : ''}`;
+    const doSignOut = async () => { await api('POST', '/api/auth/logout'); location.href = '/login'; };
+    const signOut = el('button', { type: 'button', class: 'lt-btn-quiet cc-wide-only', onclick: doSignOut }, 'Sign out');
+    const brand = el('a', { class: 'cc-brand', href: '/', 'aria-label': 'Character Creator: characters' });
     brand.innerHTML = ICON;
     brand.append(el('span', null, 'Character Creator'));
-    return el('header', { class: 'cc-hdr' }, brand, nav,
+    const initial = who.slice(0, 1).toUpperCase();
+
+    // Phone: the avatar button and its menu.
+    const menu = el('div', { class: 'cc-menu', id: 'cc-menu', hidden: true, role: 'menu', 'aria-label': 'Account' },
+      el('div', { class: 'cc-menu-who' }, el('strong', null, who), el('small', null, roleLine)),
+      el('button', { type: 'button', role: 'menuitem', class: 'lt-btn', onclick: doSignOut }, 'Sign out'));
+    const avatar = el('button', { type: 'button', class: 'cc-avatar', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': 'cc-menu', 'aria-label': `${who}: account menu` }, initial);
+    const closeMenu = () => { menu.hidden = true; avatar.setAttribute('aria-expanded', 'false'); };
+    avatar.addEventListener('click', () => {
+      const open = menu.hidden;
+      menu.hidden = !open;
+      avatar.setAttribute('aria-expanded', String(open));
+      if (open) menu.querySelector('button').focus();
+    });
+    document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target) && e.target !== avatar) closeMenu(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { closeMenu(); avatar.focus(); } });
+
+    return el('header', { class: 'cc-hdr' }, brand,
+      el('span', { class: 'cc-hdr-title', 'aria-hidden': 'true' }, document.title.split(' · ')[0]),
+      nav,
       el('span', { 'data-tpl-slot': true }),
-      el('span', { class: 'cc-who' },
-        el('span', { class: 'cc-ring', 'aria-hidden': 'true' }, who.slice(0, 1).toUpperCase()),
-        el('span', null, who, el('small', null, `${user.admin ? 'Admin' : user.role === 'dm' ? 'DM' : 'Player'} · ${user.campaignName || 'campaign'}${user.campaignClosed ? ' · logins closed' : ''}`))),
-      signOut);
+      el('span', { class: 'cc-who cc-wide-only' },
+        el('span', { class: 'cc-ring', 'aria-hidden': 'true' }, initial),
+        el('span', null, who, el('small', null, roleLine))),
+      signOut,
+      el('span', { class: 'cc-account cc-phone-only' }, avatar, menu));
   }
+
+  // A short message at the bottom of the screen that goes away by itself ("Saved", "Sent to char-sheet"). Screen
+  // readers announce it. kind: 'ok' (default) | 'err'.
+  let toastTimer = null;
+  function toast(text, kind = 'ok') {
+    let t = document.getElementById('cc-toast');
+    if (!t) { t = el('div', { id: 'cc-toast', class: 'cc-toast', role: 'status', 'aria-live': 'polite' }); document.body.append(t); }
+    t.textContent = text;
+    t.className = `cc-toast show ${kind}`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.className = `cc-toast ${kind}`; }, kind === 'err' ? 7000 : 4000);
+  }
+  const offScreen = (node) => { const r = node.getBoundingClientRect(); return r.bottom < 0 || r.top > window.innerHeight; };
 
   async function page({ active }) {
     let me;
     try { me = await api('GET', '/api/auth/me'); } catch (err) { location.href = err.code === 'CAMPAIGN_CLOSED' ? '/login?closed=1' : '/login'; return null; }
-    document.body.prepend(header(me.user, active));
+    const hdr = header(me.user, active);
+    document.body.prepend(hdr);
+    // Sticky parts of a page (the character tabs) sit under the header when it is sticky (phones).
+    const keepTop = () => document.documentElement.style.setProperty('--cc-sticky-top',
+      getComputedStyle(hdr).position === 'sticky' ? `${hdr.offsetHeight}px` : '0px');
+    keepTop();
+    if (typeof ResizeObserver === 'function') new ResizeObserver(keepTop).observe(hdr);
+    window.addEventListener('resize', keepTop);
     if (window.RpgTemplate) window.RpgTemplate.remount();
     listen();
     return me.user;
@@ -96,9 +159,17 @@
     (document.querySelector('main') || document.body).prepend(box);
   }
 
+  // A page's message box. When the box is off screen (a long page on a phone), a result also shows as a toast and
+  // an error scrolls into view, so a tap never seems to do nothing.
   function showMsg(node, text, kind) {
     node.textContent = text || '';
     node.className = 'cc-msg' + (kind ? ' ' + kind : '');
+    if (!text || !kind) return;
+    requestAnimationFrame(() => {
+      if (!node.isConnected || !offScreen(node)) return;
+      if (kind === 'err') node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      else toast(text, kind);
+    });
   }
 
   // A separate confirmation window listing changes before anything is saved or sent. Resolves true only when the
@@ -147,5 +218,5 @@
     }
   }
 
-  window.CC = { api, el, page, showMsg, ICON, confirmChanges, busy };
+  window.CC = { api, el, page, showMsg, ICON, confirmChanges, busy, toast };
 })();

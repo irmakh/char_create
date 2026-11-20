@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 15:58
+// Written by Irmak Hakman — 2026-11-20 18:34
 // Sign-in page: campaign, Player or DM, character, password and char-sheet's captcha. A character with no password
 // goes to the "choose a password" form (char-sheet's first-password setup).
 
@@ -19,6 +19,11 @@
       showMsg($('msg'), err.message, 'err');
     }
   }
+
+  // The last campaign, role and character signed in with on this device (a convenience only: never the password).
+  const LAST_KEY = 'cc-last-signin';
+  const last = (() => { try { return JSON.parse(localStorage.getItem(LAST_KEY) || '{}') || {}; } catch { return {}; } })();
+  const remember = (x) => { try { localStorage.setItem(LAST_KEY, JSON.stringify(x)); } catch { /* not kept */ } };
 
   let closedIds = new Set();
   function setType(t) {
@@ -42,6 +47,7 @@
       sel.replaceChildren(el('option', { value: '' }, 'Choose your character'),
         ...c.characters.map((x) => el('option', { value: x.id },
           (x.name || 'Empty slot') + (x.hasPassword ? '' : ' (no password yet)'))));
+      if (last.characterId && c.characters.some((x) => String(x.id) === String(last.characterId))) sel.value = String(last.characterId);
     } catch (err) {
       showMsg($('msg'), err.message, 'err');
     }
@@ -55,11 +61,12 @@
         el('option', { value: '' }, list.length ? 'Choose a campaign' : 'No campaigns in char-sheet'),
         ...list.map((c) => el('option', { value: c.id }, c.closed ? `${c.name} (logins closed)` : c.name)));
       if (list.length === 1) $('campaign').value = list[0].id;
+      else if (last.campaignId && list.some((c) => String(c.id) === String(last.campaignId))) $('campaign').value = String(last.campaignId);
     } catch (err) {
       $('campaign').replaceChildren(el('option', { value: '' }, 'char-sheet is not reachable'));
       showMsg($('msg'), err.message, 'err');
     }
-    setType('character');
+    setType(['character', 'dm', 'admin'].includes(last.type) ? last.type : 'character');
     if (new URLSearchParams(location.search).get('closed')) showMsg($('msg'), 'You were signed out: the admin has closed logins to that campaign.', 'err');
     else if (new URLSearchParams(location.search).get('ended')) showMsg($('msg'), 'You were signed out: your char-sheet session ended (char-sheet was restarted or the session expired). Please sign in again.', 'err');
     await Promise.all([loadCharacters(), newCaptcha()]);
@@ -84,6 +91,7 @@
     if (type === 'character' && !body.characterId) return showMsg($('msg'), 'Choose your character.', 'err');
     try {
       const out = await api('POST', '/api/auth/login', body);
+      remember({ campaignId: body.campaignId, type, characterId: body.characterId || null });
       if (out.needsSetup) {
         setup = { campaignId: body.campaignId, characterId: out.characterId, setupTicket: out.setupTicket };
         $('setup-name').textContent = out.characterName || 'This character slot';

@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Written by Irmak Hakman — 2026-11-20 14:35 -->
+<!-- Written by Irmak Hakman — 2026-11-20 18:34 -->
 <html lang="en" class="lamplit" data-keep-template>
 <head>
 <meta charset="utf-8">
@@ -26,10 +26,14 @@ main.cc-main{gap:var(--s3)}
 .cv-head-actions .lt-btn{flex:0 1 auto}
 
 /* Tabs stay reachable while scrolling a long character; they scroll sideways rather than wrap. */
-.cv-tabs{position:sticky; top:0; z-index:4; display:flex; gap:var(--s1); overflow-x:auto; scrollbar-width:none; background:var(--ink); border-bottom:1px solid var(--rule); margin:0 calc(-1*var(--s2)); padding:0 var(--s2)}
-.cv-tabs::-webkit-scrollbar{display:none}
-.cv-tabs button{flex:0 0 auto; font:inherit; font-weight:600; padding:var(--s2) var(--s3); min-height:44px; border:0; border-bottom:3px solid transparent; background:none; color:var(--ash); cursor:pointer; white-space:nowrap}
-.cv-tabs button[aria-selected="true"]{color:var(--bone); border-bottom-color:var(--arc)}
+.cv-tabs{position:sticky; top:var(--cc-sticky-top, 0px); z-index:6; display:flex; align-items:center; gap:var(--s2); background:var(--ink); border-bottom:1px solid var(--rule); margin:0 calc(-1*var(--s2)); padding:0 var(--s2)}
+.cv-tablist{flex:1 1 auto; min-width:0; display:flex; gap:var(--s1); overflow-x:auto; scrollbar-width:none}
+.cv-tablist::-webkit-scrollbar{display:none}
+.cv-tablist button{flex:0 0 auto; font:inherit; font-weight:600; padding:var(--s2) var(--s3); min-height:44px; border:0; border-bottom:3px solid transparent; background:none; color:var(--ash); cursor:pointer; white-space:nowrap}
+.cv-tablist button[aria-selected="true"]{color:var(--bone); border-bottom-color:var(--arc)}
+.cv-tabs-send{flex:none; min-height:calc(36px*var(--fs,1)) !important; padding:0 var(--s4)}
+.cv-print{flex:none; text-decoration:none; font-weight:600; padding:var(--s2); min-height:44px; display:inline-flex; align-items:center}
+@media (max-width:560px){ .cv-print{display:none} }
 
 section.cv-sec{padding:var(--s4)}
 section.cv-sec h2{margin:0}
@@ -37,13 +41,13 @@ section.cv-sec h2{margin:0}
 .cv-sub{display:flex; flex-direction:column; gap:var(--s2)}
 .cv-sub h3{margin:0; font-size:var(--t-md)}
 
-.cv-kv{display:grid; grid-template-columns:repeat(auto-fill,minmax(calc(130px*var(--fs,1)),1fr)); gap:var(--s2)}
+.cv-kv{display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%, calc(130px*var(--fs,1))), 1fr)); gap:var(--s2)}
 .cv-kv div{display:flex; flex-direction:column; padding:var(--s2) var(--s3); background:var(--sunken); border:1px solid var(--rule); border-radius:var(--r-sm); min-width:0}
 .cv-kv span{font-size:var(--t-sm); color:var(--ash); font-weight:600}
 .cv-kv strong{overflow-wrap:anywhere; font-weight:600}
 
 /* Stat and ability tiles. A changed value (not sent yet) gets the accent border and a "was" line. */
-.cv-tiles{display:grid; grid-template-columns:repeat(auto-fill,minmax(calc(100px*var(--fs,1)),1fr)); gap:var(--s2)}
+.cv-tiles{display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%, calc(100px*var(--fs,1))), 1fr)); gap:var(--s2)}
 .cv-abil{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--s2)}
 .cv-tile{display:flex; flex-direction:column; align-items:center; text-align:center; gap:2px; padding:var(--s2); background:var(--sunken); border:1px solid var(--rule); border-radius:var(--r-md); min-width:0}
 .cv-tile .k{font-size:var(--t-xs); text-transform:uppercase; letter-spacing:.05em; color:var(--ash); font-weight:700}
@@ -83,7 +87,7 @@ section.cv-sec h2{margin:0}
 .cv-dl > div:last-child{border-bottom:0}
 .cv-dl dt{font-size:var(--t-sm); color:var(--ash); font-weight:700; overflow-wrap:anywhere}
 .cv-dl dd{margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--t-sm)}
-.cv-pics{display:grid; grid-template-columns:repeat(auto-fill,minmax(calc(140px*var(--fs,1)),1fr)); gap:var(--s3)}
+.cv-pics{display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%, calc(140px*var(--fs,1))), 1fr)); gap:var(--s3)}
 .cv-pics figure{margin:0; display:flex; flex-direction:column; gap:var(--s1)}
 .cv-pics img{width:100%; aspect-ratio:1; object-fit:cover; border-radius:var(--r-md); border:1px solid var(--rule); background:var(--sunken)}
 details.cv-more summary{cursor:pointer; font-weight:600; min-height:44px; display:flex; align-items:center}
@@ -97,7 +101,7 @@ details.cv-more summary{cursor:pointer; font-weight:600; min-height:44px; displa
 @media (max-width:560px){
   section.cv-sec, .cv-headcard{padding:var(--s3)}
   .cv-portrait{width:calc(64px*var(--fs,1)); height:calc(64px*var(--fs,1))}
-  .cv-head-actions .lt-btn, #send .lt-btn, #backups .cc-actions .lt-btn{flex:1 1 auto; justify-content:center; text-align:center}
+  .cv-head-actions .lt-btn, #send .cc-actions .lt-btn, .cv-tabpanel .cc-actions .lt-btn{flex:1 1 auto; justify-content:center; text-align:center}
 }
 @media (min-width:700px){
   .cv-abil{grid-template-columns:repeat(6,minmax(0,1fr))}

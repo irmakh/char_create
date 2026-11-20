@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 15:58
+// Written by Irmak Hakman — 2026-11-20 18:34
 // Creation wizard (level 1, 2024 rules). Each step offers only what the earlier choices, the campaign settings and
 // the allowed books permit; the server checks the finished draft again on save.
 
@@ -89,7 +89,7 @@
   }
 
   function stepBackground() {
-    return [el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(calc(230px*var(--fs,1)),1fr))' }, o.backgrounds.map((b) => opt(same(b, d.background), () => {
+    return [el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(min(100%, calc(230px*var(--fs,1))), 1fr))' }, o.backgrounds.map((b) => opt(same(b, d.background), () => {
       if (!same(b, d.background)) { d.background = { name: b.name, source: b.source }; d.abilities.bonus = {}; d.skills = (d.skills || []).filter((s) => !b.skills.includes(s)); d.bgPicks = { tools: [] }; d.featPicks = { ...(d.featPicks || {}), background: {} }; suggestBonus(); }
       render();
     }, el('span', { style: 'display:flex;justify-content:space-between;gap:8px' }, el('strong', null, b.name), el('span', { class: 'cc-chip ' + (b.homemade ? 'ok' : '') }, b.homemade ? 'Homemade' : b.source)),
@@ -267,7 +267,7 @@
 
   function stepEquipment() {
     const c = cls();
-    return [el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(calc(260px*var(--fs,1)),1fr))' },
+    return [el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(min(100%, calc(260px*var(--fs,1))), 1fr))' },
       opt(d.equipment === 'A', () => { d.equipment = 'A'; render(); }, el('strong', null, 'Starting gear'), el('small', null, (c && c.equipment) || 'Your class starting equipment, plus your background gear.')),
       opt(d.equipment === 'B', () => { d.equipment = 'B'; render(); }, el('strong', null, 'Gold'), el('small', null, 'Gold instead of the gear, to buy your own. The amount comes from the class and background.')))];
   }
@@ -354,8 +354,11 @@
   function go(i) {
     while (i > 0 && i < STEPS.length - 1 && skip(i)) i += i > step ? 1 : -1;
     step = Math.max(0, Math.min(STEPS.length - 1, i));
+    document.querySelector('.wz-side').classList.remove('open');
     render();
     $('main').focus();
+    // A new step starts at its top (on a phone the previous step was scrolled far down).
+    if ($('main').getBoundingClientRect().top < 0) $('prog').scrollIntoView({ block: 'start' });
   }
 
   function render() {
@@ -364,6 +367,18 @@
       type: 'button', class: i < step ? 'done' : null, 'aria-current': i === step ? 'step' : null, disabled: skip(i) ? true : null, onclick: () => go(i),
     }, el('span', { class: 'num' }, String(i + 1)), el('span', { class: 'lbl' }, name, el('small', null, n[i] || ' ')))));
     let next = step + 1; while (next < STEPS.length - 1 && skip(next)) next++;
+    // Phones: one line with the step and a thin progress bar; "All steps" opens the full list above.
+    const side = document.querySelector('.wz-side');
+    const open = side.classList.contains('open');
+    const so = [d.class && d.class.name, d.background && d.background.name, d.species && d.species.name].filter(Boolean);
+    $('prog').replaceChildren(...[
+      el('div', { class: 'wz-prog-row' },
+        el('strong', null, `Step ${step + 1} of ${STEPS.length} · ${STEPS[step]}`),
+        el('button', { type: 'button', class: 'lt-btn-quiet', 'aria-expanded': String(open), 'aria-controls': 'steps',
+          onclick: () => { side.classList.toggle('open'); render(); } }, open ? 'Hide steps' : 'All steps')),
+      el('div', { class: 'wz-bar', role: 'progressbar', 'aria-valuemin': '1', 'aria-valuemax': String(STEPS.length), 'aria-valuenow': String(step + 1), 'aria-label': 'Progress' },
+        STEPS.map((x, i) => el('span', { class: i < step ? 'd' : i === step ? 'c' : skip(i) ? 's' : null }))),
+      so.length ? el('div', { class: 'wz-so' }, so.map((x) => el('span', { class: 'cc-chip gold' }, x))) : null].filter(Boolean));
     $('main').replaceChildren(
       el('div', null, el('span', { class: 'cc-small cc-muted', style: 'font-weight:600' }, `Step ${step + 1} of ${STEPS.length}`), el('h2', null, STEPS[step]), el('p', { class: 'cc-muted', style: 'margin:0' }, HINTS[step])),
       ...RENDER[step]().filter(Boolean),

@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 16:16
+// Written by Irmak Hakman — 2026-11-20 18:34
 // Level up page: which class gains the level, hit points by the campaign rule, subclass, Ability Score Improvement
 // or a feat (book or homemade), and new spells. The server checks and applies it.
 
@@ -42,7 +42,7 @@
     const parts = [];
 
     parts.push(panel('1. Which class gains the level?',
-      el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(calc(240px*var(--fs,1)),1fr))' }, data.paths.map((p) => {
+      el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(min(100%, calc(240px*var(--fs,1))), 1fr))' }, data.paths.map((p) => {
         const b = opt(same(p, choice.class), () => { if (!p.ok) return; choice = { ...choice, class: { name: p.name, source: p.source }, subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] }, mcSkills: [], featSkills: [], expertise: [], fightingStyle: null, mastery: [], swap: {} }; for (const k in pickers) delete pickers[k]; render(); },
           el('strong', null, p.multiclass ? `${p.name} 1 (multiclass)` : `${p.name} ${p.newClassLevel}`),
           el('small', null, p.ok ? (p.multiclass ? 'Take level 1 of a new class.' : 'Keep going in your class.') : p.why));
@@ -193,7 +193,7 @@
         const featMode = o.boon || choice.asi.mode === 'feat';
         const items = [];
         if (o.asi) {
-          items.push(el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(calc(240px*var(--fs,1)),1fr))' },
+          items.push(el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(min(100%, calc(240px*var(--fs,1))), 1fr))' },
             opt(!featMode, () => { choice.asi = { mode: 'asi', increases: {} }; render(); }, el('strong', null, 'Ability Score Improvement'), el('small', null, '+2 to one score, or +1 to two. Max 20.')),
             data.settings.feats ? opt(featMode, () => { choice.asi = { mode: 'feat', feat: null }; render(); }, el('strong', null, 'Another feat'), el('small', null, 'A general feat you qualify for, from the books or your DM.'))
               : el('p', { class: 'cc-muted cc-small' }, 'Feats instead of the improvement are off in this campaign.')));
@@ -283,7 +283,7 @@
             ].filter(Boolean);
             pickers[pkKey] = window.CCSpellPicker({
               spells: list.filter((s) => !have.has(`${s.name}|${s.source}`) && groups.some((g) => g.test(s))),
-              groups, chosen: choice.spells,
+              groups, chosen: choice.spells, onChange: () => checkSoon(),
             });
           }
           parts.push(panel(title, pickers[pkKey].el));
@@ -291,11 +291,43 @@
       }
     }
 
-    parts.push(el('div', { class: 'cc-actions', style: 'justify-content:flex-end' },
-      el('a', { class: 'lt-btn', href: '/' }, 'Cancel'),
-      el('span', { class: 'cc-muted cc-small' }, 'Changes only Character Creator; char-sheet changes only when you press Send to char-sheet on the character’s View screen.'),
-      el('button', { type: 'button', class: 'lt-btn lt-btn-primary', disabled: o ? null : true, onclick: apply }, 'Apply level up')));
+    // The bar at the bottom of the screen: the result so far, what is still to choose, and Apply.
+    const hpText = !o ? '' : (data.settings.hpMethod === 'choose' ? choice.hpMethod : data.settings.hpMethod) === 'roll'
+      ? `HP rolled (d${o.hp.faces})` : `+${Math.max(1, o.hp.average + o.hp.conMod)} HP`;
+    parts.push(el('div', { class: 'cc-sticky', id: 'lu-bar' },
+      el('div', { class: 'cc-sum' },
+        el('strong', null, o ? `Level ${data.newTotal} · ${o.name} ${o.newClassLevel || ''} · ${hpText}`.replace(/ {2}/g, ' ') : `Level ${data.newTotal}`),
+        el('span', { id: 'lu-left', 'aria-live': 'polite' }, o ? 'Checking your choices…' : 'Choose the class that gains the level.')),
+      el('button', { type: 'button', id: 'lu-apply', class: 'lt-btn lt-btn-primary', disabled: true, onclick: apply }, 'Apply level up'),
+      el('span', { class: 'cc-small cc-muted', style: 'flex-basis:100%' }, 'Changes Character Creator only; Send puts it in char-sheet.')));
     $('body').replaceChildren(...parts.filter(Boolean));
+    if (o) checkSoon();
+  }
+
+  // Asks the server (preview: nothing is saved) whether the choices are complete, and shows what is missing.
+  let checkTimer = null;
+  let checkSeq = 0;
+  function checkSoon() {
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(async () => {
+      const seq = ++checkSeq;
+      const left = $('lu-left');
+      const btn = $('lu-apply');
+      if (!left || !btn) return;
+      try {
+        await api('POST', `/api/characters/${encodeURIComponent(id)}/levelup`, { ...choice, preview: true, from: data.character.derived.level });
+        if (seq !== checkSeq || !left.isConnected) return;
+        left.replaceChildren('Ready to apply.');
+        btn.disabled = applying;
+      } catch (err) {
+        if (seq !== checkSeq || !left.isConnected) return;
+        const errors = Array.isArray(err.errors) && err.errors.length ? err.errors : null;
+        if (!errors) { left.replaceChildren(''); btn.disabled = applying; return; }   // not a choice problem: Apply says why
+        left.replaceChildren(el('button', { type: 'button', onclick: () => showMsg($('msg'), errors.join(' '), 'err') },
+          `${errors.length} to choose: ${errors[0]}`));
+        btn.disabled = true;
+      }
+    }, 250);
   }
 
   let applying = false;
@@ -361,7 +393,7 @@
         return el('div', { class: 'cc-form-grid' },
           el('label', { class: 'cc-field' }, 'Class', cls), el('label', { class: 'cc-field' }, 'Class level', lvl), el('label', { class: 'cc-field' }, 'Subclass', sub));
       });
-      const abil = el('div', { class: 'cc-form-grid', style: 'grid-template-columns:repeat(auto-fill,minmax(calc(120px*var(--fs,1)),1fr))' }, AB.map((a) => {
+      const abil = el('div', { class: 'cc-form-grid', style: 'grid-template-columns:repeat(auto-fill,minmax(min(100%, calc(120px*var(--fs,1))), 1fr))' }, AB.map((a) => {
         const i = el('input', { type: 'number', min: '1', max: '30', value: String(scores[a]) });
         i.addEventListener('change', () => { scores[a] = Number(i.value) || 10; });
         return el('label', { class: 'cc-field' }, ABN[a], i);

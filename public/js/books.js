@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 15:58
+// Written by Irmak Hakman — 2026-11-20 18:34
 // Books: what is imported (every DM sees it), and, for the admin only, the 2024 books 5etools has now and import / remove.
 
 (function () {
@@ -87,7 +87,7 @@
     // Campaign settings which of them their campaign allows.
     isAdmin = !!user.admin;
     if (isAdmin) { $('dm-actions').hidden = false; $('check').addEventListener('click', check); }
-    else showMsg($('msg'), 'Only the admin imports and removes books (they are shared by every campaign). Choose which of them your campaign allows in Campaign settings.', '');
+    else showMsg($('msg'), 'Only the admin imports and removes books. Choose which ones your campaign allows in Campaign settings.', '');
     try { await loadImported(); } catch (err) { showMsg($('msg'), err.message, 'err'); }
   });
 })();

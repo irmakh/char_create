@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Written by Irmak Hakman — 2026-11-19 18:10 -->
+<!-- Written by Irmak Hakman — 2026-11-20 18:34 -->
 <html lang="en" class="lamplit" data-keep-template>
 <head>
 <meta charset="utf-8">
@@ -17,38 +17,39 @@
   <div class="cc-title">
     <div>
       <h1>Campaign settings</h1>
-      <p>Character-building rules for this campaign. They apply to new characters and the next level up.</p>
+      <p>Rules for building characters in this campaign: new characters and the next level up.</p>
     </div>
   </div>
   <div id="msg" class="cc-msg" role="status"></div>
 
   <section class="lt-panel cc-card" aria-labelledby="h-hp">
     <h2 id="h-hp">Hit points on level up</h2>
-    <div class="cc-pick" role="radiogroup" aria-labelledby="h-hp" id="hp"></div>
+    <div class="cc-choices" role="radiogroup" aria-labelledby="h-hp" id="hp"></div>
   </section>
 
   <section class="lt-panel cc-card" aria-labelledby="h-ab">
     <h2 id="h-ab">Ability score methods</h2>
-    <p class="cc-muted cc-small" style="margin:0">Players choose among the methods turned on here. Keep at least one on.</p>
-    <div class="cc-pick" id="methods"></div>
+    <p class="cc-muted cc-small" style="margin:0">Players choose among the methods turned on. Keep at least one.</p>
+    <div class="cc-choices" id="methods"></div>
   </section>
 
   <section class="lt-panel cc-card" aria-labelledby="h-opt">
     <h2 id="h-opt">Options</h2>
-    <div class="cc-pick" id="toggles"></div>
+    <div class="cc-choices" id="toggles"></div>
   </section>
 
   <section class="lt-panel cc-card" aria-labelledby="h-books">
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s2);align-items:baseline">
       <h2 id="h-books">Allowed books</h2>
-      <a href="/books" class="cc-small">Import more books</a>
+      <a href="/books" class="cc-small">See books</a>
     </div>
-    <p class="cc-muted cc-small" style="margin:0">Only books already imported into Character Creator are listed.</p>
-    <div class="cc-pick" id="books"></div>
+    <p class="cc-muted cc-small" style="margin:0">Books the admin has imported.</p>
+    <div class="cc-choices" id="books"></div>
   </section>
 
-  <div class="cc-actions" style="justify-content:flex-end">
-    <a class="lt-btn" href="/">Cancel</a>
+  <div class="cc-sticky" id="savebar" hidden>
+    <div class="cc-sum"><strong id="changed">Not saved</strong></div>
+    <button type="button" id="undo" class="lt-btn">Undo</button>
     <button type="button" id="save" class="lt-btn lt-btn-primary">Save settings</button>
   </div>
 </main>
