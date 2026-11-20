@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 14:22
+// Written by Irmak Hakman — 2026-11-20 14:23
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
@@ -77,9 +77,9 @@ describe('sync from char-sheet before anything', () => {
     expect(c.sync.conflict).toBe(true);
     expect(c.status).toBe('changed');
     expect((await request(app).get('/api/characters/ch1').set('Cookie', dm)).body.character.derived.level).toBe(2);
-    // A send then writes cc's level up; the damage taken in char-sheet stays (1 HP, plus the 6 the level up gained).
+    // A send then writes cc's level up; current HP (the damage taken in char-sheet) stays as it is.
     await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
-    expect(sheet()).toMatchObject({ level: '2', hpmax: '14', hpcur: '7' });
+    expect(sheet()).toMatchObject({ level: '2', hpmax: '14', hpcur: '1' });
   });
 
   it('writes the proficiency bonus as a plain number on creation, and fills it in on a level up', async () => {
@@ -161,8 +161,9 @@ describe('sends write only the changed keys', () => {
     await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
     await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
     const keys = cs.state.patches.flat();
-    expect(keys).toEqual(expect.arrayContaining(['level', 'hpmax', 'hpcur']));   // current HP rises with the gain
+    expect(keys).toEqual(expect.arrayContaining(['level', 'hpmax']));
+    expect(keys).not.toContain('hpcur');   // current HP is char-sheet's: never written
     expect(keys).not.toContain('str');
-    expect(sheet()).toMatchObject({ level: '2', hpcur: '9' });
+    expect(sheet()).toMatchObject({ level: '2', hpcur: '3' });
   });
 });
