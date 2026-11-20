@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 14:20
+// Written by Irmak Hakman — 2026-11-20 14:22
 // cc character ⇄ char-sheet sheet. char-sheet stores one flat object of mostly string values keyed by the sheet's
 // data-keys (context/charsheet_api_requests.md). cc writes only the keys it manages and keeps every other key
 // (items, coins, roll history, …) as char-sheet has it.
@@ -395,8 +395,18 @@ export function makeSame(sheet, ch, spellObjects = []) {
   const preparedSet = new Set([...(ch.spells.prepared || []), ...(ch.spells.granted || [])].map((x) => `${x.name}|${x.source}`));
   const added = spellObjects.filter((o) => want2.has(o.name.toLowerCase()) && !keptNames.has(o.name.toLowerCase())).map((o) => spellFor(ch, o, preparedSet));
   if (diff.some((d) => d.key === '_spells')) s._spells = JSON.stringify([...kept, ...added]);
+  // Current HP follows a change of max HP (a level up's gain is gained now too; never above the new max), so the
+  // sheet shows the same HP as cc afterwards. Untouched when max HP does not change.
+  const changes = diff.map((d) => `${d.label}: ${d.sheet} → ${d.cc}`);
+  const oldMax = Number(String((sheet || {}).hpmax ?? '').trim());
+  const newMax = Number(s.hpmax);
+  const cur = Number(String(s.hpcur ?? '').trim());
   if (!String(s.hpcur ?? '').trim()) s.hpcur = s.hpmax;
-  return { sheet: s, changes: diff.map((d) => `${d.label}: ${d.sheet} → ${d.cc}`) };
+  else if (Number.isFinite(cur) && Number.isFinite(newMax) && String((sheet || {}).hpmax ?? '').trim() !== '' && Number.isFinite(oldMax) && newMax !== oldMax) {
+    const next = Math.max(0, Math.min(newMax, cur + Math.max(0, newMax - oldMax)));
+    if (next !== cur) { s.hpcur = String(next); changes.push(`Current HP: ${cur} → ${next}`); }
+  }
+  return { sheet: s, changes };
 }
 
 // Spells in next that prev did not have (cantrips, prepared and known lists).

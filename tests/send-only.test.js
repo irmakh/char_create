@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 14:20
+// Written by Irmak Hakman — 2026-11-20 14:22
 // char-sheet changes only with the Send to char-sheet button: building, levelling up, restoring and importing change
 // cc's copy alone. Each character records when it was last sent and last downloaded. The character screen reads the
 // whole character (now, or a version) without changing anything.
@@ -76,6 +76,14 @@ describe('send only with the button', () => {
     expect(ch.data.hpmax).toBe('14');
     const after = await card(app, dm);
     expect(after).toMatchObject({ status: 'synced', differences: 0 });
+    // A level up's HP gain is gained now too: current HP goes up with max HP.
+    ch.data = { ...ch.data, hpcur: '9' };
+    await request(app).get('/api/characters').set('Cookie', dm);   // sync in
+    expect((await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W, subclass: { name: 'Evoker', source: 'XPHB' } })).status).toBe(200);
+    const pv = await request(app).post('/api/characters/ch1/push').set('Cookie', dm).send({ preview: true });
+    expect(pv.body.changes).toEqual(expect.arrayContaining(['Max HP: 14 → 20', 'Current HP: 9 → 15']));
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    expect(ch.data).toMatchObject({ hpmax: '20', hpcur: '15' });
     // A value char-sheet changed that cc does not take on its own still counts: shown as Different, not In sync.
     ch.data = { ...ch.data, 'sk-0': '+9' };
     db.prepare("UPDATE characters SET synced_sheet_hash = 'x'").run();

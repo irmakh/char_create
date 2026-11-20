@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 14:20
+// Written by Irmak Hakman — 2026-11-20 14:22
 // Character screen: the whole character, now or as a backup saved it (Character Creator's copy, the char-sheet sheet
 // and the pictures), with the one Send to char-sheet button and the Backups section (backups, backup files).
 
@@ -84,7 +84,8 @@
   }
 
   // ── Character Creator's copy; `sent` = the copy char-sheet last had (changed values are marked against it) ──
-  function ccPart(c, sent) {
+  // `sheet`: the char-sheet sheet of the same moment, for current HP (it changes in play, so it is char-sheet's).
+  function ccPart(c, sent, sheet) {
     if (!c) return [el('p', { class: 'cc-muted', style: 'margin:0' }, 'Character Creator had no copy of this character.')];
     const d = c.derived || {};
     const ab = c.abilities || {};
@@ -113,7 +114,9 @@
       ]),
       tiles(
         tile('Level', d.level, null, sd ? was(d.level, sd.level) : undefined),
-        tile('Max HP', d.hpMax, null, sd ? was(d.hpMax, sd.hpMax) : undefined),
+        sheet && has(sheet.hpcur)
+          ? tile('Hit points', `${sheet.hpcur}/${has(d.hpMax) ? d.hpMax : '–'}`, has(sheet.hptemp) && Number(sheet.hptemp) ? `+${sheet.hptemp} temp` : 'current / max', sd && String(d.hpMax) !== String(sd.hpMax) ? `max ${sd.hpMax}` : undefined)
+          : tile('Max HP', d.hpMax, null, sd ? was(d.hpMax, sd.hpMax) : undefined),
         tile('Proficiency', has(d.proficiencyBonus) ? sg(pb) : '', null, sd ? was(d.proficiencyBonus, sd.proficiencyBonus) : undefined),
         tile('Speed', has(d.speed) ? `${d.speed} ft` : ''),
         tile('Initiative', has(d.initiative) ? sg(Number(d.initiative)) : '', null, sd ? was(d.initiative, sd.initiative) : undefined),
@@ -229,7 +232,7 @@
 
     // Tabs: one part at a time keeps a long character readable.
     const parts = {
-      cc: ['Character Creator', () => ccPart(v.character, v.changes && v.changes.sent)],
+      cc: ['Character Creator', () => ccPart(v.character, v.changes && v.changes.sent, v.sheet)],
       sheet: ['char-sheet sheet', () => sheetPart(v.sheet, v.sheetError)],
       pics: [`Pictures${v.pictures ? ` (${v.pictures.length})` : ''}`, () => picturesPart(v.pictures)],
     };
