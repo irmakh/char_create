@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 18:34
+// Written by Irmak Hakman — 2026-11-20 18:56
 // Character screen: the whole character, now or as a backup saved it, in tabs (Character Creator's copy, the
 // char-sheet sheet, Backups with backup files, and the pictures shown from char-sheet). Send to char-sheet is the
 // changes panel's button and the button at the end of the sticky tab bar; both open the same confirmation window.
@@ -250,6 +250,11 @@
     document.title = `${name} · Character Creator`;
     const hdrTitle = document.querySelector('.cc-hdr-title');
     if (hdrTitle) hdrTitle.textContent = name;
+    // Phones: Print is in the account menu (the tab bar has no room for it there).
+    const menu = document.getElementById('cc-menu');
+    if (menu && !versionId && !document.getElementById('cc-menu-print')) {
+      menu.insertBefore(el('a', { id: 'cc-menu-print', role: 'menuitem', class: 'lt-btn', href: `/print?id=${q}`, target: '_blank', rel: 'noopener' }, 'Print this character'), menu.lastElementChild);
+    }
     shownName = name;
     const portrait = (v.pictures || []).find((p) => p.isPortrait && p.url);
     const [label, kind] = STATUS[v.status] || ['', ''];

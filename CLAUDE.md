@@ -95,7 +95,7 @@ The solution:
 
 * `project.md`: everything decided so far and every open question, with status tags
 * `charsheet_api_requests.md`: char-sheet API changes cc needs (the user makes them in char-sheet)
-* `deploy.md`: production on the char-sheet server (https://cc.kimse.me:8443), upload tool, the user's server steps
+* `deploy.md`: production on the char-sheet server (https://cc.kimse.me behind Caddy), upload tool, the user's server steps
 * `roadmap.md`: milestones and what is next
 * (planned: `architecture.md` once the stack details are chosen, `rules_5e.md` for the rules the app implements)
 
@@ -156,11 +156,10 @@ Document Claude-specific mistakes here (not script bugs; those go in goals):
 
 ### **6a. Release Process**
 
-No app code exists yet. Once it does:
-
+* Release only when the user asks (their go covers that release, not later changes); until then changes stay uncommitted with "(not released yet)" changelog entries
 * Every release bumps `version` (semver) in `args/app.yaml` and adds a dated `CHANGELOG.md` entry; the app reads the version from `args/app.yaml`, never hard-coded
 * A release that changes what a user sees always leaves a `CHANGELOG.md` entry
-* Deployment is decided later (local only for now)
+* Steps: tests pass → commit (local, never push) → `tools/deploy/upload.sh` (uploads the commit) → restart cc in its `cc` screen (only when the user asks for it; other server commands stay the user's) and check `https://cc.kimse.me/api/health` shows the new version (`context/deploy.md`)
 
 ---
 

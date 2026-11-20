@@ -2,6 +2,10 @@
 
 All releases, newest first. Each entry is dated and numbered by `version` in `args/app.yaml`.
 
+## 0.2.2 (2026-11-20)
+
+- Print is back on phones: on the character screen it is in the account menu (the round button at the top right).
+
 ## 0.2.1 (2026-11-20)
 
 - Confirming a character downloaded from char-sheet (before its first level up) now includes the species: choose the lineage (the sheet's, such as "Elf (Wood Elf)", is preselected and its wording kept) and check the speed (the sheet's, or the lineage's own, such as 35 ft for a Wood Elf). A species with lineages needs one chosen before confirming.
