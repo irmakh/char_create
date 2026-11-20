@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 09:57
+// Written by Irmak Hakman — 2026-11-20 13:53
 // Live sync with char-sheet. The cc server keeps one websocket open to char-sheet's /ws for every campaign that has
 // someone signed in to cc (it signs the socket in with one of their char-sheet tokens, the DM's when there is one).
 // char-sheet announces every character change on it ({ event: 'characters', data: { action, id, keys } }); cc then
@@ -134,6 +134,17 @@ export function createLiveHub({ db, charsheetUrl, connect = defaultConnect, log 
       for (const t of timers) clearInterval(t);
       for (const entry of sockets.values()) { entry.closing = true; try { entry.ws.close(); } catch { /* gone */ } }
       sockets.clear();
+    },
+    // The admin closed logins to this campaign: every open page except the admin's is told and its stream ended.
+    closeCampaign(campaignId) {
+      const set = browsers.get(String(campaignId));
+      for (const b of [...(set || [])]) {
+        if (b.user.admin) continue;
+        send(b.res, { type: 'closed' });
+        try { b.res.end(); } catch { /* gone */ }
+        set.delete(b);
+      }
+      reconcile();
     },
     reconcile,
     // For tests and the status line.

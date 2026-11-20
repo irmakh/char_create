@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 09:57
+// Written by Irmak Hakman — 2026-11-20 13:53
 // Shared page code: the API helper, the signed-in user, and the header (brand, menu by role, theme button slot,
 // who is signed in). Each page calls CC.page({ active }) and gets the user back, or is sent to the sign-in page.
 
@@ -18,8 +18,8 @@
       const err = new Error((data && data.error) || `Request failed (${res.status})`);
       err.status = res.status;
       err.code = data && data.code;
-      if (res.status === 401 && err.code === 'SIGNED_OUT' && !location.pathname.startsWith('/login')) {
-        location.href = '/login';
+      if (res.status === 401 && (err.code === 'SIGNED_OUT' || err.code === 'CAMPAIGN_CLOSED') && !location.pathname.startsWith('/login')) {
+        location.href = err.code === 'CAMPAIGN_CLOSED' ? '/login?closed=1' : '/login';
       }
       throw err;
     }
@@ -42,9 +42,10 @@
     // Players see only their characters; books, homemade content and settings are the DM's.
     const links = [['characters', '/', 'Characters']];
     if (user.role === 'dm') links.push(['books', '/books', 'Books'], ['homemade', '/homemade', 'Homemade'], ['settings', '/settings', 'Campaign settings']);
+    if (user.admin) links.push(['admin', '/admin', 'Campaign logins']);
     const nav = el('nav', { class: 'cc-nav', 'aria-label': 'Main' },
       links.map(([id, href, label]) => el('a', { href, 'aria-current': id === active ? 'page' : null }, label)));
-    const who = user.role === 'dm' ? 'DM' : (user.characterName || 'Player');
+    const who = user.admin ? 'Admin' : user.role === 'dm' ? 'DM' : (user.characterName || 'Player');
     const signOut = el('button', { type: 'button', class: 'lt-btn-quiet', onclick: async () => { await api('POST', '/api/auth/logout'); location.href = '/login'; } }, 'Sign out');
     const brand = el('a', { class: 'cc-brand', href: '/' });
     brand.innerHTML = ICON;
@@ -53,13 +54,13 @@
       el('span', { 'data-tpl-slot': true }),
       el('span', { class: 'cc-who' },
         el('span', { class: 'cc-ring', 'aria-hidden': 'true' }, who.slice(0, 1).toUpperCase()),
-        el('span', null, who, el('small', null, `${user.role === 'dm' ? 'DM' : 'Player'} · ${user.campaignName || 'campaign'}`))),
+        el('span', null, who, el('small', null, `${user.admin ? 'Admin' : user.role === 'dm' ? 'DM' : 'Player'} · ${user.campaignName || 'campaign'}${user.campaignClosed ? ' · logins closed' : ''}`))),
       signOut);
   }
 
   async function page({ active }) {
     let me;
-    try { me = await api('GET', '/api/auth/me'); } catch { location.href = '/login'; return null; }
+    try { me = await api('GET', '/api/auth/me'); } catch (err) { location.href = err.code === 'CAMPAIGN_CLOSED' ? '/login?closed=1' : '/login'; return null; }
     document.body.prepend(header(me.user, active));
     if (window.RpgTemplate) window.RpgTemplate.remount();
     listen();
@@ -76,6 +77,8 @@
     es.addEventListener('cc', (e) => {
       let ev;
       try { ev = JSON.parse(e.data); } catch { return; }
+      // The admin closed logins to this campaign: this session has ended.
+      if (ev.type === 'closed') { es.close(); location.href = '/login?closed=1'; return; }
       if (typeof window.CC.onLive === 'function') { window.CC.onLive(ev); return; }
       const here = new URLSearchParams(location.search).get('id');
       if (ev.type === 'character' && here && String(ev.id) === here) liveNotice(ev);

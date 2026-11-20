@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 12:29
+// Written by Irmak Hakman — 2026-11-20 13:53
 // The app database (SQLite via better-sqlite3). Schema changes are numbered migrations: append a new entry to
 // MIGRATIONS, never edit one that has shipped. user_version records how far a database has been migrated.
 
@@ -135,6 +135,14 @@ const MIGRATIONS = [
     downloaded_how = (SELECT CASE v.reason WHEN 'Before syncing from char-sheet' THEN 'auto' ELSE 'button' END FROM character_versions v
       WHERE v.campaign_id = characters.campaign_id AND v.charsheet_id = characters.charsheet_id
       AND v.reason IN ('Before downloading from char-sheet', 'Before syncing from char-sheet') ORDER BY v.id DESC LIMIT 1);
+  `,
+  // 8: the admin (char-sheet's super-admin) can close logins to a campaign: only the admin can sign in to it then.
+  `
+  CREATE TABLE campaign_access (
+    campaign_id TEXT PRIMARY KEY,
+    closed INTEGER NOT NULL DEFAULT 0,
+    changed_at TEXT
+  );
   `,
 ];
 

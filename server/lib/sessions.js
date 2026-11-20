@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 16:30
+// Written by Irmak Hakman — 2026-11-20 13:53
 // cc sessions: a random id in an HttpOnly cookie points at a row holding who is signed in and their char-sheet
 // token. The char-sheet token never goes to the browser.
 
@@ -39,6 +39,25 @@ export function createSessionStore(db, now = () => Date.now()) {
       return { id, user: JSON.parse(row.user_json), csToken: row.cs_token };
     },
     destroy(id) { remove.run(id); },
+    // campaignId → number of people signed in to it now (the admin excepted).
+    countByCampaign() {
+      const out = new Map();
+      for (const r of db.prepare('SELECT user_json FROM sessions WHERE expires_at > ?').all(new Date(now()).toISOString())) {
+        const u = JSON.parse(r.user_json);
+        if (!u.admin) out.set(String(u.campaignId), (out.get(String(u.campaignId)) || 0) + 1);
+      }
+      return out;
+    },
+    // The admin moved to another campaign: the same session, a new campaign.
+    update(id, user) { db.prepare('UPDATE sessions SET user_json = ? WHERE id = ?').run(JSON.stringify(user), id); },
+    // Everyone signed in to a campaign except the admin ({ id, user, csToken }). When the admin closes it, their
+    // char-sheet sessions are ended at once and closedOut() ends their cc sessions at their next request, telling
+    // them why.
+    inCampaign(campaignId) {
+      return db.prepare('SELECT id, user_json, cs_token FROM sessions WHERE expires_at > ?').all(new Date(now()).toISOString())
+        .map((r) => ({ id: r.id, user: JSON.parse(r.user_json), csToken: r.cs_token }))
+        .filter((s) => String(s.user.campaignId) === String(campaignId) && !s.user.admin);
+    },
   };
 }
 
@@ -61,13 +80,37 @@ export function clearSessionCookie(res) {
   res.clearCookie(COOKIE, { path: '/', secure: secure(res) });
 }
 
+// Signed out because the admin closed logins to the campaign (closedOut middleware), or simply not signed in.
+const signedOut = (req, res) => (req.closedOut
+  ? res.status(401).json({ error: 'The admin has closed logins to this campaign. Only the admin can sign in to it now.', code: 'CAMPAIGN_CLOSED' })
+  : res.status(401).json({ error: 'Please sign in', code: 'SIGNED_OUT' }));
+
 export function requireSignIn(req, res, next) {
-  if (!req.session) return res.status(401).json({ error: 'Please sign in', code: 'SIGNED_OUT' });
+  if (!req.session) return signedOut(req, res);
   next();
 }
 
+export function requireAdmin(req, res, next) {
+  if (!req.session) return signedOut(req, res);
+  if (!req.session.user.admin) return res.status(403).json({ error: 'Only the admin can do this', code: 'ADMIN_ONLY' });
+  next();
+}
+
+// A session in a campaign the admin has closed (the admin's own excepted) ends at its next request.
+export function closedOut(store, access) {
+  return (req, res, next) => {
+    if (req.session && !req.session.user.admin && access.isClosed(req.session.user.campaignId)) {
+      store.destroy(req.session.id);
+      req.session = null;
+      req.closedOut = true;
+      clearSessionCookie(res);
+    }
+    next();
+  };
+}
+
 export function requireDm(req, res, next) {
-  if (!req.session) return res.status(401).json({ error: 'Please sign in', code: 'SIGNED_OUT' });
+  if (!req.session) return signedOut(req, res);
   if (req.session.user.role !== 'dm') return res.status(403).json({ error: 'Only the DM can do this', code: 'DM_ONLY' });
   next();
 }

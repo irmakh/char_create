@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:42
+// Written by Irmak Hakman — 2026-11-20 13:53
 // Character screen: the whole character, now or as a backup saved it (Character Creator's copy, the char-sheet sheet
 // and the pictures), with the one Send to char-sheet button and the Backups section (backups, backup files).
 
@@ -20,53 +20,120 @@
   const when = (iso) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   const STATUS = { synced: ['In sync with char-sheet', 'ok'], changed: ['Changed here · not sent yet', 'gold'], empty: ['Not in Character Creator yet', ''] };
 
-  const kv = (pairs) => el('div', { class: 'cv-kv' }, pairs.filter((p) => p && has(p[1])).map(([k, v]) => el('div', null, el('span', null, k), el('strong', null, String(v)))));
-  const sec = (title, ...kids) => el('section', { class: 'lt-panel cv-sec' }, el('h2', null, title), ...kids);
-  const sub = (title, ...kids) => el('div', { class: 'cv-sec' }, el('h3', null, title), ...kids);
-  const list = (items) => (items.length ? el('ul', { class: 'cv-list' }, items.map((x) => el('li', null, x))) : el('p', { class: 'cc-muted', style: 'margin:0' }, 'none'));
-  const table = (head, rows) => el('div', { class: 'cv-scroll' }, el('table', { class: 'cv-table' },
-    el('thead', null, el('tr', null, head.map((h) => el('th', null, h)))),
-    el('tbody', null, rows.map((r) => el('tr', null, r.map((c, i) => el('td', null, i === 0 ? el('strong', null, String(c)) : c)))))));
+  // ── Building blocks (phone first: tiles and stacked rows instead of wide tables) ──
+  const kv = (pairs) => {
+    const shown = pairs.filter((p) => p && has(p[1]));
+    return shown.length ? el('div', { class: 'cv-kv' }, shown.map(([k, v]) => el('div', null, el('span', null, k), el('strong', null, String(v))))) : null;
+  };
+  const sub = (title, ...kids) => el('div', { class: 'cv-sub' }, el('h3', null, title), ...kids);
+  const none = () => el('p', { class: 'cc-muted', style: 'margin:0' }, 'none');
   const ref = (x) => (x ? `${x.name}${x.source ? ` (${x.source})` : ''}` : '–');
+  const NEW = () => el('span', { class: 'cv-new' }, 'not sent');
+  // A stat tile; `was` (a value from the copy char-sheet last had) marks it as changed.
+  const tile = (label, value, small, was) => el('div', { class: 'cv-tile' + (was !== undefined ? ' chg' : '') },
+    el('span', { class: 'k' }, label), el('strong', { class: 'v' }, has(value) ? String(value) : '–'),
+    small ? el('span', { class: 's' }, small) : null,
+    was !== undefined ? el('span', { class: 'was' }, `was ${was}`) : null);
+  const tiles = (...t) => el('div', { class: 'cv-tiles' }, t.filter(Boolean));
+  // Six ability tiles: score, modifier and saving throw (● proficient).
+  function abilities(get, saveOf, wasOf) {
+    return el('div', { class: 'cv-abil' }, AB.map((a) => {
+      const sc = get(a);
+      const was = wasOf ? wasOf(a) : undefined;
+      const save = saveOf(a);
+      return el('div', { class: 'cv-tile' + (was !== undefined ? ' chg' : '') },
+        el('span', { class: 'k' }, a.toUpperCase()),
+        el('strong', { class: 'v' }, has(sc) ? String(sc) : '–'),
+        el('span', { class: 's' }, has(sc) ? sg(mod(sc)) : ''),
+        save ? el('span', { class: 'save' + (save.prof ? ' prof' : '') }, `Save ${save.value}`) : null,
+        was !== undefined ? el('span', { class: 'was' }, `was ${was}`) : null);
+    }));
+  }
+  // Chips (skills, spells); `isNew(x)` marks the ones char-sheet does not have yet.
+  const chips = (items, label, isNew) => (items.length
+    ? el('div', { class: 'cv-chips' }, items.map((x) => el('span', { class: 'cv-chipx' + (isNew && isNew(x) ? ' chg' : '') }, label ? label(x) : x)))
+    : none());
+  // Stacked rows: [{ title, meta, isNew }].
+  const rows = (items) => (items.length
+    ? el('div', { class: 'cv-rows' }, items.map((x) => el('div', { class: 'cv-row' + (x.isNew ? ' chg' : '') },
+      el('div', null, el('strong', null, x.title), x.isNew ? NEW() : null), x.meta ? el('span', { class: 'cc-small cc-muted' }, x.meta) : null)))
+    : none());
+  const text = (t) => el('p', { class: 'cv-text' }, t);
+  const byLevel = (a, b) => (a === 'Cantrips' ? -1 : b === 'Cantrips' ? 1 : a.localeCompare(b, undefined, { numeric: true }));
 
-  // ── Character Creator's copy ──
-  function ccPart(c) {
+  // ── What changed and is not on char-sheet yet (now only) ──
+  function changesPanel(v) {
+    const ch = v.changes;
+    if (versionId || !ch) return null;
+    const list = ch.rows.map((r) => el('li', null,
+      el('span', { class: 'lbl' }, r.label),
+      r.before ? el('span', null, el('s', { class: 'cc-muted' }, r.before), ' → ', el('strong', null, r.after)) : el('strong', null, `+ ${r.after}`)));
+    return el('section', { class: 'lt-panel cv-sec cv-changes', 'aria-labelledby': 'cv-chg-h' },
+      el('h2', { id: 'cv-chg-h' }, ch.never ? 'Not on char-sheet yet' : `Not sent to char-sheet yet${ch.rows.length ? ` (${ch.rows.length})` : ''}`),
+      ch.never ? el('p', { style: 'margin:0' }, 'This character has not been sent to char-sheet (or downloaded from it) yet: Send to char-sheet puts the whole character there.')
+        : list.length ? el('ul', { class: 'cv-chg-list' }, list)
+          : el('p', { style: 'margin:0' }, 'Changed here since char-sheet last matched it.'),
+      !ch.never && list.length ? el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, 'Changed values are marked in the Character Creator tab.') : null,
+      ch.sendError ? el('p', { class: 'cc-msg err', style: 'margin:0' }, ch.sendError) : null,
+      ch.send && ch.send.length ? el('details', { class: 'cv-more' }, el('summary', null, 'What Send to char-sheet will write'), el('ul', { class: 'cv-list' }, ch.send.map((x) => el('li', null, x)))) : null,
+      el('div', { class: 'cc-actions' }, el('a', { class: 'lt-btn lt-btn-primary', href: '#send' }, 'Go to Send to char-sheet')));
+  }
+
+  // ── Character Creator's copy; `sent` = the copy char-sheet last had (changed values are marked against it) ──
+  function ccPart(c, sent) {
     if (!c) return [el('p', { class: 'cc-muted', style: 'margin:0' }, 'Character Creator had no copy of this character.')];
     const d = c.derived || {};
     const ab = c.abilities || {};
+    const sd = sent ? sent.derived || {} : null;
+    const was = (now, then) => (sent && String(now ?? '') !== String(then ?? '') ? (has(then) ? String(then) : '–') : undefined);
     const saves = new Set(c.saves || []);
+    const pb = Number(d.proficiencyBonus) || 0;
     const sp = c.spells || {};
-    const spellRows = [
-      ...(sp.cantrips || []).map((s) => [s.name, 'cantrip', s.source || '', 'class']),
-      ...(sp.prepared || []).map((s) => [s.name, s.level !== undefined ? String(s.level) : '', s.source || '', 'prepared']),
-      ...(sp.known || []).map((s) => [s.name, s.level !== undefined ? String(s.level) : '', s.source || '', 'known']),
-      ...(sp.granted || []).map((s) => [s.name, s.level === 0 ? 'cantrip' : s.level !== undefined && s.level !== null ? String(s.level) : '', s.source || '', `always prepared${s.from ? ` · ${s.from}` : ''}`]),
-    ];
+    const isNewBy = (f, key) => { if (!sent) return () => false; const had = new Set(f(sent)); return (x) => !had.has(key(x)); };
+    const spellNames = (x) => [...(x.spells?.cantrips || []), ...(x.spells?.prepared || []), ...(x.spells?.known || []), ...(x.spells?.granted || [])].map((s) => s.name);
+    const newSpell = isNewBy(spellNames, (s) => s.name);
+    const featKey = (f) => `${f.name}|${f.from || ''}`;
+    const newFeat = isNewBy((x) => (x.feats || []).map(featKey), featKey);
+    const newFeature = isNewBy((x) => x.derived?.features || [], (f) => f);
+    const newSkill = isNewBy((x) => x.skills || [], (s) => s);
+    const exp = new Set(c.expertise || []);
+    const lvl = (s) => (s.level === 0 ? 'Cantrips' : has(s.level) ? `Level ${s.level}` : 'Spells');
+    const groups = {};
+    for (const s of [...(sp.cantrips || []).map((x) => ({ ...x, level: 0 })), ...(sp.prepared || []), ...(sp.known || [])]) (groups[lvl(s)] ||= []).push(s);
     const details = c.details || {};
     return [
       kv([
-        ['Level', d.level], ['Classes', (c.classes || []).map((k) => `${k.name} ${k.level}${k.subclass ? ` (${k.subclass.name})` : ''}`).join(' / ')],
+        ['Classes', (c.classes || []).map((k) => `${k.name} ${k.level}${k.subclass ? ` (${k.subclass.name})` : ''}`).join(' / ')],
         ['Species', c.species ? `${c.species.name}${c.species.version ? ` (${c.species.version})` : ''}` : ''], ['Background', c.background ? c.background.name : ''],
-        ['Max HP', d.hpMax], ['Proficiency bonus', has(d.proficiencyBonus) ? sg(Number(d.proficiencyBonus)) : ''], ['Speed', has(d.speed) ? `${d.speed} ft` : ''],
-        ['Initiative', has(d.initiative) ? sg(Number(d.initiative)) : ''], ['Hit dice', d.hitDice], ['Ability scores by', { standardArray: 'Standard array', pointBuy: 'Point buy', rolled: 'Rolled' }[ab.method] || ab.method],
         ['Alignment', details.alignment], ['Languages', details.languages],
       ]),
-      ab.scores ? sub('Ability scores', table(['Ability', 'Base', 'Bonus', 'Score', 'Modifier', 'Saving throw'],
-        AB.map((a) => [ABN[a], ab.base && has(ab.base[a]) ? String(ab.base[a]) : '–', ab.bonus && ab.bonus[a] ? sg(ab.bonus[a]) : '–', String(ab.scores[a]), sg(mod(ab.scores[a])),
-          saves.has(a) ? `${sg(mod(ab.scores[a]) + (Number(d.proficiencyBonus) || 0))} (proficient)` : sg(mod(ab.scores[a]))]))) : null,
-      sub('Proficiencies', kv([
-        ['Skills', (c.skills || []).join(', ') || 'none'], ['Expertise', (c.expertise || []).join(', ')], ['Armor', (d.armor || []).join(', ')],
-        ['Weapons', (d.weapons || []).join(', ')], ['Tools', d.tool], ['Species traits', (d.traits || []).join(', ')],
-      ])),
-      sub('Feats', list((c.feats || []).map((f) => `${ref(f)}${f.from ? ` · ${f.from}` : ''}`))),
-      sub('Features', list(d.features || [])),
-      sub(`Spells${sp.ability ? ` (spellcasting ability ${ABN[sp.ability] || String(sp.ability).toUpperCase()})` : ''}`,
-        spellRows.length ? table(['Spell', 'Level', 'Book', 'How'], spellRows) : el('p', { class: 'cc-muted', style: 'margin:0' }, 'none')),
-      (c.levelLog || []).length ? sub('Level ups', table(['Level', 'Class', 'Hit points', 'Subclass', 'Feats'], c.levelLog.map((l) => [String(l.level), `${l.class} ${l.classLevel}`,
-        l.hp ? `+${l.hp.gain}${l.hp.method ? ` (${l.hp.method}${l.hp.rolled ? `, rolled ${l.hp.rolled}` : ''})` : ''}` : '–', l.subclass || '–', (l.feats || []).join(', ') || '–']))) : null,
-      c.equipment ? sub('Starting equipment', el('p', { style: 'margin:0' }, `Option ${c.equipment}`)) : null,
-      details.appearance ? sub('Appearance', el('p', { class: 'cv-text' }, details.appearance)) : null,
-      details.backstory ? sub('Backstory', el('p', { class: 'cv-text' }, details.backstory)) : null,
+      tiles(
+        tile('Level', d.level, null, sd ? was(d.level, sd.level) : undefined),
+        tile('Max HP', d.hpMax, null, sd ? was(d.hpMax, sd.hpMax) : undefined),
+        tile('Proficiency', has(d.proficiencyBonus) ? sg(pb) : '', null, sd ? was(d.proficiencyBonus, sd.proficiencyBonus) : undefined),
+        tile('Speed', has(d.speed) ? `${d.speed} ft` : ''),
+        tile('Initiative', has(d.initiative) ? sg(Number(d.initiative)) : '', null, sd ? was(d.initiative, sd.initiative) : undefined),
+        tile('Hit dice', d.hitDice, null, sd ? was(d.hitDice, sd.hitDice) : undefined)),
+      ab.scores ? sub('Ability scores',
+        abilities((a) => ab.scores[a], (a) => ({ value: sg(mod(ab.scores[a]) + (saves.has(a) ? pb : 0)), prof: saves.has(a) }),
+          sent && sent.abilities ? (a) => was(ab.scores[a], sent.abilities.scores[a]) : null),
+        el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, `● = proficient saving throw${ab.method ? ` · scores by ${{ standardArray: 'standard array', pointBuy: 'point buy', rolled: 'rolling' }[ab.method] || ab.method}` : ''}`)) : null,
+      sub('Skills', chips(c.skills || [], (s) => `${s}${exp.has(s) ? ' · expertise' : ''}`, newSkill)),
+      sub('Proficiencies', kv([['Armor', (d.armor || []).join(', ')], ['Weapons', (d.weapons || []).join(', ')], ['Tools', d.tool], ['Species traits', (d.traits || []).join(', ')]]) || none()),
+      sub('Feats', rows((c.feats || []).map((f) => ({ title: ref(f), meta: f.from, isNew: newFeat(f) })))),
+      sub('Features', rows((d.features || []).map((f) => ({ title: f, isNew: newFeature(f) })))),
+      sub(`Spells${sp.ability ? ` · ${ABN[sp.ability] || String(sp.ability).toUpperCase()}` : ''}`,
+        ...Object.keys(groups).sort(byLevel).map((g) => el('div', { class: 'cv-sgroup' }, el('span', { class: 'cc-small cc-muted' }, g), chips(groups[g], (s) => s.name, newSpell))),
+        (sp.granted || []).length ? el('div', { class: 'cv-sgroup' }, el('span', { class: 'cc-small cc-muted' }, 'Always prepared'), chips(sp.granted, (s) => `${s.name}${s.from ? ` · ${s.from}` : ''}`, newSpell)) : null,
+        !Object.keys(groups).length && !(sp.granted || []).length ? none() : null),
+      (c.levelLog || []).length ? sub('Level ups', rows(c.levelLog.slice().reverse().map((l) => ({
+        title: `Level ${l.level}: ${l.class} ${l.classLevel}`,
+        meta: [l.hp ? `+${l.hp.gain} HP${l.hp.method ? ` (${l.hp.method}${l.hp.rolled ? `, rolled ${l.hp.rolled}` : ''})` : ''}` : '', l.subclass, (l.feats || []).join(', ')].filter(Boolean).join(' · '),
+        isNew: sent ? l.level > ((sent.derived && sent.derived.level) || 0) : false,
+      })))) : null,
+      c.equipment ? sub('Starting equipment', text(`Option ${c.equipment}`)) : null,
+      details.appearance ? sub('Appearance', text(details.appearance)) : null,
+      details.backstory ? sub('Backstory', text(details.backstory)) : null,
       c.restoredFrom ? el('p', { class: 'cc-msg', style: 'margin:0' }, `Restored here from ${c.restoredFrom.what === 'file' ? 'an uploaded backup file' : `the backup from ${when(c.restoredFrom.at)}`}: the next Send to char-sheet puts that whole sheet and its pictures back.`) : null,
       el('details', { class: 'cv-more' }, el('summary', null, 'Every value Character Creator keeps (raw data)'), el('pre', { class: 'cv-raw' }, JSON.stringify(c, null, 2))),
     ];
@@ -80,29 +147,37 @@
     const items = parse(s._items);
     const spells = parse(s._spells);
     const coins = [['pp2', 'pp'], ['gp', 'gp'], ['ep', 'ep'], ['sp', 'sp'], ['cp', 'cp']].filter(([k]) => has(s[k]) && Number(s[k])).map(([k, l]) => `${s[k]} ${l}`).join(' · ');
-    const text = (k, label) => (has(s[k]) ? sub(label, el('p', { class: 'cv-text' }, String(s[k]))) : null);
-    // Every field, as stored: the lists (keys starting with _) are shown readable.
+    const block = (k, label) => (has(s[k]) ? sub(label, text(String(s[k]))) : null);
+    const groups = {};
+    for (const x of spells) (groups[Number(x.level) ? `Level ${x.level}` : 'Cantrips'] ||= []).push(x);
+    // Every field, as stored (lists shown readable), label over value on a phone.
     const raw = Object.keys(s).sort().map((k) => {
-      let v = s[k];
-      if (typeof v === 'string' && /^[[{]/.test(v.trim())) { try { v = JSON.stringify(JSON.parse(v), null, 2); } catch { /* as it is */ } }
-      else if (typeof v !== 'string') v = JSON.stringify(v);
-      return [k, el('pre', { class: 'cv-text', style: 'font:inherit;white-space:pre-wrap;margin:0' }, v === '' ? '(empty)' : v)];
+      let val = s[k];
+      if (typeof val === 'string' && /^[[{]/.test(val.trim())) { try { val = JSON.stringify(JSON.parse(val), null, 2); } catch { /* as it is */ } }
+      else if (typeof val !== 'string') val = JSON.stringify(val);
+      return el('div', null, el('dt', null, k), el('dd', null, val === '' ? '(empty)' : val));
     });
     return [
-      kv([
-        ['Name', s.name], ['Class', [s.class, s.subclass ? `(${s.subclass})` : ''].filter(Boolean).join(' ')], ['Level', s.level], ['Species', s.species], ['Background', s.background],
-        ['Hit points', has(s.hpcur) || has(s.hpmax) ? `${has(s.hpcur) ? s.hpcur : '–'} / ${has(s.hpmax) ? s.hpmax : '–'}` : ''], ['Temp HP', s.hptemp], ['Armor class', s.ac],
-        ['Speed', has(s.speed) ? `${s.speed} ft` : ''], ['Initiative', s.init], ['Proficiency bonus', s.profbonus], ['Hit dice', s.hd], ['Coins', coins], ['Alignment', s.alignment],
-      ]),
-      AB.some((a) => has(s[a])) ? sub('Ability scores', table(['Ability', 'Score', 'Modifier', 'Saving throw'],
-        AB.map((a) => [ABN[a], has(s[a]) ? String(s[a]) : '–', has(s[a]) ? sg(mod(s[a])) : '–', `${has(s[`save-${a}`]) ? s[`save-${a}`] : '–'}${yes(s[`save-prof-${a}`]) ? ' (proficient)' : ''}`]))) : null,
-      SKILLS.some((n, i) => yes(s[`sk-prof-${i}`])) ? sub('Skills', list(SKILLS.map((n, i) => (yes(s[`sk-prof-${i}`]) ? `${n}${yes(s[`sk-exp-${i}`]) ? ' (expertise)' : ''}${has(s[`sk-${i}`]) ? ` ${s[`sk-${i}`]}` : ''}` : null)).filter(Boolean))) : null,
-      sub('Proficiencies', kv([['Armor', s['prof-armor']], ['Weapons', s['prof-wpn']], ['Tools', s['prof-tools']], ['Languages', s.languages]])),
-      items.length ? sub(`Items (${items.length})`, table(['Item', 'Quantity', 'Equipped', 'Notes'], items.map((x) => [x.name || '?', has(x.quantity) ? String(x.quantity) : '1', yes(x.equipped) ? 'yes' : '', x.notes || x.description || '']))) : null,
-      spells.length ? sub(`Spells (${spells.length})`, table(['Spell', 'Level', 'Prepared', 'Book'], spells.slice().sort((a, b) => (Number(a.level) || 0) - (Number(b.level) || 0) || String(a.name).localeCompare(String(b.name)))
-        .map((x) => [x.name || '?', Number(x.level) ? String(x.level) : 'cantrip', yes(x.prepared) ? 'yes' : '', x.book || '']))) : null,
-      text('feats', 'Feats'), text('features', 'Features and traits'), text('appearance', 'Appearance'), text('backstory', 'Backstory'), text('notes', 'Notes'),
-      el('details', { class: 'cv-more' }, el('summary', null, `Every field on the sheet (${raw.length})`), table(['Field', 'Value'], raw)),
+      kv([['Class', [s.class, s.subclass ? `(${s.subclass})` : ''].filter(Boolean).join(' ')], ['Species', s.species], ['Background', s.background], ['Alignment', s.alignment]]),
+      tiles(
+        tile('Level', s.level),
+        tile('Hit points', has(s.hpcur) || has(s.hpmax) ? `${has(s.hpcur) ? s.hpcur : '–'}/${has(s.hpmax) ? s.hpmax : '–'}` : '', has(s.hptemp) && Number(s.hptemp) ? `+${s.hptemp} temp` : null),
+        tile('Armor class', s.ac), tile('Speed', has(s.speed) ? `${s.speed} ft` : ''), tile('Initiative', s.init),
+        tile('Proficiency', has(s.profbonus) ? `+${String(s.profbonus).replace('+', '')}` : ''), tile('Hit dice', s.hd)),
+      AB.some((a) => has(s[a])) ? sub('Ability scores', abilities((a) => s[a],
+        (a) => (has(s[`save-${a}`]) || yes(s[`save-prof-${a}`]) ? { value: has(s[`save-${a}`]) ? s[`save-${a}`] : '–', prof: yes(s[`save-prof-${a}`]) } : null)),
+        el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, '● = proficient saving throw')) : null,
+      sub('Skills', chips(SKILLS.map((n, i) => (yes(s[`sk-prof-${i}`]) ? `${n}${has(s[`sk-${i}`]) ? ` ${s[`sk-${i}`]}` : ''}${yes(s[`sk-exp-${i}`]) ? ' · expertise' : ''}` : null)).filter(Boolean))),
+      sub('Proficiencies', kv([['Armor', s['prof-armor']], ['Weapons', s['prof-wpn']], ['Tools', s['prof-tools']], ['Languages', s.languages]]) || none()),
+      sub(`Equipment${items.length ? ` (${items.length})` : ''}`,
+        coins ? el('p', { style: 'margin:0' }, el('strong', null, 'Coins: '), coins) : null,
+        rows(items.map((x) => ({ title: `${x.name || '?'}${Number(x.quantity) > 1 ? ` ×${x.quantity}` : ''}`, meta: [yes(x.equipped) ? 'equipped' : '', x.notes || x.description || ''].filter(Boolean).join(' · ') })))),
+      sub(`Spells${spells.length ? ` (${spells.length})` : ''}`,
+        ...Object.keys(groups).sort(byLevel).map((g) => el('div', { class: 'cv-sgroup' }, el('span', { class: 'cc-small cc-muted' }, g),
+          chips(groups[g].slice().sort((a, b) => String(a.name).localeCompare(String(b.name))), (x) => `${yes(x.prepared) ? '● ' : ''}${x.name || '?'}`))),
+        spells.length ? el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, '● = prepared') : none()),
+      block('feats', 'Feats'), block('features', 'Features and traits'), block('appearance', 'Appearance'), block('backstory', 'Backstory'), block('notes', 'Notes'),
+      el('details', { class: 'cv-more' }, el('summary', null, `Every field on the sheet (${raw.length})`), el('dl', { class: 'cv-dl' }, raw)),
     ];
   }
 
@@ -125,27 +200,32 @@
       ? [el('span', { class: 'cc-chip gold' }, `Backup from ${when(v.at)}`), el('span', { class: 'cc-small cc-muted' }, [v.reason, v.actor ? `by ${v.actor}` : ''].filter(Boolean).join(' · ')),
         v.complete ? el('span', { class: 'cc-chip ok' }, 'Complete') : el('span', { class: 'cc-chip', style: 'color:var(--blood)' }, 'Incomplete')]
       : [el('span', { class: 'cc-chip ok' }, `Now (${when(v.at)})`), label ? el('span', { class: 'cc-chip ' + kind }, label) : null];
-    const transfers = !versionId && v.character ? el('div', { class: 'cc-small cc-muted', style: 'display:flex;flex-direction:column;gap:2px' },
-      el('span', null, 'Last sent to char-sheet: ', el('strong', { style: 'color:var(--bone)' }, v.sentAt ? when(v.sentAt) : 'never')),
-      el('span', null, 'Last downloaded from char-sheet: ', el('strong', { style: 'color:var(--bone)' }, v.downloadedAt ? when(v.downloadedAt) : 'never'), v.downloadedAt && v.downloadedHow === 'auto' ? ' (automatic update: char-sheet changed)' : '')) : null;
-    $('head').replaceChildren(...[
-      portrait ? el('img', { class: 'cv-portrait', src: portrait.url, alt: `Portrait of ${name}` }) : null,
-      el('div', { class: 'cv-head-text' },
-        el('h1', null, name),
-        v.character ? el('p', { class: 'cc-muted', style: 'margin:0' }, [`Level ${v.character.derived.level}`, (v.character.classes || []).map((k) => `${k.name} ${k.level}`).join(' / '), v.character.species && v.character.species.name, v.character.background && v.character.background.name].filter(Boolean).join(' · ')) : null,
-        el('div', { class: 'cv-when' }, ...meta),
-        transfers,
-        versionId ? el('p', { class: 'cc-msg', style: 'margin:0' }, 'You are looking at a backup, not the character as it is now. Nothing changes unless you press Restore this backup.') : null,
-        el('div', { class: 'cc-actions' },
-          versionId ? el('a', { class: 'lt-btn', href: `/character?id=${q}` }, 'Back to the character now') : null,
-          versionId && v.character ? el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => restore(v, user) }, 'Restore this backup') : null,
-          !versionId && v.character && v.status === 'changed' ? el('a', { class: 'lt-btn lt-btn-primary', href: '#send' }, 'Go to Send to char-sheet') : null,
-          !versionId ? el('a', { class: 'lt-btn', href: `/print?id=${q}`, target: '_blank', rel: 'noopener' }, 'Print') : null,
-          el('a', { class: 'lt-btn', href: '#backups' }, 'Backups')))].filter(Boolean));
+    // Header: portrait, name, one summary line, status chips, when it last went to / came from char-sheet, actions.
+    const transfers = !versionId && v.character ? el('div', { class: 'cv-transfers cc-small cc-muted' },
+      el('span', null, 'Sent to char-sheet: ', el('b', null, v.sentAt ? when(v.sentAt) : 'never')),
+      el('span', null, 'Downloaded: ', el('b', null, v.downloadedAt ? when(v.downloadedAt) : 'never'), v.downloadedAt && v.downloadedHow === 'auto' ? ' (automatic)' : '')) : null;
+    const summary = v.character
+      ? [`Level ${v.character.derived.level}`, (v.character.classes || []).map((k) => `${k.name} ${k.level}`).join(' / '), v.character.species && v.character.species.name, v.character.background && v.character.background.name].filter(Boolean).join(' · ')
+      : v.sheet && v.sheet.class ? [v.sheet.level ? `Level ${v.sheet.level}` : '', v.sheet.class, v.sheet.species].filter(Boolean).join(' · ') : '';
+    $('head').replaceChildren(el('div', { class: 'lt-panel cv-headcard' },
+      el('div', { class: 'cv-id' },
+        portrait ? el('img', { class: 'cv-portrait', src: portrait.url, alt: `Portrait of ${name}` }) : el('span', { class: 'cv-portrait cv-noportrait', 'aria-hidden': 'true' }, name.slice(0, 1).toUpperCase()),
+        el('div', { class: 'cv-head-text' },
+          el('h1', null, name),
+          summary ? el('p', { class: 'cc-muted', style: 'margin:0' }, summary) : null,
+          el('div', { class: 'cv-when' }, ...meta))),
+      transfers,
+      versionId ? el('p', { class: 'cc-msg', style: 'margin:0' }, 'You are looking at a backup, not the character as it is now. Nothing changes unless you press Restore this backup.') : null,
+      el('div', { class: 'cc-actions cv-head-actions' },
+        versionId ? el('a', { class: 'lt-btn', href: `/character?id=${q}` }, 'Back to now') : null,
+        versionId && v.character ? el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => restore(v, user) }, 'Restore this backup') : null,
+        !versionId && v.character && v.status === 'changed' ? el('a', { class: 'lt-btn lt-btn-primary', href: '#send' }, 'Send to char-sheet…') : null,
+        !versionId ? el('a', { class: 'lt-btn', href: `/print?id=${q}`, target: '_blank', rel: 'noopener' }, 'Print') : null,
+        el('a', { class: 'lt-btn', href: '#backups' }, 'Backups'))));
 
     // Tabs: one part at a time keeps a long character readable.
     const parts = {
-      cc: ['Character Creator', () => ccPart(v.character)],
+      cc: ['Character Creator', () => ccPart(v.character, v.changes && v.changes.sent)],
       sheet: ['char-sheet sheet', () => sheetPart(v.sheet, v.sheetError)],
       pics: [`Pictures${v.pictures ? ` (${v.pictures.length})` : ''}`, () => picturesPart(v.pictures)],
     };
@@ -156,10 +236,11 @@
         type: 'button', role: 'tab', 'aria-selected': String(k === tab),
         onclick: () => { tab = k; try { sessionStorage.setItem('cv-tab', k); } catch { /* not kept */ } draw(); },
       }, t)));
-      $('body').replaceChildren(...[tabs, sec(parts[tab][0], ...parts[tab][1]().filter(Boolean)), sendPanel(v, user), backupsPanel(v, versions, user)].filter(Boolean));
-      if (location.hash === '#backups' || location.hash === '#send') $(location.hash.slice(1))?.scrollIntoView();
+      const panel = el('section', { class: 'lt-panel cv-sec cv-tabpanel', role: 'tabpanel', 'aria-label': parts[tab][0] }, ...parts[tab][1]().filter(Boolean));
+      $('body').replaceChildren(...[changesPanel(v), tabs, panel, sendPanel(v, user), backupsPanel(v, versions, user)].filter(Boolean));
     };
     draw();
+    if (location.hash === '#backups' || location.hash === '#send') $(location.hash.slice(1))?.scrollIntoView();
   }
 
   // ── Backups: taken only before a Send to char-sheet (and by hand); backup files to download and upload ──

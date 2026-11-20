@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 16:40
+// Written by Irmak Hakman — 2026-11-20 13:53
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
@@ -11,7 +11,7 @@ describe('sign-in through char-sheet', () => {
   it('lists campaigns and the characters a player can sign in to', async () => {
     const { app } = makeApp({ charsheetUrl: cs.url });
     const list = await request(app).get('/api/auth/campaigns');
-    expect(list.body).toEqual([{ id: 'c1', name: 'Test Campaign', slug: 'test', description: '' }]);
+    expect(list.body).toEqual([{ id: 'c1', name: 'Test Campaign', slug: 'test', description: '', closed: false }]);
     const one = await request(app).get('/api/auth/campaigns/c1');
     expect(one.body.characters.slice(0, 2)).toEqual([{ id: 'ch1', name: 'Arwil', hasPassword: true }, { id: 'ch2', name: '', hasPassword: false }]);
   });

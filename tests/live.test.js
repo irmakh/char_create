@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 09:57
+// Written by Irmak Hakman — 2026-11-20 13:53
 // Live sync: cc's websocket to char-sheet (fake sockets here) pulls announced changes and tells open cc pages.
 import { describe, it, expect } from 'vitest';
 import { openDb } from '../server/db.js';
@@ -62,6 +62,15 @@ describe('live sync with char-sheet', () => {
     await new Promise((r) => setTimeout(r, 150));
     expect(sockets).toHaveLength(2);
     expect(sockets[1].url).toMatch(/token=tok-player$/);
+  });
+
+  it('closing a campaign tells every open page but the admin’s, and ends those streams', () => {
+    const { hub, events } = setup();
+    const adminOut = [];
+    hub.addBrowser({ session: { user: { campaignId: 'c1', role: 'dm', admin: true } }, on() {} }, { set() {}, write: (t) => adminOut.push(t), end() {} });
+    hub.closeCampaign('c1');
+    for (const p of ['player', 'dm', 'other']) expect(events(p)).toEqual([{ type: 'closed' }]);
+    expect(adminOut.filter((t) => t.startsWith('event: cc'))).toEqual([]);
   });
 
   it('a new or deleted character makes open lists reload', () => {

@@ -39,6 +39,11 @@ Status tags: **[needed]** (not yet in char-sheet), **[done]** (available in char
   connection of the campaign after each character save. It never reads messages from clients, so cc writes over HTTP
   and only listens on the socket (server/lib/live.js: one socket per campaign with someone signed in to cc, the DM's
   token preferred). Node 22's built-in `WebSocket` client is used (no extra dependency).
+- **Admin (2026-11-20):** `POST /api/auth/admin-login {password, captchaId, captchaAnswer}` (no campaign header) →
+  `{ok, role:'admin', token}`; `503 ADMIN_DISABLED` when char-sheet has no `MASTER_PASSWORD`. The admin token, sent as
+  `X-Master-Password` with an `X-Campaign-Id`, works as that campaign's DM (char-sheet's `isDmFor` accepts `admin`),
+  live socket included. cc uses it for its Admin sign-in; closing logins to a campaign is cc's own setting (its
+  `campaign_access` table) and changes nothing in char-sheet. No char-sheet change was needed.
 - **Player flow (decided 2026-11-19):** the DM creates an empty character slot (POST, DM only) and gives it to a
   player; the player signs in to that slot (or sets its first password), builds the character in cc, and cc saves it
   with PUT. This works with the API as it is.

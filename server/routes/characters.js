@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:42
+// Written by Irmak Hakman — 2026-11-20 13:53
 // Characters: the campaign's char-sheet characters joined with cc's own copies. A DM sees every character and can
 // add empty slots; a player sees only the character they signed in to.
 
@@ -212,6 +212,24 @@ export function characterRoutes({ charsheet, db, live }) {
     res.json({ charsheetId: String(req.params.id), character: row ? JSON.parse(row.data_json) : null, status: row ? statusOf(row) : 'empty', sync: syncNote(sync) });
   });
 
+  // What changed in cc since char-sheet last matched it (the last send or download): value by value (rows), what a
+  // Send would write (send), and that matched copy (sent: the page marks changed values against it).
+  // null when nothing is unsent.
+  function unsentChanges(req, row, sheet) {
+    if (statusOf(row) !== 'changed') return null;
+    const ch = JSON.parse(row.data_json);
+    const sent = row.synced_json ? JSON.parse(row.synced_json) : null;
+    let rows = [];
+    if (sent) { try { rows = describeChanges(sent, ch); } catch { rows = []; } }
+    let plan = null;
+    if (sheet) { try { plan = planSend(sheet, sent, ch, false, req.session.user.campaignId, req.params.id); } catch { plan = null; } }
+    return {
+      rows, sent, never: !sent,
+      send: plan && !plan.error ? (plan.nothing ? [] : plan.changes) : null,
+      sendError: plan && plan.error ? plan.error : null,
+    };
+  }
+
   // The whole character as it is now, for the character screen: cc's copy, the char-sheet sheet and its pictures.
   r.get('/:id/view', requireSignIn, async (req, res) => {
     if (!guard(req, res)) return;
@@ -225,6 +243,7 @@ export function characterRoutes({ charsheet, db, live }) {
       charsheetId: String(req.params.id), at: new Date().toISOString(),
       name: (row && JSON.parse(row.data_json).name) || (got && got.name) || '',
       character: row ? JSON.parse(row.data_json) : null, status: row ? statusOf(row) : 'empty', ...(row ? transfers(row) : {}),
+      changes: row ? unsentChanges(req, row, got ? got.data || {} : null) : null,
       sheet: got ? got.data || {} : null, sheetError: got ? null : 'char-sheet could not be reached: the sheet is not shown.',
       pictures: Array.isArray(media) ? media.map((m) => ({ name: m.name || 'picture', isPortrait: !!m.isPortrait, url: `/api/characters/${q}/pictures/${encodeURIComponent(m.id)}` })) : null,
       sync: syncNote(sync),

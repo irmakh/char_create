@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 09:57
+// Written by Irmak Hakman — 2026-11-20 13:53
 // Test helpers: an app with an in-memory database, and a fake char-sheet server that behaves like the real API
 // for the routes cc uses (context/charsheet_api_requests.md). The real char-sheet is never called from tests.
 
@@ -65,6 +65,15 @@ export async function startFakeCharsheet() {
     if (!ch || req.body.setupTicket !== 'ticket-' + ch.id) return res.status(400).json({ error: 'Bad ticket' });
     ch.password = req.body.new_password;
     res.json({ ok: true, role: 'character', characterId: ch.id, characterName: ch.name, token: tok('character', { characterId: ch.id }) });
+  });
+  // char-sheet's super-admin: no campaign; the token works as the DM's in every campaign.
+  state.adminPassword = 'adminpw';
+  app.post('/api/auth/admin-login', (req, res) => {
+    const b = req.body;
+    if (state.captchas[b.captchaId] !== String(b.captchaAnswer)) return res.status(400).json({ error: 'Wrong captcha', code: 'CAPTCHA_WRONG' });
+    delete state.captchas[b.captchaId];
+    if (b.password !== state.adminPassword) return res.status(401).json({ error: 'Wrong admin password' });
+    res.json({ ok: true, role: 'admin', token: tok('dm', { admin: true }), expiresAt: 'x' });
   });
   app.post('/api/auth/logout', (req, res) => { delete state.tokens[req.body.token]; res.json({ ok: true }); });
   app.get('/api/characters', (req, res) => {
@@ -193,6 +202,6 @@ export async function signIn(request, app, { type = 'dm', characterId, password 
   const res = await request(app).post('/api/auth/login').send({
     campaignId: 'c1', type, characterId, password, captchaId: cap.body.id, captchaAnswer: '7',
   });
-  if (res.status !== 200) throw new Error('sign-in failed: ' + JSON.stringify(res.body));
+  if (res.status !== 200) throw new Error(`sign-in failed: ${res.status} ${JSON.stringify(res.body)}`);
   return res.headers['set-cookie'][0].split(';')[0];
 }

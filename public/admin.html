@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- Written by Irmak Hakman — 2026-11-20 13:53 -->
+<html lang="en" class="lamplit" data-keep-template>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Campaign logins · Character Creator</title>
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/templates.css">
+<link rel="stylesheet" href="/css/app.css">
+<script src="/js/lib/template.js"></script>
+<style>
+.ad-list{display:flex; flex-direction:column; border:1px solid var(--rule); border-radius:var(--r-md); overflow:hidden; background:var(--slate)}
+.ad-row{display:flex; flex-wrap:wrap; gap:var(--s3); align-items:center; justify-content:space-between; padding:var(--s3) var(--s4); border-bottom:1px solid var(--rule)}
+.ad-row:last-child{border-bottom:0}
+.ad-row.closed{background:var(--blood-fill)}
+.ad-what{display:flex; flex-direction:column; gap:4px; min-width:0; flex:1 1 240px}
+.ad-what strong{font-size:var(--t-md)}
+.ad-row .cc-actions{flex:0 1 auto}
+@media (max-width:560px){ .ad-row .cc-actions{width:100%} .ad-row .cc-actions .lt-btn{flex:1 1 auto} }
+</style>
+</head>
+<body>
+<main class="cc-main" style="max-width:1000px">
+  <div class="cc-title">
+    <div>
+      <h1>Campaign logins</h1>
+      <p>Close logins to a campaign to keep everyone out of it in Character Creator: its DM and its players are signed out at once, and nobody but you can sign in until you open it again. You can still open and work in a closed campaign. char-sheet itself is not affected.</p>
+    </div>
+  </div>
+  <div id="msg" class="cc-msg" role="status"></div>
+  <div id="list" class="ad-list" aria-live="polite"><div class="ad-row cc-muted">Loading…</div></div>
+</main>
+<script src="/js/shell.js"></script>
+<script src="/js/admin.js"></script>
+</body>
+</html>

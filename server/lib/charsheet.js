@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 09:57
+// Written by Irmak Hakman — 2026-11-20 13:53
 // char-sheet API client. cc talks to char-sheet server to server: char-sheet has no CORS, and its session tokens
 // stay on the cc server. Every call names the campaign with X-Campaign-Id and, when signed in, sends the token in
 // the header char-sheet expects for that role. API facts: context/charsheet_api_requests.md.
@@ -51,6 +51,10 @@ export function createCharsheetClient({ baseUrl, fetchImpl = globalThis.fetch })
         campaignId,
         body: { type, characterId, password, captchaId, captchaAnswer, remember: false },
       }),
+    // char-sheet's super-admin (its MASTER_PASSWORD): a session not tied to one campaign; its token works as the DM's
+    // in every campaign. → { ok, role: 'admin', token, expiresAt }
+    adminLogin: ({ password, captchaId, captchaAnswer }) =>
+      call('POST', '/api/auth/admin-login', { body: { password, captchaId, captchaAnswer } }),
     setupPassword: ({ campaignId, characterId, newPassword, setupTicket }) =>
       call('PUT', `/api/characters/${enc(characterId)}/password`, {
         campaignId,

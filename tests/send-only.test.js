@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:42
+// Written by Irmak Hakman — 2026-11-20 13:53
 // char-sheet changes only with the Send to char-sheet button: building, levelling up, restoring and importing change
 // cc's copy alone. Each character records when it was last sent and last downloaded. The character screen reads the
 // whole character (now, or a version) without changing anything.
@@ -100,6 +100,22 @@ describe('the character screen', () => {
     const html = await request(app).get(v.pictures[1].url).set('Cookie', dm);
     expect(html.headers['content-type']).toMatch(/^application\/octet-stream/);
     expect(html.headers['content-disposition']).toBe('attachment');
+  });
+
+  it('lists what changed and is not on char-sheet yet, value by value, and what Send would write', async () => {
+    const { app, dm } = await setup();
+    await request(app).put('/api/characters/ch1/build').set('Cookie', dm).send({ draft });
+    const fresh = (await request(app).get('/api/characters/ch1/view').set('Cookie', dm)).body;
+    expect(fresh.changes).toMatchObject({ never: true, rows: [] });
+    expect(fresh.changes.send).toEqual(['the whole character (the sheet was empty)']);
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    expect((await request(app).get('/api/characters/ch1/view').set('Cookie', dm)).body.changes).toBeNull();   // in sync: nothing to show
+    await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
+    const v = (await request(app).get('/api/characters/ch1/view').set('Cookie', dm)).body;
+    expect(v.changes.never).toBe(false);
+    expect(v.changes.rows).toEqual(expect.arrayContaining([{ label: 'Level', before: '1', after: '2' }]));
+    expect(v.changes.sent.derived.level).toBe(1);   // the copy char-sheet has, for marking changed values
+    expect(v.changes.send.join(' ')).toMatch(/level 1 → 2/);
   });
 
   it('a player sees their own character now, but not another’s and not History', async () => {

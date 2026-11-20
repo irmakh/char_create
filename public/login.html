@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Written by Irmak Hakman — 2026-11-19 16:55 -->
+<!-- Written by Irmak Hakman — 2026-11-20 13:53 -->
 <html lang="en" class="lamplit" data-keep-template>
 <head>
 <meta charset="utf-8">
@@ -26,9 +26,11 @@
     </label>
 
     <div class="cc-seg" role="radiogroup" aria-label="Sign in as">
-      <button type="button" class="cc-opt" role="radio" aria-checked="false" data-type="character">Player<small>My character</small></button>
+      <button type="button" class="cc-opt" role="radio" aria-checked="false" data-type="character">Player<small>Your character</small></button>
       <button type="button" class="cc-opt" role="radio" aria-checked="false" data-type="dm">DM<small>Campaign DM</small></button>
+      <button type="button" class="cc-opt" role="radio" aria-checked="false" data-type="admin">Admin<small>All campaigns</small></button>
     </div>
+    <p id="closed-note" class="cc-msg" hidden style="margin:0">The admin has closed logins to this campaign. Only the admin can sign in to it now.</p>
 
     <label class="cc-field" id="char-wrap" hidden>Character
       <select id="character"></select>

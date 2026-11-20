@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:42
+// Written by Irmak Hakman — 2026-11-20 13:53
 // Builds the Express app. Kept separate from server.js so tests can create an app with an in-memory database and
 // fake char-sheet / 5etools clients.
 
@@ -16,7 +16,8 @@ import { rulesRoutes } from './routes/rules.js';
 import { buildRoutes } from './routes/build.js';
 import { createFiveeSource } from './lib/fivee/source.js';
 import { createLiveHub } from './lib/live.js';
-import { requireSignIn } from './lib/sessions.js';
+import { requireSignIn, closedOut } from './lib/sessions.js';
+import { createAccess } from './lib/access.js';
 
 export function createApp({ db, config, charsheet, sessions, fivee, live }) {
   charsheet = charsheet || createCharsheetClient({ baseUrl: config.charsheetUrl });
@@ -44,11 +45,15 @@ export function createApp({ db, config, charsheet, sessions, fivee, live }) {
     next();
   });
   app.use(sessionMiddleware(sessions));
+  // Campaigns the admin closed: everyone but the admin is signed out at their next request.
+  const access = createAccess(db);
+  app.set('access', access);
+  app.use(closedOut(sessions, access));
 
   app.get('/api/health', (req, res) => {
     res.json({ ok: true, name: config.name, version: config.version });
   });
-  app.use('/api/auth', authRoutes({ charsheet, sessions }));
+  app.use('/api/auth', authRoutes({ charsheet, sessions, access, live }));
   // Open cc pages listen here for changes char-sheet announced (server-sent events).
   app.get('/api/live', requireSignIn, (req, res) => live.addBrowser(req, res));
   app.use('/api/characters', characterRoutes({ charsheet, db, live }));

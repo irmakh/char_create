@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 16:55
+// Written by Irmak Hakman — 2026-11-20 13:53
 // Sign-in page: campaign, Player or DM, character, password and char-sheet's captcha. A character with no password
 // goes to the "choose a password" form (char-sheet's first-password setup).
 
@@ -20,11 +20,17 @@
     }
   }
 
+  let closedIds = new Set();
   function setType(t) {
     type = t;
     for (const b of document.querySelectorAll('.cc-seg .cc-opt')) b.setAttribute('aria-checked', String(b.dataset.type === t));
     $('char-wrap').hidden = t !== 'character';
     $('password').autocomplete = 'current-password';
+    showClosed();
+  }
+  // A closed campaign: said before anyone types a password; only the Admin choice can sign in.
+  function showClosed() {
+    $('closed-note').hidden = !(closedIds.has($('campaign').value) && type !== 'admin');
   }
 
   async function loadCharacters() {
@@ -44,19 +50,21 @@
   async function init() {
     try {
       const list = await api('GET', '/api/auth/campaigns');
+      closedIds = new Set(list.filter((c) => c.closed).map((c) => String(c.id)));
       $('campaign').replaceChildren(
         el('option', { value: '' }, list.length ? 'Choose a campaign' : 'No campaigns in char-sheet'),
-        ...list.map((c) => el('option', { value: c.id }, c.name)));
+        ...list.map((c) => el('option', { value: c.id }, c.closed ? `${c.name} (logins closed)` : c.name)));
       if (list.length === 1) $('campaign').value = list[0].id;
     } catch (err) {
       $('campaign').replaceChildren(el('option', { value: '' }, 'char-sheet is not reachable'));
       showMsg($('msg'), err.message, 'err');
     }
     setType('character');
+    if (new URLSearchParams(location.search).get('closed')) showMsg($('msg'), 'You were signed out: the admin has closed logins to that campaign.', 'err');
     await Promise.all([loadCharacters(), newCaptcha()]);
   }
 
-  $('campaign').addEventListener('change', loadCharacters);
+  $('campaign').addEventListener('change', () => { showClosed(); loadCharacters(); });
   for (const b of document.querySelectorAll('.cc-seg .cc-opt')) b.addEventListener('click', () => setType(b.dataset.type));
   $('cap-new').addEventListener('click', newCaptcha);
 
@@ -85,7 +93,9 @@
       }
       location.href = '/';
     } catch (err) {
-      const text = err.code === 'LOCKED' ? 'Too many tries. Wait a little and try again.'
+      const text = err.code === 'CAMPAIGN_CLOSED' ? err.message
+        : err.code === 'ADMIN_DISABLED' ? 'char-sheet has no admin password set (MASTER_PASSWORD), so nobody can sign in as admin.'
+        : err.code === 'LOCKED' ? 'Too many tries. Wait a little and try again.'
         : err.code === 'CAPTCHA_WRONG' ? 'The quick check answer was wrong.'
         : err.code === 'CAPTCHA_EXPIRED' ? 'The quick check expired.'
         : err.status === 401 ? 'Wrong password.' : err.message;
