@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 16:35
+// Written by Irmak Hakman — 2026-11-20 09:57
 // Builds the Express app. Kept separate from server.js so tests can create an app with an in-memory database and
 // fake char-sheet / 5etools clients.
 
@@ -15,16 +15,21 @@ import { homebrewRoutes } from './routes/homebrew.js';
 import { rulesRoutes } from './routes/rules.js';
 import { buildRoutes } from './routes/build.js';
 import { createFiveeSource } from './lib/fivee/source.js';
+import { createLiveHub } from './lib/live.js';
+import { requireSignIn } from './lib/sessions.js';
 
-export function createApp({ db, config, charsheet, sessions, fivee }) {
+export function createApp({ db, config, charsheet, sessions, fivee, live }) {
   charsheet = charsheet || createCharsheetClient({ baseUrl: config.charsheetUrl });
   fivee = fivee || createFiveeSource({ dataUrl: config.fiveeDataUrl });
   sessions = sessions || createSessionStore(db);
+  // Live sync with char-sheet (lib/live.js); server.js starts it. Tests pass their own hub or use this one unstarted.
+  live = live || createLiveHub({ db, charsheetUrl: config.charsheetUrl });
 
   const app = express();
   app.disable('x-powered-by');
   app.set('db', db);
   app.set('config', config);
+  app.set('live', live);
 
   app.use(compression());
   // Character files (import) can hold a whole char-sheet sheet with a portrait: a larger limit there only.
@@ -44,7 +49,9 @@ export function createApp({ db, config, charsheet, sessions, fivee }) {
     res.json({ ok: true, name: config.name, version: config.version });
   });
   app.use('/api/auth', authRoutes({ charsheet, sessions }));
-  app.use('/api/characters', characterRoutes({ charsheet, db }));
+  // Open cc pages listen here for changes char-sheet announced (server-sent events).
+  app.get('/api/live', requireSignIn, (req, res) => live.addBrowser(req, res));
+  app.use('/api/characters', characterRoutes({ charsheet, db, live }));
   app.use('/api/books', bookRoutes({ db, fivee }));
   app.use('/api/settings', settingsRoutes({ db }));
   app.use('/api/homebrew', homebrewRoutes({ db }));
@@ -57,7 +64,9 @@ export function createApp({ db, config, charsheet, sessions, fivee }) {
   // Last: errors become a JSON message, never a stack trace. char-sheet errors keep their status and code.
   app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
     const status = err.status || 500;
-    if (err.name === 'CharsheetError' || err.constructor?.name === 'CharsheetError') {
+    if (err.code === 'BACKUP_FAILED') {
+      console.warn(`backup refused a change: ${err.message}`);
+    } else if (err.name === 'CharsheetError' || err.constructor?.name === 'CharsheetError') {
       if (status >= 500) console.warn(`char-sheet: ${err.message}`);
     } else if (status >= 500) {
       console.error(err);

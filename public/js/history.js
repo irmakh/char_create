@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 22:30
+// Written by Irmak Hakman — 2026-11-20 09:57
 // History page: a character's versions (newest first), what each holds, and restore (here, or here and in
 // char-sheet). The DM can delete versions.
 
@@ -30,6 +30,8 @@
       let n = 0; try { n = JSON.parse(s._items || '[]').length; } catch { n = 0; }
       items.push(['Items on the sheet', String(n)]);
     } else items.push(['char-sheet sheet', 'not saved in this version']);
+    if (full.pictures) items.push(['Pictures', full.pictures.length ? full.pictures.map((p) => `${p.name}${p.isPortrait ? ' (portrait)' : ''}${p.missing ? ' (already missing in char-sheet)' : ''}`).join(', ') : 'none']);
+    if (!full.complete) items.push(['Incomplete', 'Saved before complete backups: the char-sheet sheet or its pictures are missing, so this version cannot restore char-sheet.']);
     return el('div', { class: 'hv-detail' }, items.map(([k, v]) => el('div', null, el('span', null, k), el('strong', null, v))));
   }
 
@@ -44,7 +46,7 @@
 
   async function restore(v, toCharsheet) {
     const text = toCharsheet
-      ? `Restore everything to ${when(v.at)}?\n\nBoth the Character Creator copy and the char-sheet sheet go back to that moment: current and max HP, items, coins, notes and stats. Changes made since are undone. The current state is saved as a version first, so this can be undone.`
+      ? `Restore everything to ${when(v.at)}?\n\nBoth the Character Creator copy and the char-sheet sheet go back to that moment: current and max HP, items, coins, notes, stats and pictures. Changes made since are undone. The current state is saved as a version first, so this can be undone.`
       : `Restore only the Character Creator copy to ${when(v.at)}?\n\nThe char-sheet sheet does NOT change: current HP, items, coins and notes stay as they are now. Sending to char-sheet later writes stats and max HP, but not current HP. To put everything back, use "Restore everything" instead.`;
     if (!confirm(text)) return;
     try {
@@ -103,11 +105,11 @@
           el('span', { class: 'hv-what' }, el('strong', null, v.reason),
             el('span', { class: 'cc-muted cc-small' }, [v.level ? `Level ${v.level}` : '', v.summary, v.actor ? `by ${v.actor}` : ''].filter(Boolean).join(' · '))),
           el('span', { class: 'cc-actions' },
-            v.hasCc ? el('span', { class: 'cc-chip' }, 'Copy here') : null,
-            v.hasSheet ? el('span', { class: 'cc-chip ok' }, 'char-sheet sheet') : null)),
+            v.complete ? el('span', { class: 'cc-chip ok', title: 'Character Creator copy, the whole char-sheet sheet and its pictures' }, `Complete${v.pictures ? ` · ${v.pictures} picture${v.pictures === 1 ? '' : 's'}` : ''}`)
+              : el('span', { class: 'cc-chip', style: 'border-color:var(--blood);color:var(--blood)', title: 'Saved before complete backups: the char-sheet sheet or its pictures are missing' }, 'Incomplete'))),
         el('div', { class: 'cc-actions' },
           el('button', { type: 'button', class: 'lt-btn-quiet', 'aria-expanded': String(open.has(v.id)), onclick: () => toggle(v) }, open.has(v.id) ? 'Hide' : 'Show'),
-          v.hasSheet ? el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => restore(v, true) }, 'Restore everything') : null,
+          v.complete && v.hasSheet ? el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => restore(v, true) }, 'Restore everything') : null,
           v.hasCc ? el('button', { type: 'button', class: 'lt-btn', onclick: () => restore(v, false) }, 'Restore only the Character Creator copy') : null,
           user.role === 'dm' ? el('button', { type: 'button', class: 'lt-btn lt-btn-danger', onclick: () => remove(v) }, 'Delete') : null),
         open.has(v.id) && cache[v.id] ? detail(cache[v.id]) : null)));

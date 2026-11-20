@@ -27,6 +27,18 @@ Status tags: **[needed]** (not yet in char-sheet), **[done]** (available in char
   keys). The sheet `data` is a flat object of mostly string values keyed by the sheet's `data-key`s (`name, class,
   subclass, level, background, species, str..cha, hpmax, sk-0..sk-17, sk-prof-N, features, feats, _spells, _items, ...`).
 - **No CORS**: cc calls char-sheet server to server (the browser only talks to cc).
+- **Pictures (complete backups, 2026-11-20):** `GET /api/characters/:id/media` → `[{id, name, mimeType, dataUrl,
+  isPortrait}]` where `dataUrl` is a file path (`/uploads/<campaign>/characters/<file>`) served as a public static file,
+  so cc downloads the bytes with a plain GET. Restoring: `POST /api/characters/:id/media {dataUrl (base64 data URL),
+  originalName, isPortrait}` → `{id}`, `DELETE /api/characters/:id/media/:mid`, `PUT /api/characters/:id/media/:mid/portrait`.
+  Uploading with `isPortrait: true` deletes the old portrait's files, so cc uploads as a plain picture and then sets it
+  as portrait. A complete char-sheet record = `name` + every `data` key + these pictures (that is all a character is
+  in char-sheet: the `characters` row and its `char_media` rows).
+- **Live (2026-11-20):** `ws://<char-sheet>/ws?campaign=<id>&token=<session token>` (closes with 4401 without a live
+  session). char-sheet sends `{event:'characters', data:{action:'updated'|'created'|'deleted', id, keys?}}` to every
+  connection of the campaign after each character save. It never reads messages from clients, so cc writes over HTTP
+  and only listens on the socket (server/lib/live.js: one socket per campaign with someone signed in to cc, the DM's
+  token preferred). Node 22's built-in `WebSocket` client is used (no extra dependency).
 - **Player flow (decided 2026-11-19):** the DM creates an empty character slot (POST, DM only) and gives it to a
   player; the player signs in to that slot (or sets its first password), builds the character in cc, and cc saves it
   with PUT. This works with the API as it is.

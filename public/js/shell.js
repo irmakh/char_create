@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 08:15
+// Written by Irmak Hakman — 2026-11-20 09:57
 // Shared page code: the API helper, the signed-in user, and the header (brand, menu by role, theme button slot,
 // who is signed in). Each page calls CC.page({ active }) and gets the user back, or is sent to the sign-in page.
 
@@ -62,7 +62,35 @@
     try { me = await api('GET', '/api/auth/me'); } catch { location.href = '/login'; return null; }
     document.body.prepend(header(me.user, active));
     if (window.RpgTemplate) window.RpgTemplate.remount();
+    listen();
     return me.user;
+  }
+
+  // Live changes from char-sheet (the cc server listens to char-sheet's websocket and passes them on here). A page
+  // can set CC.onLive(event) to react itself (the characters list reloads); otherwise a page about the changed
+  // character shows a notice with a Reload button, so choices being made are never thrown away by surprise.
+  // event: { type: 'character', id, pulled: ['…'], needsConfirm, conflict } | { type: 'list' }
+  function listen() {
+    if (typeof EventSource !== 'function') return;
+    const es = new EventSource('/api/live');
+    es.addEventListener('cc', (e) => {
+      let ev;
+      try { ev = JSON.parse(e.data); } catch { return; }
+      if (typeof window.CC.onLive === 'function') { window.CC.onLive(ev); return; }
+      const here = new URLSearchParams(location.search).get('id');
+      if (ev.type === 'character' && here && String(ev.id) === here) liveNotice(ev);
+    });
+  }
+  function liveNotice(ev) {
+    document.getElementById('cc-live-notice')?.remove();
+    const what = ev.conflict ? 'This character was changed in char-sheet while Character Creator has unsent changes: nothing was overwritten.'
+      : ev.pulled && ev.pulled.length ? `This character was just changed in char-sheet, and Character Creator updated its copy (${ev.pulled.join(', ')}).`
+        : 'This character was just changed in char-sheet.';
+    const box = el('div', { id: 'cc-live-notice', class: 'cc-msg ok', role: 'status', style: 'position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:8px auto;max-width:1100px' },
+      el('span', { style: 'flex:1' }, what + ' Reload to see it.'),
+      el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => location.reload() }, 'Reload'),
+      el('button', { type: 'button', class: 'lt-btn-quiet', onclick: () => box.remove() }, 'Later'));
+    (document.querySelector('main') || document.body).prepend(box);
   }
 
   function showMsg(node, text, kind) {

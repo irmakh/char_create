@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 17:10
+// Written by Irmak Hakman — 2026-11-20 09:57
 // Characters page: cards for the campaign's characters (all of them for the DM, the player's own otherwise), the
 // sync status with char-sheet, and the DM's "Add character slot".
 
@@ -65,6 +65,7 @@
             pv.otherCharacter ? { heading: 'Different character', note: 'This file was exported from a different character or campaign. Importing replaces this character with it.', warn: true } : null,
             pv.cc.length ? { heading: 'Character Creator copy', rows: pv.cc } : null,
             pv.sheet.length ? { heading: 'char-sheet sheet (replaced as a whole)', rows: pv.sheet, note: 'The whole sheet goes back to the file: HP, items, coins, notes and spells.' } : null,
+            pv.pictures ? { heading: 'Pictures', note: pv.pictures } : null,
             { heading: 'Undo', note: 'The current state is saved in History first, so this import can be undone.' },
           ],
           confirmText: 'Confirm import',
@@ -133,8 +134,21 @@
     }
   }
 
+  // Live: char-sheet announced a change (shell.js passes it on); cc already pulled it, so the list just reloads.
+  let liveTimer = null;
+  window.CC.onLive = (ev) => {
+    if (ev.type === 'character' && (ev.pulled.length || ev.conflict)) {
+      showMsg($('msg'), ev.conflict ? 'A character was changed in char-sheet while Character Creator has unsent changes: nothing was overwritten.'
+        : `Updated from char-sheet just now: ${ev.pulled.join(', ')}.`, ev.conflict ? '' : 'ok');
+      delete $('msg').dataset.sync;
+    }
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(() => window.CC.me && load(window.CC.me), 400);
+  };
+
   page({ active: 'characters' }).then((user) => {
     if (!user) return;
+    window.CC.me = user;
     $('scope').textContent = user.role === 'dm'
       ? `${user.campaignName}: every character in this campaign. You can add slots, build, update and level up any of them.`
       : `${user.campaignName}: your character.`;

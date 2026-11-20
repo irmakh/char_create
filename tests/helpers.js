@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 08:50
+// Written by Irmak Hakman — 2026-11-20 09:57
 // Test helpers: an app with an in-memory database, and a fake char-sheet server that behaves like the real API
 // for the routes cc uses (context/charsheet_api_requests.md). The real char-sheet is never called from tests.
 
@@ -108,6 +108,50 @@ export async function startFakeCharsheet() {
     if (patch.name) ch.name = patch.name;
     state.patches.push(Object.keys(patch));
     res.json({ ok: true });
+  });
+
+  // Pictures (char_media): files are served from /uploads/ like char-sheet's static mount.
+  state.media = {};     // charId → [{ id, name, mimeType, dataUrl, isPortrait }]
+  state.files = {};     // '/uploads/…' → { mime, data: Buffer }
+  state.mediaDown = false;
+  let mediaN = 1;
+  const charOk = (req, res) => {
+    if (!needCampaign(req, res)) return null;
+    const w = who(req), ch = state.characters.find((x) => x.id === req.params.id);
+    if (!ch) { res.status(404).json({ error: 'Not found' }); return null; }
+    if (!w || (w.role !== 'dm' && w.characterId !== ch.id)) { res.status(401).json({ error: 'Unauthorized' }); return null; }
+    return ch;
+  };
+  app.get('/api/characters/:id/media', (req, res) => {
+    if (state.mediaDown) return res.status(500).json({ error: 'Server error' });
+    if (!charOk(req, res)) return;
+    res.json(state.media[req.params.id] || []);
+  });
+  app.post('/api/characters/:id/media', (req, res) => {
+    if (!charOk(req, res)) return;
+    const m = String(req.body.dataUrl || '').match(/^data:([^;]+);base64,(.+)$/);
+    if (!m) return res.status(400).json({ error: 'Invalid data URL' });
+    const id = 'm' + mediaN++, url = `/uploads/c1/characters/${id}`;
+    state.files[url] = { mime: m[1], data: Buffer.from(m[2], 'base64') };
+    const list = (state.media[req.params.id] = state.media[req.params.id] || []);
+    if (req.body.isPortrait) for (const x of list) x.isPortrait = false;
+    list.push({ id, name: req.body.originalName, mimeType: m[1], dataUrl: url, isPortrait: !!req.body.isPortrait });
+    res.json({ id, name: req.body.originalName });
+  });
+  app.delete('/api/characters/:id/media/:mid', (req, res) => {
+    if (!charOk(req, res)) return;
+    state.media[req.params.id] = (state.media[req.params.id] || []).filter((x) => x.id !== req.params.mid);
+    res.json({ ok: true });
+  });
+  app.put('/api/characters/:id/media/:mid/portrait', (req, res) => {
+    if (!charOk(req, res)) return;
+    for (const x of state.media[req.params.id] || []) x.isPortrait = x.id === req.params.mid;
+    res.json({ ok: true });
+  });
+  app.get(/^\/uploads\/.+/, (req, res) => {
+    const f = state.files[req.path];
+    if (!f) return res.status(404).send('Not found');
+    res.type(f.mime).send(f.data);
   });
 
   state.spellLib = [{ id: 'lib-mm', name: 'Magic Missile', source: 'XPHB', level: 1 }];

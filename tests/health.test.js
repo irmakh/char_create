@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 16:05
+// Written by Irmak Hakman — 2026-11-20 09:57
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import { loadConfig } from '../server/config.js';
@@ -27,8 +27,8 @@ describe('health', () => {
 describe('database', () => {
   it('migrates a new database to the latest version', () => {
     const db = openDb(':memory:');
-    expect(db.pragma('user_version', { simple: true })).toBe(5);
+    expect(db.pragma('user_version', { simple: true })).toBe(6);
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map((r) => r.name);
-    expect(tables).toEqual(['books', 'campaign_settings', 'character_versions', 'characters', 'entities', 'homebrew', 'sessions']);
+    expect(tables).toEqual(['books', 'campaign_settings', 'character_versions', 'characters', 'entities', 'homebrew', 'sessions', 'version_media']);
   });
 });

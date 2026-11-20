@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 08:45
+// Written by Irmak Hakman — 2026-11-20 09:57
 // char-sheet API client. cc talks to char-sheet server to server: char-sheet has no CORS, and its session tokens
 // stay on the cc server. Every call names the campaign with X-Campaign-Id and, when signed in, sends the token in
 // the header char-sheet expects for that role. API facts: context/charsheet_api_requests.md.
@@ -85,6 +85,37 @@ export function createCharsheetClient({ baseUrl, fetchImpl = globalThis.fetch })
         return { keys: Object.keys(data), full: true };
       }
       return { keys };
+    },
+    // The character's pictures and files (char_media in char-sheet): [{ id, name, mimeType, dataUrl, isPortrait }].
+    // dataUrl is a file path on char-sheet (/uploads/…), not the bytes.
+    listMedia: (s, id) => call('GET', `/api/characters/${enc(id)}/media`, s),
+    addMedia: (s, id, { dataUrl, originalName, isPortrait }) =>
+      call('POST', `/api/characters/${enc(id)}/media`, { ...s, body: { dataUrl, originalName, isPortrait: !!isPortrait } }),
+    deleteMedia: (s, id, mid) => call('DELETE', `/api/characters/${enc(id)}/media/${enc(mid)}`, s),
+    setPortrait: (s, id, mid) => call('PUT', `/api/characters/${enc(id)}/media/${enc(mid)}/portrait`, s),
+    // The bytes of an uploaded file (char-sheet serves /uploads/ as static files). → { mime, data: Buffer } | null (gone)
+    async fetchFile(url) {
+      if (!/^\/uploads\//.test(String(url))) return null;
+      let res;
+      try { res = await fetchImpl(baseUrl + url, { signal: AbortSignal.timeout(TIMEOUT_MS) }); } catch (err) {
+        const e = new CharsheetError(502, { error: 'char-sheet could not be reached', code: 'CHARSHEET_DOWN' });
+        e.cause = err;
+        throw e;
+      }
+      if (res.status === 404) return null;   // char-sheet itself has lost the file
+      if (!res.ok) throw new CharsheetError(res.status, { error: `char-sheet answered ${res.status} for a picture` });
+      return { mime: (res.headers.get('content-type') || 'application/octet-stream').split(';')[0], data: Buffer.from(await res.arrayBuffer()) };
+    },
+    // The whole char-sheet record of a character, for a complete backup: { name, data, media: [{ id, name, mimeType,
+    // isPortrait, file: { mime, data } | null }] }. Throws when any part cannot be read: a backup is all or nothing.
+    async readRecord(s, id) {
+      const got = await call('GET', `/api/characters/${enc(id)}`, s);
+      const list = await call('GET', `/api/characters/${enc(id)}/media`, s);
+      const media = [];
+      for (const m of Array.isArray(list) ? list : []) {
+        media.push({ id: m.id, name: m.name || 'file', mimeType: m.mimeType || '', isPortrait: !!m.isPortrait, file: await this.fetchFile(m.dataUrl) });
+      }
+      return { name: (got && got.name) || '', data: (got && got.data) || {}, media };
     },
     // The campaign's spell library (char-sheet "Import from books"): [{ id, name, source, level, … }].
     listSpellLibrary: (s) => call('GET', '/api/spells', s),

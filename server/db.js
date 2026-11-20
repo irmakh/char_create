@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 16:05
+// Written by Irmak Hakman — 2026-11-20 09:57
 // The app database (SQLite via better-sqlite3). Schema changes are numbered migrations: append a new entry to
 // MIGRATIONS, never edit one that has shipped. user_version records how far a database has been migrated.
 
@@ -105,6 +105,20 @@ const MIGRATIONS = [
   // 5: a fingerprint of the char-sheet sheet at the last sync, to see when it changed in char-sheet since.
   `
   ALTER TABLE characters ADD COLUMN synced_sheet_hash TEXT;
+  `,
+  // 6: complete versions. A version now always holds the whole char-sheet record: the character's name, every sheet
+  // field and its pictures (media_json lists them; the bytes are in version_media, stored once per content hash and
+  // shared by every version that has them). complete = 0 marks versions saved before this (half versions: no sheet,
+  // or no pictures); they stay, labelled Incomplete, and cannot be restored in full.
+  `
+  ALTER TABLE character_versions ADD COLUMN cs_name TEXT;
+  ALTER TABLE character_versions ADD COLUMN media_json TEXT;
+  ALTER TABLE character_versions ADD COLUMN complete INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE version_media (
+    hash TEXT PRIMARY KEY,
+    mime TEXT NOT NULL,
+    data BLOB NOT NULL
+  );
   `,
 ];
 
