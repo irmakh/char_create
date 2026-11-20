@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 12:29
+// Written by Irmak Hakman — 2026-11-20 13:42
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
@@ -26,19 +26,20 @@ async function setup() {
 }
 
 describe('character versions', () => {
-  it('saves a version before a level up and restores it', async () => {
+  it('backs up only before a Send: building, levelling up, downloading and restoring take none', async () => {
     const { app, dm } = await setup();
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
     await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
     const list = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body;
-    expect(list[0]).toMatchObject({ reason: 'Before level up to 2', level: 1, hasCc: true, actor: 'DM' });
+    expect(list.map((x) => x.reason)).toEqual(['Before sending to char-sheet']);
+    expect(list[0]).toMatchObject({ level: 1, hasCc: true, actor: 'DM' });
 
     const res = await request(app).post(`/api/characters/ch1/versions/${list[0].id}/restore`).set('Cookie', dm).send({});
     expect(res.status).toBe(200);
     const now = (await request(app).get('/api/characters/ch1').set('Cookie', dm)).body.character;
     expect(now.derived.level).toBe(1);
-    const after = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body;
-    expect(after[0].reason).toMatch(/^Before restoring the version of/);
-    expect(after[0].level).toBe(2); // the restore itself can be undone
+    await request(app).post('/api/characters/ch1/download').set('Cookie', dm);
+    expect((await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body).toHaveLength(1);
   });
 
   it('backs up the char-sheet sheet before sending, and can put it back', async () => {
@@ -93,13 +94,13 @@ describe('character versions', () => {
     expect(res.body).toMatchObject({ reason: 'Saved by hand', hasCc: false, hasSheet: true, level: 5 });
   });
 
-  it('history is the DM’s: players cannot list, view, save, restore or delete versions (they are still saved)', async () => {
+  it('backups are the DM’s: players cannot list, view, save, restore or delete them (their sends still take one)', async () => {
     const { app, dm } = await setup();
     const p1 = await signIn(request, app, { type: 'character', characterId: 'ch1', password: 'pw1' });
-    // A player's own level up still saves a version.
-    await request(app).post('/api/characters/ch1/levelup').set('Cookie', p1).send({ class: W });
+    // A player's own send still takes a backup.
+    await request(app).post('/api/characters/ch1/push').set('Cookie', p1);
     const list = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body;
-    expect(list[0]).toMatchObject({ reason: 'Before level up to 2', actor: 'Arwil' });
+    expect(list[0]).toMatchObject({ reason: 'Before sending to char-sheet', actor: 'Arwil' });
     const vid = list[0].id;
     expect((await request(app).get('/api/characters/ch1/versions').set('Cookie', p1)).status).toBe(403);
     expect((await request(app).get(`/api/characters/ch1/versions/${vid}`).set('Cookie', p1)).status).toBe(403);

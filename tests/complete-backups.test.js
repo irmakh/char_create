@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 12:29
+// Written by Irmak Hakman — 2026-11-20 13:42
 // Complete backups: every version holds cc's copy and the whole char-sheet record (name, sheet, pictures). When
 // char-sheet cannot be read completely the change is refused; versions from before are kept and marked Incomplete.
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
@@ -41,9 +41,9 @@ describe('complete backups', () => {
   it('a version holds cc’s copy, the char-sheet name, every sheet field and the pictures', async () => {
     const { app, db, dm } = await setup();
     cs.state.characters.find((c) => c.id === 'ch1').data = { name: 'Arwil', gp: '50', notes: 'secret door' };
-    await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
     const list = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body;
-    expect(list[0]).toMatchObject({ reason: 'Before level up to 2', complete: true, hasCc: true, hasSheet: true, pictures: 2 });
+    expect(list[0]).toMatchObject({ reason: 'Before sending to char-sheet', complete: true, hasCc: true, hasSheet: true, pictures: 2 });
     const full = (await request(app).get(`/api/characters/ch1/versions/${list[0].id}`).set('Cookie', dm)).body;
     expect(full).toMatchObject({ complete: true, name: 'Arwil', sheet: { name: 'Arwil', gp: '50', notes: 'secret door' } });
     expect(full.pictures).toEqual([
@@ -55,18 +55,21 @@ describe('complete backups', () => {
     // Picture bytes are stored once, however many versions have them.
     expect((await request(app).post('/api/characters/ch1/versions').set('Cookie', dm)).status).toBe(201);
     expect(db.prepare('SELECT COUNT(*) AS n FROM version_media').get().n).toBe(2);
-    expect(db.prepare('SELECT COUNT(*) AS n FROM character_versions WHERE complete = 1').get().n).toBeGreaterThanOrEqual(3);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM character_versions WHERE complete = 1').get().n).toBe(2);
   });
 
-  it('refuses a change when char-sheet cannot be read completely, and saves no half version', async () => {
+  it('refuses a Send when char-sheet cannot be read completely, and saves no half backup', async () => {
     const { app, db, dm } = await setup();
+    const ch = cs.state.characters.find((c) => c.id === 'ch1');
     const before = db.prepare('SELECT COUNT(*) AS n FROM character_versions').get().n;
     cs.state.mediaDown = true;   // the sheet answers, the pictures do not
-    const res = await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
+    const res = await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
     expect(res.status).toBe(503);
     expect(res.body.code).toBe('BACKUP_FAILED');
     expect(db.prepare('SELECT COUNT(*) AS n FROM character_versions').get().n).toBe(before);
-    expect((await request(app).get('/api/characters/ch1').set('Cookie', dm)).body.character.derived.level).toBe(1);   // nothing changed
+    expect(ch.data).toEqual({});   // nothing sent
+    // A level up changes only cc and takes no backup, so it does not need char-sheet's pictures.
+    expect((await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W })).status).toBe(200);
     expect((await request(app).post('/api/characters/ch1/versions').set('Cookie', dm)).status).toBe(503);
     expect((await request(app).get('/api/characters/ch1/export').set('Cookie', dm)).status).toBe(503);
   });

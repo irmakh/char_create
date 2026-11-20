@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 08:50
+// Written by Irmak Hakman — 2026-11-20 13:42
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
@@ -46,7 +46,7 @@ describe('sync from char-sheet before anything', () => {
     expect(ch.abilities.scores.str).toBe(10);
     expect(ch.derived.hpMax).toBe(12);
     const v = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body[0];
-    expect(v.reason).toBe('Before syncing from char-sheet');
+    expect(v === undefined || v.reason !== 'Before syncing from char-sheet').toBe(true);   // an update from char-sheet takes no backup
     // Nothing in char-sheet was changed by the sync.
     expect(sheet().hpcur).toBe('5');
   });
@@ -100,13 +100,14 @@ describe('sync from char-sheet before anything', () => {
     expect(sheet().profbonus).toBe('2');
   });
 
-  it('a copy at a lower level than char-sheet (an older version restored here) can still be sent', async () => {
+  it('a copy at a lower level than char-sheet (an older backup restored here) can still be sent', async () => {
     const { app, dm } = await setup();
+    await request(app).post('/api/characters/ch1/versions').set('Cookie', dm);   // a level-1 backup, taken by hand
     await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
     await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
     expect(sheet().level).toBe('2');
     // Restore only cc's copy to the level-1 version, then send it.
-    const v = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body.find((x) => x.reason === 'Before level up to 2');
+    const v = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body.find((x) => x.reason === 'Saved by hand');
     await request(app).post(`/api/characters/ch1/versions/${v.id}/restore`).set('Cookie', dm).send({});
     const pv = await request(app).post('/api/characters/ch1/push').set('Cookie', dm).send({ preview: true });
     expect(pv.status).toBe(200);
@@ -121,13 +122,14 @@ describe('sync from char-sheet before anything', () => {
     sheet().gp = '10';
     sheet()._spells = JSON.stringify([{ name: 'Light', level: 0, book: 'XPHB' }]);
     await request(app).get('/api/characters').set('Cookie', dm); // sync in
+    await request(app).post('/api/characters/ch1/versions').set('Cookie', dm);   // a level-1 backup, taken by hand
     await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W, spells: { prepared: [{ name: 'Shield', source: 'XPHB' }] } });
     await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
     sheet().gp = '500';
     expect(JSON.parse(sheet()._spells).map((s) => s.name)).toEqual(['Light', 'Shield']);
     await request(app).get('/api/characters').set('Cookie', dm);
     // Restore only cc's copy to before the level up, then send.
-    const v = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body.find((x) => x.reason === 'Before level up to 2');
+    const v = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body.find((x) => x.reason === 'Saved by hand');
     await request(app).post(`/api/characters/ch1/versions/${v.id}/restore`).set('Cookie', dm).send({});
     const pv = await request(app).post('/api/characters/ch1/push').set('Cookie', dm).send({ preview: true });
     expect(pv.body.changes[0]).toMatch(/^the whole char-sheet sheet as it was on/);

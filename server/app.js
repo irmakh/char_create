@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 09:57
+// Written by Irmak Hakman — 2026-11-20 13:42
 // Builds the Express app. Kept separate from server.js so tests can create an app with an in-memory database and
 // fake char-sheet / 5etools clients.
 
@@ -58,6 +58,8 @@ export function createApp({ db, config, charsheet, sessions, fivee, live }) {
   app.use('/api/rules', rulesRoutes({ db }));
   app.use('/api/build', buildRoutes({ db }));
 
+  // The old History page: backups now live on the character screen.
+  app.get(['/history', '/history.html'], (req, res) => res.redirect(302, `/character?id=${encodeURIComponent(String(req.query.id || ''))}#backups`));
   app.use(express.static(path.join(config.root, 'public'), { extensions: ['html'] }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));

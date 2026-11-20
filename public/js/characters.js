@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 12:32
+// Written by Irmak Hakman — 2026-11-20 13:42
 // Characters page: cards for the campaign's characters (all of them for the DM, the player's own otherwise), the
 // sync status with char-sheet, and the DM's "Add character slot".
 
@@ -20,24 +20,18 @@
     else if (c.sync && c.sync.pulled.length) [label, kind] = [`Updated from char-sheet: ${c.sync.pulled.join(', ')}`, 'ok'];
     const built = !!c.cc;
     const q = encodeURIComponent(c.charsheetId);
-    const act = (label, path, primary) => el('button', { type: 'button', class: primary ? 'lt-btn lt-btn-primary' : 'lt-btn', onclick: () => sync(path, c, user) }, label);
     // Build only for a bare slot; a sheet that already has stats is downloaded, then confirmed and levelled up.
-    // Sending to char-sheet happens only on the character screen (View), with its one Send button.
+    // Sending, backups and backup files all live on the character screen (View).
     const actions = built
       ? [el('a', { class: c.status === 'changed' ? 'lt-btn lt-btn-primary' : 'lt-btn', href: `/character?id=${q}` }, c.status === 'changed' ? 'View & send' : 'View'),
          c.cc.level === 1 && !c.cc.fromSheet ? el('a', { class: 'lt-btn', href: `/wizard?id=${q}` }, 'Edit') : null,
          el('a', { class: 'lt-btn', href: `/levelup?id=${q}` }, c.cc.needsConfirm ? 'Confirm details & level up' : 'Level up'),
-         act('Download from char-sheet', 'download')]
+         el('button', { type: 'button', class: 'lt-btn', onclick: () => download(c, user) }, 'Download from char-sheet')]
       : c.status === 'charsheet-only'
-        ? [act('Download from char-sheet', 'download', true)]
-        : [el('a', { class: 'lt-btn lt-btn-primary', href: `/wizard?id=${q}` }, 'Build character')];
-    const more = el('div', { class: 'cc-actions', style: 'width:100%;gap:var(--s1)' },
-      !built && c.status !== 'empty' ? el('a', { class: 'lt-btn lt-btn-quiet', href: `/character?id=${q}` }, 'View') : null,
-      user.role === 'dm' ? el('a', { class: 'lt-btn lt-btn-quiet', href: `/history?id=${q}` }, 'History') : null,
-      c.status !== 'empty' ? el('a', { class: 'lt-btn lt-btn-quiet', href: `/api/characters/${q}/export`, download: '' }, 'Export') : null,
-      el('button', { type: 'button', class: 'lt-btn-quiet', onclick: () => importInto(c, user) }, 'Import'),
-      c.status !== 'empty' ? el('a', { class: 'lt-btn lt-btn-quiet', href: `/print?id=${q}`, target: '_blank', rel: 'noopener' }, 'Print') : null);
-    actions.push(more);
+        ? [el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => download(c, user) }, 'Download from char-sheet'),
+           el('a', { class: 'lt-btn', href: `/character?id=${q}` }, 'View')]
+        : [el('a', { class: 'lt-btn lt-btn-primary', href: `/wizard?id=${q}` }, 'Build character'),
+           el('a', { class: 'lt-btn', href: `/character?id=${q}#backups` }, 'Upload a backup file')];
     return el('article', { class: 'lt-panel cc-card' },
       el('div', { style: 'display:flex;gap:var(--s3);align-items:center' },
         el('span', { class: 'cc-level', 'aria-label': built ? `Level ${c.cc.level}` : 'Not built' }, built ? String(c.cc.level) : '–'),
@@ -57,48 +51,21 @@
       el('span', null, 'Last sent to char-sheet: ', el('strong', { style: 'color:var(--bone)' }, cc.sentAt ? when(cc.sentAt) : 'never')),
       el('span', null, 'Last downloaded from char-sheet: ', el('strong', { style: 'color:var(--bone)' }, cc.downloadedAt ? when(cc.downloadedAt) : 'never'),
         cc.downloadedAt && cc.downloadedHow === 'auto' ? ' (automatic update: char-sheet changed)' : ''),
-      cc.pendingRestore ? el('span', { style: 'color:var(--arc)' }, `Sending (on View) puts back the whole sheet and pictures ${cc.pendingRestore.what === 'file' ? 'from the imported file' : `of ${when(cc.pendingRestore.at)}`}.`) : null);
+      cc.pendingRestore ? el('span', { style: 'color:var(--arc)' }, `Sending (on View) puts back the whole sheet and pictures ${cc.pendingRestore.what === 'file' ? 'from the uploaded backup file' : `of the backup from ${when(cc.pendingRestore.at)}`}.`) : null);
   }
 
-  // Import a character file into this card's character: read it, show the comparison, change only on Confirm.
-  function importInto(c, user) {
-    const input = el('input', { type: 'file', accept: '.json,application/json', style: 'display:none' });
-    input.addEventListener('change', async () => {
-      const f = input.files && input.files[0];
-      input.remove();
-      if (!f) return;
-      let file;
-      try { file = JSON.parse(await f.text()); } catch { showMsg($('msg'), 'That file is not a Character Creator character file.', 'err'); return; }
-      try {
-        const pv = await api('POST', `/api/characters/${encodeURIComponent(c.charsheetId)}/import`, { file, preview: true });
-        const ok = await window.CC.confirmChanges({
-          title: `Import into ${c.name || 'this character'}?`,
-          intro: `File: ${pv.name || '?'}, exported ${pv.exportedAt ? new Date(pv.exportedAt).toLocaleString() : '?'}${pv.fromCampaign ? ` from ${pv.fromCampaign}` : ''}. Nothing has changed yet.`,
-          sections: [
-            pv.otherCharacter ? { heading: 'Different character', note: 'This file was exported from a different character or campaign. Importing replaces this character with it.', warn: true } : null,
-            pv.cc.length ? { heading: 'Character Creator copy', rows: pv.cc } : null,
-            pv.sheet.length ? { heading: 'char-sheet sheet: on the next Send', rows: pv.sheet, note: 'char-sheet does not change now. When you press Send to char-sheet, the whole sheet goes back to the file: HP, items, coins, notes and spells.' } : null,
-            pv.pictures ? { heading: 'Pictures', note: pv.pictures } : null,
-            { heading: 'Undo', note: 'The current state is saved in History first, so this import can be undone.' },
-          ],
-          confirmText: 'Confirm import',
-        });
-        if (!ok) { showMsg($('msg'), 'Not imported. Nothing was changed.', ''); return; }
-        await api('POST', `/api/characters/${encodeURIComponent(c.charsheetId)}/import`, { file });
-        showMsg($('msg'), `${pv.name || 'Character'} imported into Character Creator. char-sheet has not changed: open View and press Send to char-sheet when you want it there.`, 'ok');
-        load(user);
-      } catch (err) { showMsg($('msg'), err.message, 'err'); }
-    });
-    document.body.append(input);
-    input.click();
-  }
-
-  async function sync(path, c, user) {
-    if (path === 'download' && c.cc && !confirm(`Replace ${c.name}'s copy here with the sheet from char-sheet? char-sheet itself does not change.`)) return;
+  // Download replaces cc's copy with the char-sheet sheet; no backup is taken, so unsent changes are named first.
+  async function download(c, user) {
+    if (c.cc) {
+      const text = c.status === 'changed'
+        ? `${c.name} has changes in Character Creator that were NOT sent to char-sheet.\n\nDownloading replaces Character Creator's copy with the char-sheet sheet, and those changes will be LOST.\n\nchar-sheet itself does not change. Download anyway?`
+        : `Replace ${c.name}'s copy in Character Creator with the sheet from char-sheet?\n\nNothing is lost: char-sheet already has everything from Character Creator. char-sheet itself does not change.`;
+      if (!confirm(text)) return;
+    }
     try {
       showMsg($('msg'), 'Downloading from char-sheet…');
-      await api('POST', `/api/characters/${encodeURIComponent(c.charsheetId)}/${path}`);
-      showMsg($('msg'), `${c.name} downloaded from char-sheet.`, 'ok');
+      await api('POST', `/api/characters/${encodeURIComponent(c.charsheetId)}/download`);
+      showMsg($('msg'), `${c.name || 'Character'} downloaded from char-sheet.`, 'ok');
       load(user);
     } catch (err) {
       showMsg($('msg'), err.message, 'err');

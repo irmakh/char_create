@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 12:29
+// Written by Irmak Hakman — 2026-11-20 13:42
 // char-sheet changes only with the Send to char-sheet button: building, levelling up, restoring and importing change
 // cc's copy alone. Each character records when it was last sent and last downloaded. The character screen reads the
 // whole character (now, or a version) without changing anything.
@@ -76,6 +76,13 @@ describe('send only with the button', () => {
 });
 
 describe('the character screen', () => {
+  it('the old History address opens the Backups section of the character screen', async () => {
+    const { app } = await setup();
+    const res = await request(app).get('/history?id=ch1');
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe('/character?id=ch1#backups');
+  });
+
   it('shows the whole character now: cc copy, every sheet field and the pictures', async () => {
     const { app, dm } = await setup();
     await request(app).put('/api/characters/ch1/build').set('Cookie', dm).send({ draft });

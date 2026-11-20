@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 12:29
+// Written by Irmak Hakman — 2026-11-20 13:42
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
@@ -62,10 +62,10 @@ describe('import', () => {
     expect(ok.body.imported).toEqual({ cc: true, sheetOnSend: true });
     expect(ch.data.gp).toBe('999');   // char-sheet does not change on import
     expect((await request(app).get('/api/characters/ch1').set('Cookie', dm)).body.character.derived.level).toBe(1);
-    const [fileV, beforeV] = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body;
-    expect(fileV.reason).toMatch(/^Imported file/);
-    expect(beforeV.reason).toMatch(/^Before importing a file/);
-    expect(beforeV.level).toBe(2);
+    // The file's sheet waits in Backups for the next Send; no backup of the state before is taken.
+    const list = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body;
+    expect(list.map((x) => x.reason)).toEqual([expect.stringMatching(/^Uploaded backup file \(from /), 'Before sending to char-sheet']);
+    expect(pv.body.unsent).toBe(true);   // the level up was not sent: the page warns it will be lost
     const pv2 = await request(app).post('/api/characters/ch1/push').set('Cookie', dm).send({ preview: true });
     expect(pv2.body.changes[0]).toMatch(/from the imported file/);
     await request(app).post('/api/characters/ch1/push').set('Cookie', dm);

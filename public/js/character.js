@@ -1,6 +1,6 @@
-// Written by Irmak Hakman — 2026-11-20 12:32
-// Character screen: the whole character, now or as a History version saved it. Three parts: Character Creator's
-// copy, the char-sheet sheet (every field) and the pictures. Read only: nothing here changes either side.
+// Written by Irmak Hakman — 2026-11-20 13:42
+// Character screen: the whole character, now or as a backup saved it (Character Creator's copy, the char-sheet sheet
+// and the pictures), with the one Send to char-sheet button and the Backups section (backups, backup files).
 
 (function () {
   const { api, el, page, showMsg } = window.CC;
@@ -67,7 +67,7 @@
       c.equipment ? sub('Starting equipment', el('p', { style: 'margin:0' }, `Option ${c.equipment}`)) : null,
       details.appearance ? sub('Appearance', el('p', { class: 'cv-text' }, details.appearance)) : null,
       details.backstory ? sub('Backstory', el('p', { class: 'cv-text' }, details.backstory)) : null,
-      c.restoredFrom ? el('p', { class: 'cc-msg', style: 'margin:0' }, `Restored here from ${c.restoredFrom.what === 'file' ? 'an imported file' : `the version of ${when(c.restoredFrom.at)}`}: the next Send to char-sheet puts that whole sheet and its pictures back.`) : null,
+      c.restoredFrom ? el('p', { class: 'cc-msg', style: 'margin:0' }, `Restored here from ${c.restoredFrom.what === 'file' ? 'an uploaded backup file' : `the backup from ${when(c.restoredFrom.at)}`}: the next Send to char-sheet puts that whole sheet and its pictures back.`) : null,
       el('details', { class: 'cv-more' }, el('summary', null, 'Every value Character Creator keeps (raw data)'), el('pre', { class: 'cv-raw' }, JSON.stringify(c, null, 2))),
     ];
   }
@@ -75,7 +75,7 @@
   // ── The char-sheet sheet ──
   function sheetPart(s, error) {
     if (error) return [el('p', { class: 'cc-msg err', style: 'margin:0' }, error)];
-    if (!s) return [el('p', { class: 'cc-muted', style: 'margin:0' }, 'This version holds no char-sheet sheet (saved before complete backups).')];
+    if (!s) return [el('p', { class: 'cc-muted', style: 'margin:0' }, 'This backup holds no char-sheet sheet (saved before complete backups).')];
     if (!Object.keys(s).length) return [el('p', { class: 'cc-muted', style: 'margin:0' }, 'The char-sheet sheet is empty.')];
     const items = parse(s._items);
     const spells = parse(s._spells);
@@ -107,7 +107,7 @@
   }
 
   function picturesPart(pics) {
-    if (!pics) return [el('p', { class: 'cc-muted', style: 'margin:0' }, versionId ? 'This version holds no pictures (saved before complete backups).' : 'The pictures could not be read from char-sheet.')];
+    if (!pics) return [el('p', { class: 'cc-muted', style: 'margin:0' }, versionId ? 'This backup holds no pictures (saved before complete backups).' : 'The pictures could not be read from char-sheet.')];
     if (!pics.length) return [el('p', { class: 'cc-muted', style: 'margin:0' }, 'No pictures.')];
     return [el('div', { class: 'cv-pics' }, pics.map((p) => el('figure', null,
       p.url ? el('a', { href: p.url, target: '_blank', rel: 'noopener' }, el('img', { src: p.url, alt: p.name, loading: 'lazy' }))
@@ -118,19 +118,11 @@
   function render(v, versions, user) {
     const name = v.name || (v.character && v.character.name) || (v.sheet && v.sheet.name) || 'Unnamed';
     document.title = `${name} · Character Creator`;
+    shownName = name;
     const portrait = (v.pictures || []).find((p) => p.isPortrait && p.url);
-    // Now or a History version (the DM can switch between them).
-    let picker = null;
-    if (user.role === 'dm' && versions) {
-      const sel = el('select', { 'aria-label': 'Show the character from' },
-        el('option', { value: '' }, 'Now'),
-        ...versions.map((x) => el('option', { value: String(x.id), selected: String(x.id) === String(versionId) ? true : null }, `${when(x.at)} · ${x.reason}${x.complete ? '' : ' (incomplete)'}`)));
-      sel.addEventListener('change', () => { location.href = `/character?id=${q}${sel.value ? `&version=${sel.value}` : ''}`; });
-      picker = el('label', { class: 'cv-pick cc-small' }, 'Show the character from', sel);
-    }
     const [label, kind] = STATUS[v.status] || ['', ''];
     const meta = versionId
-      ? [el('span', { class: 'cc-chip gold' }, `From History: ${when(v.at)}`), el('span', { class: 'cc-small cc-muted' }, [v.reason, v.actor ? `by ${v.actor}` : ''].filter(Boolean).join(' · ')),
+      ? [el('span', { class: 'cc-chip gold' }, `Backup from ${when(v.at)}`), el('span', { class: 'cc-small cc-muted' }, [v.reason, v.actor ? `by ${v.actor}` : ''].filter(Boolean).join(' · ')),
         v.complete ? el('span', { class: 'cc-chip ok' }, 'Complete') : el('span', { class: 'cc-chip', style: 'color:var(--blood)' }, 'Incomplete')]
       : [el('span', { class: 'cc-chip ok' }, `Now (${when(v.at)})`), label ? el('span', { class: 'cc-chip ' + kind }, label) : null];
     const transfers = !versionId && v.character ? el('div', { class: 'cc-small cc-muted', style: 'display:flex;flex-direction:column;gap:2px' },
@@ -142,11 +134,14 @@
         el('h1', null, name),
         v.character ? el('p', { class: 'cc-muted', style: 'margin:0' }, [`Level ${v.character.derived.level}`, (v.character.classes || []).map((k) => `${k.name} ${k.level}`).join(' / '), v.character.species && v.character.species.name, v.character.background && v.character.background.name].filter(Boolean).join(' · ')) : null,
         el('div', { class: 'cv-when' }, ...meta),
-        transfers, picker,
+        transfers,
+        versionId ? el('p', { class: 'cc-msg', style: 'margin:0' }, 'You are looking at a backup, not the character as it is now. Nothing changes unless you press Restore this backup.') : null,
         el('div', { class: 'cc-actions' },
+          versionId ? el('a', { class: 'lt-btn', href: `/character?id=${q}` }, 'Back to the character now') : null,
+          versionId && v.character ? el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => restore(v, user) }, 'Restore this backup') : null,
           !versionId && v.character && v.status === 'changed' ? el('a', { class: 'lt-btn lt-btn-primary', href: '#send' }, 'Go to Send to char-sheet') : null,
           !versionId ? el('a', { class: 'lt-btn', href: `/print?id=${q}`, target: '_blank', rel: 'noopener' }, 'Print') : null,
-          user.role === 'dm' ? el('a', { class: 'lt-btn', href: `/history?id=${q}` }, 'History') : null))].filter(Boolean));
+          el('a', { class: 'lt-btn', href: '#backups' }, 'Backups')))].filter(Boolean));
 
     // Tabs: one part at a time keeps a long character readable.
     const parts = {
@@ -161,22 +156,138 @@
         type: 'button', role: 'tab', 'aria-selected': String(k === tab),
         onclick: () => { tab = k; try { sessionStorage.setItem('cv-tab', k); } catch { /* not kept */ } draw(); },
       }, t)));
-      $('body').replaceChildren(...[tabs, sec(parts[tab][0], ...parts[tab][1]().filter(Boolean)), sendPanel(v, user)].filter(Boolean));
+      $('body').replaceChildren(...[tabs, sec(parts[tab][0], ...parts[tab][1]().filter(Boolean)), sendPanel(v, user), backupsPanel(v, versions, user)].filter(Boolean));
+      if (location.hash === '#backups' || location.hash === '#send') $(location.hash.slice(1))?.scrollIntoView();
     };
     draw();
+  }
+
+  // ── Backups: taken only before a Send to char-sheet (and by hand); backup files to download and upload ──
+  const NEW_REASONS = /^(Before sending to char-sheet|Saved by hand|Uploaded backup file)/;
+  function backupsPanel(v, versions, user) {
+    const isDm = user.role === 'dm';
+    const fileRow = el('div', { class: 'cv-sec' },
+      el('h3', null, 'Backup file'),
+      el('p', { style: 'margin:0' }, 'A file on your computer with the whole character: the Character Creator copy, the char-sheet sheet and its pictures.'),
+      el('div', { class: 'cc-actions' },
+        el('a', { class: 'lt-btn', href: `/api/characters/${q}/export`, download: '' }, 'Download backup file'),
+        el('button', { type: 'button', class: 'lt-btn', onclick: () => upload(user) }, 'Upload backup file')),
+      el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, 'Uploading changes only Character Creator. The file’s char-sheet sheet and pictures go to char-sheet when you press Send to char-sheet.'));
+    if (!isDm) return el('section', { id: 'backups', class: 'lt-panel cv-sec' }, el('h2', null, 'Backups'), fileRow);
+    const list = versions || [];
+    const rows = list.map((x) => {
+      const here = String(x.id) === String(versionId);
+      return el('div', { class: 'cv-bk' + (here ? ' here' : '') },
+        el('div', { class: 'cv-bk-what' },
+          el('strong', null, when(x.at)),
+          el('span', null, x.reason, x.actor ? ` · by ${x.actor}` : ''),
+          el('span', { class: 'cc-small cc-muted' }, [x.level ? `Level ${x.level}` : '', x.summary].filter(Boolean).join(' · '))),
+        el('div', { class: 'cc-actions', style: 'align-items:center' },
+          x.complete ? el('span', { class: 'cc-chip ok', title: 'Character Creator copy, the whole char-sheet sheet and its pictures' }, `Complete${x.pictures ? ` · ${x.pictures} picture${x.pictures === 1 ? '' : 's'}` : ''}`)
+            : el('span', { class: 'cc-chip', style: 'color:var(--blood)', title: 'Saved before complete backups: the char-sheet sheet or its pictures are missing' }, 'Incomplete'),
+          NEW_REASONS.test(x.reason) ? null : el('span', { class: 'cc-chip', title: 'Taken automatically by an earlier version of Character Creator, before backups were limited to sends' }, 'older automatic'),
+          here ? el('span', { class: 'cc-chip gold' }, 'showing') : el('a', { class: 'lt-btn', href: `/character?id=${q}&version=${x.id}` }, 'View'),
+          x.hasCc ? el('button', { type: 'button', class: 'lt-btn', onclick: () => restore(x, user) }, 'Restore') : null,
+          el('button', { type: 'button', class: 'lt-btn lt-btn-danger', onclick: () => removeBackup(x) }, 'Delete')));
+    });
+    return el('section', { id: 'backups', class: 'lt-panel cv-sec' },
+      el('h2', null, 'Backups'),
+      el('p', { style: 'margin:0' }, 'Character Creator takes a complete backup (its copy, the whole char-sheet sheet and the pictures) each time you send to char-sheet. Nothing else takes one. You can also take one yourself.'),
+      el('div', { class: 'cv-sec' },
+        el('div', { style: 'display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;justify-content:space-between' },
+          el('h3', null, `Backups kept in Character Creator (${list.length})`),
+          el('button', { type: 'button', class: 'lt-btn', onclick: () => takeBackup(user) }, 'Take a backup now')),
+        rows.length ? el('div', { class: 'cv-bk-list' }, rows) : el('p', { class: 'cc-muted', style: 'margin:0' }, 'No backups yet. One is taken the next time you send to char-sheet.')),
+      fileRow);
+  }
+
+  // Unsent changes are lost when cc's copy is replaced (restore, upload): said plainly before anything changes.
+  const lossText = (name) => `${name} has changes in Character Creator that were NOT sent to char-sheet. They will be LOST.`;
+  async function currentStatus() {
+    try { return (await api('GET', `/api/characters/${q}`)).status; } catch { return null; }
+  }
+
+  async function restore(x, user) {
+    const status = await currentStatus();
+    const name = shownName || 'This character';
+    const parts = [
+      `Restore the backup from ${when(x.at)}?`,
+      status === 'changed' ? lossText(name) : 'Nothing is lost: char-sheet already has everything from Character Creator.',
+      x.complete ? 'char-sheet does not change now. When you press Send to char-sheet, the whole char-sheet sheet and pictures of this backup go back too.'
+        : 'This backup is incomplete (saved before complete backups): only the Character Creator copy comes back. char-sheet does not change now.',
+    ];
+    if (!confirm(parts.join('\n\n'))) return;
+    try {
+      await api('POST', `/api/characters/${q}/versions/${x.id}/restore`, {});
+      location.href = `/character?id=${q}&done=restored#send`;
+    } catch (err) { showMsg($('msg'), err.message, 'err'); }
+  }
+
+  async function removeBackup(x) {
+    if (!confirm(`Delete the backup from ${when(x.at)} (${x.reason})? This cannot be undone.`)) return;
+    try {
+      await api('DELETE', `/api/characters/${q}/versions/${x.id}`);
+      if (String(x.id) === String(versionId)) { location.href = `/character?id=${q}&done=deleted#backups`; return; }
+      showMsg($('msg'), 'Backup deleted.', 'ok');
+      loadAgain();
+    } catch (err) { showMsg($('msg'), err.message, 'err'); }
+  }
+
+  async function takeBackup() {
+    try {
+      const before = (await api('GET', `/api/characters/${q}/versions`)).length;
+      await api('POST', `/api/characters/${q}/versions`);
+      const after = (await api('GET', `/api/characters/${q}/versions`)).length;
+      showMsg($('msg'), after > before ? 'Backup taken.' : 'Nothing changed since the last backup, so no new one was needed.', 'ok');
+      loadAgain();
+    } catch (err) { showMsg($('msg'), err.message, 'err'); }
+  }
+
+  // Upload a backup file: read it, show what changes, change Character Creator only on Confirm.
+  function upload() {
+    const input = el('input', { type: 'file', accept: '.json,application/json', style: 'display:none' });
+    input.addEventListener('change', async () => {
+      const f = input.files && input.files[0];
+      input.remove();
+      if (!f) return;
+      let file;
+      try { file = JSON.parse(await f.text()); } catch { showMsg($('msg'), 'That file is not a Character Creator backup file.', 'err'); return; }
+      try {
+        const pv = await api('POST', `/api/characters/${q}/import`, { file, preview: true });
+        const ok = await window.CC.confirmChanges({
+          title: 'Upload this backup file?',
+          intro: `File: ${pv.name || '?'}, from ${pv.exportedAt ? new Date(pv.exportedAt).toLocaleString() : '?'}${pv.fromCampaign ? ` (${pv.fromCampaign})` : ''}. Nothing has changed yet.`,
+          sections: [
+            pv.unsent ? { heading: 'Unsent changes will be lost', note: lossText(pv.name || 'This character') + ' Uploading replaces the Character Creator copy.', warn: true } : null,
+            pv.otherCharacter ? { heading: 'Different character', note: 'This file was made from a different character or campaign. Uploading replaces this character with it.', warn: true } : null,
+            pv.cc.length ? { heading: 'Character Creator copy: replaced now', rows: pv.cc } : null,
+            pv.sheet.length ? { heading: 'char-sheet sheet: only when you send', rows: pv.sheet, note: 'char-sheet does not change now. When you press Send to char-sheet, the whole sheet goes back to the file: HP, items, coins, notes and spells.' } : null,
+            pv.pictures ? { heading: 'Pictures', note: pv.pictures } : null,
+          ],
+          confirmText: 'Confirm upload',
+        });
+        if (!ok) { showMsg($('msg'), 'Not uploaded. Nothing was changed.', ''); return; }
+        await api('POST', `/api/characters/${q}/import`, { file });
+        location.href = `/character?id=${q}&done=uploaded#send`;
+      } catch (err) { showMsg($('msg'), err.message, 'err'); }
+    });
+    document.body.append(input);
+    input.click();
   }
 
   // The one place anything is sent to char-sheet: this button, under the character, for "now" only.
   function sendPanel(v, user) {
     if (versionId || !v.character) return null;
     const changed = v.status === 'changed';
+    const done = { restored: DONE.restored, uploaded: DONE.uploaded }[params.get('done')];
     return el('section', { id: 'send', class: 'lt-panel cv-sec' },
       el('h2', null, 'Send to char-sheet'),
+      done ? el('p', { class: 'cc-msg ok', style: 'margin:0' }, done) : null,
       el('p', { style: 'margin:0' }, changed
         ? 'Character Creator has changes char-sheet does not have yet. Sending shows exactly what will be written first; nothing is sent until you confirm.'
         : 'char-sheet already has everything from Character Creator.'),
-      v.pendingRestore ? el('p', { class: 'cc-msg', style: 'margin:0' }, `Sending puts back the whole char-sheet sheet and pictures ${v.pendingRestore.what === 'file' ? 'from the imported file' : `of ${when(v.pendingRestore.at)}`}.`) : null,
-      el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, `Last sent: ${v.sentAt ? when(v.sentAt) : 'never'}. This is the only button in Character Creator that changes char-sheet.`),
+      v.pendingRestore ? el('p', { class: 'cc-msg', style: 'margin:0' }, `Sending puts back the whole char-sheet sheet and pictures ${v.pendingRestore.what === 'file' ? 'from the uploaded backup file' : `of the backup from ${when(v.pendingRestore.at)}`}.`) : null,
+      el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, `Last sent: ${v.sentAt ? when(v.sentAt) : 'never'}. A complete backup is taken first (see Backups below). This is the only button in Character Creator that changes char-sheet.`),
       el('div', { class: 'cc-actions' }, el('button', { type: 'button', class: changed ? 'lt-btn lt-btn-primary' : 'lt-btn', onclick: () => send(v, user) }, 'Send to char-sheet')));
   }
 
@@ -201,7 +312,17 @@
     } catch (err) { showMsg($('msg'), err.message, 'err'); }
   }
 
+  let me = null;
+  let shownName = '';
+  const loadAgain = () => load(me);
+  const DONE = {
+    restored: 'Backup restored in Character Creator. char-sheet has not changed: press Send to char-sheet below when you want it there.',
+    uploaded: 'Backup file uploaded into Character Creator. char-sheet has not changed: press Send to char-sheet below when you want it there.',
+    deleted: 'Backup deleted.',
+  };
+
   async function load(user) {
+    me = user;
     try {
       const [v, versions] = await Promise.all([
         versionId ? api('GET', `/api/characters/${q}/versions/${encodeURIComponent(versionId)}`) : api('GET', `/api/characters/${q}/view`),
@@ -209,6 +330,7 @@
       ]);
       render(v, versions, user);
       if (v.sync && v.sync.pulled && v.sync.pulled.length) showMsg($('msg'), `Updated from char-sheet just now: ${v.sync.pulled.join(', ')}.`, 'ok');
+      else if (DONE[params.get('done')] && !$('msg').textContent) showMsg($('msg'), DONE[params.get('done')], 'ok');
     } catch (err) {
       $('body').replaceChildren();
       showMsg($('msg'), err.message, 'err');
@@ -218,8 +340,8 @@
   page({ active: 'characters' }).then((user) => {
     if (!user) return;
     if (!id) { showMsg($('msg'), 'No character chosen.', 'err'); $('body').replaceChildren(); return; }
-    if (versionId && user.role !== 'dm') { showMsg($('msg'), 'Only the DM can see a character’s history.', 'err'); $('body').replaceChildren(); return; }
-    // A version never changes, so live updates matter only for "now", which simply reloads.
+    if (versionId && user.role !== 'dm') { showMsg($('msg'), 'Only the DM can see backups.', 'err'); $('body').replaceChildren(); return; }
+    // A backup never changes, so live updates matter only for "now", which simply reloads.
     window.CC.onLive = (ev) => { if (!versionId && ev.type === 'character' && String(ev.id) === String(id)) load(user); };
     load(user);
   });

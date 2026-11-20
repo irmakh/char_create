@@ -1,7 +1,8 @@
-// Written by Irmak Hakman — 2026-11-20 09:57
-// Character versions: before any change, a COMPLETE backup is saved: cc's copy (or the fact that cc had none) and
-// the whole char-sheet record (the character's name, every sheet field and its pictures). Never half of one: when
-// char-sheet cannot be read completely, save() throws and the change is refused (BACKUP_FAILED). Pictures are kept
+// Written by Irmak Hakman — 2026-11-20 13:42
+// Character backups ("versions"): taken before every Send to char-sheet and when the DM takes one by hand; an uploaded
+// backup file waits here for the next Send too. Each is COMPLETE: cc's copy (or the fact that cc had none) and the
+// whole char-sheet record (the character's name, every sheet field and its pictures). Never half of one: when
+// char-sheet cannot be read completely, save() throws and the Send is refused (BACKUP_FAILED). Pictures are kept
 // once per content hash in version_media and shared by every version that has them. Versions saved before complete
 // backups existed (complete = 0) are kept and shown as Incomplete. Versions are kept until someone deletes them.
 
@@ -66,7 +67,7 @@ export function createVersionStore(db) {
     },
     list(campaignId, charsheetId) {
       return db.prepare(`SELECT id, created_at, reason, actor, level, summary, cc_json IS NOT NULL AS has_cc, sheet_json IS NOT NULL AS has_sheet, synced, complete, media_json
-        FROM character_versions WHERE campaign_id = ? AND charsheet_id = ? ORDER BY id DESC`).all(String(campaignId), String(charsheetId))
+        FROM character_versions WHERE campaign_id = ? AND charsheet_id = ? ORDER BY created_at DESC, id DESC`).all(String(campaignId), String(charsheetId))
         .map((r) => ({
           id: r.id, at: r.created_at, reason: r.reason, actor: r.actor, level: r.level, summary: r.summary,
           hasCc: !!r.has_cc, hasSheet: !!r.has_sheet, synced: !!r.synced, complete: !!r.complete,
