@@ -65,3 +65,4 @@
 - Memory tools copied from Cardi (E:\card-game); the dev container (cc-dev, node:22.12.0-bookworm + Python venv) builds .venv from tools/requirements.txt.
 
 - App: Express 4 + better-sqlite3 + vitest/supertest (npm needs legacy-peer-deps, .npmrc). Run: docker compose exec -d dev bash -c "node server.js > .tmp/server.log 2>&1" -> http://localhost:3100. char-sheet reached at host.docker.internal:3000. App DB /appdata/cc.db (volume, never in project). Tests fake char-sheet (tests/helpers.js) and 5etools (tests/fivee.js).
+- UI conventions (0.2.0): phone-first CSS in public/css/app.css under max-width 640px; shared helpers CC.toast, CC.confirmChanges (bottom sheet on phones), .cc-sticky bottom bar, .cc-choices radio/switch rows, .cc-how details for long help; auto-fill grids use minmax(min(100%, calc(Npx*var(--fs,1))), 1fr) so sizes up to 135% fit a phone.
