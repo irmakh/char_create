@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:42
+// Written by Irmak Hakman — 2026-11-20 14:20
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
@@ -58,7 +58,7 @@ describe('character versions', () => {
     expect(back.body.restored).toEqual({ cc: true, sheetOnSend: true });
     expect(ch.data.class).toBe('Wizard');
     await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
-    expect(ch.data).toEqual({ name: 'Arwil', gp: '50', hpcur: '3', profbonus: '2' });   // a missing proficiency bonus is always filled in
+    expect(ch.data).toMatchObject({ name: 'Arwil', gp: '50', hpcur: '3', level: '1' });   // that sheet, made the same as cc's copy
   });
 
   it('restoring never writes to char-sheet itself', async () => {

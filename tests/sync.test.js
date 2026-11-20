@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:42
+// Written by Irmak Hakman — 2026-11-20 14:20
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
@@ -38,7 +38,7 @@ describe('sync from char-sheet before anything', () => {
 
   it('a change made in char-sheet is pulled in when the list loads (after sign-in) and shown', async () => {
     const { app, dm } = await setup();
-    Object.assign(sheet(), { str: '10', hpmax: '12', hpcur: '5' });
+    Object.assign(sheet(), { str: '10', 'save-str': '+0', 'sk-3': '+0', hpmax: '12', hpcur: '5' });   // char-sheet updates the numbers that follow from STR
     const c = await card(app, dm);
     expect(c.sync.pulled).toEqual(expect.arrayContaining(['STR 8 → 10', 'max HP 8 → 12']));
     expect(c.status).toBe('synced');
@@ -90,7 +90,7 @@ describe('sync from char-sheet before anything', () => {
     await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
     const push = await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
     expect(sheet().profbonus).toBe('2');
-    expect(push.body.changes.join(' ')).toMatch(/proficiency bonus \+2/);
+    expect(push.body.changes.join(' ')).toMatch(/Proficiency bonus: – → 2/);
     // A "+2" written by an earlier version (char-sheet's number field cannot show it) is corrected on the next send.
     sheet().profbonus = '+2';
     await request(app).get('/api/characters').set('Cookie', dm);

@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:42
+// Written by Irmak Hakman — 2026-11-20 14:20
 // Complete backups: every version holds cc's copy and the whole char-sheet record (name, sheet, pictures). When
 // char-sheet cannot be read completely the change is refused; versions from before are kept and marked Incomplete.
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
@@ -99,7 +99,7 @@ describe('complete backups', () => {
     expect(ch.data.gp).toBe('1');                 // restoring alone does not touch char-sheet
     expect(cs.state.media.ch1.map((m) => m.name)).toEqual(['map.jpg', 'new.png']);
     await request(app).post('/api/characters/ch1/push').set('Cookie', dm);   // the Send button puts it all back
-    expect(ch.data).toEqual({ name: 'Arwil', gp: '50', profbonus: '2' });   // a missing proficiency bonus is always filled in
+    expect(ch.data).toMatchObject({ name: 'Arwil', gp: '50', level: '1' });   // that sheet, made the same as cc's copy
     const pics = cs.state.media.ch1.map((m) => ({ name: m.name, isPortrait: m.isPortrait, bytes: cs.state.files[m.dataUrl].data.toString() }));
     expect(pics).toEqual([{ name: 'map.jpg', isPortrait: false, bytes: 'fake-jpg-bytes' }, { name: 'portrait.png', isPortrait: true, bytes: 'fake-png-bytes' }]);
   });

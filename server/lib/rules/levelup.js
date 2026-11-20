@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 02:57
+// Written by Irmak Hakman — 2026-11-20 14:20
 // Level up (2024 rules): what the next level offers for a character in a campaign, and applying the chosen options.
 
 import crypto from 'node:crypto';
@@ -551,7 +551,8 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
     proficiencyBonus: proficiencyBonus(total),
     hpMax: next.derived.hpMax + gain + (conAfter - conBefore) * total,
     hitDice: next.classes.map((k) => `${k.level}d${k.hd}`).join(' + '),
-    initiative: mod(scores.dex),
+    // A bonus on top of the Dexterity modifier (Alert, taken from the sheet) stays.
+    initiative: mod(scores.dex) + ((Number.isFinite(Number(ch.derived.initiative)) ? Number(ch.derived.initiative) : mod(ch.abilities.scores.dex)) - mod(ch.abilities.scores.dex)),
     tool: [...splitTools(next.derived.tool), ...featTools].join(', '),
     features: [...(next.derived.features || []), ...[...o.features, ...subclassFeatsNow].map((f) => `${o.name} ${own.level}: ${f.name}`)],
   };

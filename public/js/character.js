@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:53
+// Written by Irmak Hakman — 2026-11-20 14:20
 // Character screen: the whole character, now or as a backup saved it (Character Creator's copy, the char-sheet sheet
 // and the pictures), with the one Send to char-sheet button and the Backups section (backups, backup files).
 
@@ -18,7 +18,7 @@
   const yes = (v) => v === true || v === 'true' || v === 1 || v === '1';
   const parse = (s) => { try { const v = JSON.parse(s || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
   const when = (iso) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  const STATUS = { synced: ['In sync with char-sheet', 'ok'], changed: ['Changed here · not sent yet', 'gold'], empty: ['Not in Character Creator yet', ''] };
+  const STATUS = { synced: ['In sync: the same as char-sheet', 'ok'], changed: ['Changed here · not sent yet', 'gold'], different: ['Different from char-sheet', 'gold'], empty: ['Not in Character Creator yet', ''] };
 
   // ── Building blocks (phone first: tiles and stacked rows instead of wide tables) ──
   const kv = (pairs) => {
@@ -65,15 +65,19 @@
   function changesPanel(v) {
     const ch = v.changes;
     if (versionId || !ch) return null;
+    // Each difference: what char-sheet has now (struck through) → what Character Creator has (a Send writes it).
     const list = ch.rows.map((r) => el('li', null,
       el('span', { class: 'lbl' }, r.label),
       r.before ? el('span', null, el('s', { class: 'cc-muted' }, r.before), ' → ', el('strong', null, r.after)) : el('strong', null, `+ ${r.after}`)));
+    const title = ch.never ? 'Not on char-sheet yet'
+      : `${ch.unsent ? 'Not sent to char-sheet yet' : 'Different from char-sheet'}${ch.rows.length ? ` (${ch.rows.length})` : ''}`;
     return el('section', { class: 'lt-panel cv-sec cv-changes', 'aria-labelledby': 'cv-chg-h' },
-      el('h2', { id: 'cv-chg-h' }, ch.never ? 'Not on char-sheet yet' : `Not sent to char-sheet yet${ch.rows.length ? ` (${ch.rows.length})` : ''}`),
-      ch.never ? el('p', { style: 'margin:0' }, 'This character has not been sent to char-sheet (or downloaded from it) yet: Send to char-sheet puts the whole character there.')
-        : list.length ? el('ul', { class: 'cv-chg-list' }, list)
-          : el('p', { style: 'margin:0' }, 'Changed here since char-sheet last matched it.'),
-      !ch.never && list.length ? el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, 'Changed values are marked in the Character Creator tab.') : null,
+      el('h2', { id: 'cv-chg-h' }, title),
+      ch.never ? el('p', { style: 'margin:0' }, 'The char-sheet sheet is empty: Send to char-sheet puts the whole character there.')
+        : list.length ? el('p', { style: 'margin:0' }, 'Character Creator and char-sheet are in sync only when every value is the same. Each line: char-sheet now → Character Creator (what Send writes).') : null,
+      !ch.never && list.length ? el('ul', { class: 'cv-chg-list' }, list) : null,
+      !ch.never && !list.length ? el('p', { style: 'margin:0' }, 'Changed here since char-sheet last matched it.') : null,
+      !ch.never && list.length && ch.unsent ? el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, 'Values changed since the last send are marked in the Character Creator tab.') : null,
       ch.sendError ? el('p', { class: 'cc-msg err', style: 'margin:0' }, ch.sendError) : null,
       ch.send && ch.send.length ? el('details', { class: 'cv-more' }, el('summary', null, 'What Send to char-sheet will write'), el('ul', { class: 'cv-list' }, ch.send.map((x) => el('li', null, x)))) : null,
       el('div', { class: 'cc-actions' }, el('a', { class: 'lt-btn lt-btn-primary', href: '#send' }, 'Go to Send to char-sheet')));
@@ -219,7 +223,7 @@
       el('div', { class: 'cc-actions cv-head-actions' },
         versionId ? el('a', { class: 'lt-btn', href: `/character?id=${q}` }, 'Back to now') : null,
         versionId && v.character ? el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => restore(v, user) }, 'Restore this backup') : null,
-        !versionId && v.character && v.status === 'changed' ? el('a', { class: 'lt-btn lt-btn-primary', href: '#send' }, 'Send to char-sheet…') : null,
+        !versionId && v.character && v.status !== 'synced' ? el('a', { class: 'lt-btn lt-btn-primary', href: '#send' }, 'Send to char-sheet…') : null,
         !versionId ? el('a', { class: 'lt-btn', href: `/print?id=${q}`, target: '_blank', rel: 'noopener' }, 'Print') : null,
         el('a', { class: 'lt-btn', href: '#backups' }, 'Backups'))));
 
@@ -359,14 +363,14 @@
   // The one place anything is sent to char-sheet: this button, under the character, for "now" only.
   function sendPanel(v, user) {
     if (versionId || !v.character) return null;
-    const changed = v.status === 'changed';
+    const changed = v.status !== 'synced';
     const done = { restored: DONE.restored, uploaded: DONE.uploaded }[params.get('done')];
     return el('section', { id: 'send', class: 'lt-panel cv-sec' },
       el('h2', null, 'Send to char-sheet'),
       done ? el('p', { class: 'cc-msg ok', style: 'margin:0' }, done) : null,
       el('p', { style: 'margin:0' }, changed
-        ? 'Character Creator has changes char-sheet does not have yet. Sending shows exactly what will be written first; nothing is sent until you confirm.'
-        : 'char-sheet already has everything from Character Creator.'),
+        ? 'Sending makes char-sheet the same as Character Creator: every value Character Creator holds is written exactly as it is here. char-sheet’s own things (current HP, items, coins, notes) stay. You see every change first; nothing is sent until you confirm.'
+        : 'In sync: char-sheet holds exactly what Character Creator has.'),
       v.pendingRestore ? el('p', { class: 'cc-msg', style: 'margin:0' }, `Sending puts back the whole char-sheet sheet and pictures ${v.pendingRestore.what === 'file' ? 'from the uploaded backup file' : `of the backup from ${when(v.pendingRestore.at)}`}.`) : null,
       el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, `Last sent: ${v.sentAt ? when(v.sentAt) : 'never'}. A complete backup is taken first (see Backups below). This is the only button in Character Creator that changes char-sheet.`),
       el('div', { class: 'cc-actions' }, el('button', { type: 'button', class: changed ? 'lt-btn lt-btn-primary' : 'lt-btn', onclick: () => send(v, user) }, 'Send to char-sheet')));

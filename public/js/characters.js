@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:42
+// Written by Irmak Hakman — 2026-11-20 14:20
 // Characters page: cards for the campaign's characters (all of them for the DM, the player's own otherwise), the
 // sync status with char-sheet, and the DM's "Add character slot".
 
@@ -6,24 +6,26 @@
   const { api, el, page, showMsg } = window.CC;
   const $ = (id) => document.getElementById(id);
   const STATUS = {
-    synced: ['In sync with char-sheet', 'ok'],
+    synced: ['In sync: the same as char-sheet', 'ok'],
     changed: ['Changed here · not sent yet', 'gold'],
+    different: ['Different from char-sheet', 'gold'],
     'charsheet-only': ['In char-sheet · download it to level up here', ''],
     empty: ['Empty slot · ready to build', 'gold'],
   };
 
   function cardFor(c, user) {
     let [label, kind] = STATUS[c.status] || [c.status, ''];
+    if ((c.status === 'changed' || c.status === 'different') && c.differences) label += ` · ${c.differences} difference${c.differences === 1 ? '' : 's'}`;
     // The sync with char-sheet checked when this list loaded (after sign-in and on every visit).
     if (c.sync && c.sync.needsConfirm) [label, kind] = ['Changed in char-sheet (level or class) · confirm details', 'gold'];
-    else if (c.sync && c.sync.conflict) [label, kind] = ['Changed in char-sheet and here · Send adds only the changes made here', 'gold'];
+    else if (c.sync && c.sync.conflict) [label, kind] = ['Changed in char-sheet and here · Send writes Character Creator’s values', 'gold'];
     else if (c.sync && c.sync.pulled.length) [label, kind] = [`Updated from char-sheet: ${c.sync.pulled.join(', ')}`, 'ok'];
     const built = !!c.cc;
     const q = encodeURIComponent(c.charsheetId);
     // Build only for a bare slot; a sheet that already has stats is downloaded, then confirmed and levelled up.
     // Sending, backups and backup files all live on the character screen (View).
     const actions = built
-      ? [el('a', { class: c.status === 'changed' ? 'lt-btn lt-btn-primary' : 'lt-btn', href: `/character?id=${q}` }, c.status === 'changed' ? 'View & send' : 'View'),
+      ? [el('a', { class: c.status === 'synced' ? 'lt-btn' : 'lt-btn lt-btn-primary', href: `/character?id=${q}` }, c.status === 'synced' ? 'View' : 'View & send'),
          c.cc.level === 1 && !c.cc.fromSheet ? el('a', { class: 'lt-btn', href: `/wizard?id=${q}` }, 'Edit') : null,
          el('a', { class: 'lt-btn', href: `/levelup?id=${q}` }, c.cc.needsConfirm ? 'Confirm details & level up' : 'Level up'),
          el('button', { type: 'button', class: 'lt-btn', onclick: () => download(c, user) }, 'Download from char-sheet')]
@@ -82,11 +84,13 @@
       const confirmNeeded = withCopy.filter((c) => c.sync.needsConfirm).map((c) => c.name);
       const both = withCopy.filter((c) => c.sync.conflict).map((c) => c.name);
       const unsent = list.filter((c) => c.status === 'changed' && !(c.sync && c.sync.conflict)).map((c) => c.name);
+      const differ = list.filter((c) => c.status === 'different').map((c) => c.name);
       const parts = [
         updated.length ? `updated from char-sheet: ${updated.join(', ')}` : '',
         confirmNeeded.length ? `changed in char-sheet, confirm details: ${confirmNeeded.join(', ')}` : '',
         both.length ? `changed in both places: ${both.join(', ')}` : '',
         unsent.length ? `not sent to char-sheet yet: ${unsent.join(', ')}` : '',
+        differ.length ? `different from char-sheet: ${differ.join(', ')}` : '',
       ].filter(Boolean);
       if (!$('msg').textContent || $('msg').dataset.sync) {
         showMsg($('msg'), withCopy.length ? `Checked against char-sheet just now. ${parts.length ? parts.join(' · ') : 'Everything matches char-sheet.'}` : '', parts.length ? '' : 'ok');

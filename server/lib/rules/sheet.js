@@ -1,10 +1,10 @@
-// Written by Irmak Hakman — 2026-11-20 07:50
+// Written by Irmak Hakman — 2026-11-20 14:20
 // cc character ⇄ char-sheet sheet. char-sheet stores one flat object of mostly string values keyed by the sheet's
 // data-keys (context/charsheet_api_requests.md). cc writes only the keys it manages and keeps every other key
 // (items, coins, roll history, …) as char-sheet has it.
 
 import { ABILITIES, SKILLS, mod, signed, skillName } from './core.js';
-import { featLines } from './adopt.js';
+import { featLines, featName } from './adopt.js';
 import { appendFeatText, removeFeatText } from '../../../public/js/lib/feattext.js';
 import { sheetSpellFrom5e, classesOf } from '../charsheet-spells.js';
 import { splitTools } from './featgrants.js';
@@ -293,6 +293,112 @@ export function levelUpDelta(sheet, prev, next, newSpellObjects = []) {
   return { sheet: s, changes };
 }
 
+// ── The same on both sides ──────────────────────────────────────────────────────────────────────────────────────
+// Every value cc holds is compared with the char-sheet sheet; "in sync" means no difference at all. Values only
+// char-sheet keeps (current and temporary HP, items, coins, notes, armor class, roll history…) are not cc's and are
+// never compared or written.
+const LABEL = {
+  name: 'Name', class: 'Class', subclass: 'Subclass', level: 'Level', background: 'Background', species: 'Species',
+  alignment: 'Alignment', languages: 'Languages', profbonus: 'Proficiency bonus', hpmax: 'Max HP', hd: 'Hit dice',
+  speed: 'Speed', 'speed-base': 'Base speed', init: 'Initiative', 'prof-armor': 'Armor proficiencies', 'prof-wpn': 'Weapon proficiencies',
+  'prof-tools': 'Tool proficiencies', appearance: 'Appearance', backstory: 'Backstory',
+};
+for (const a of ABILITIES) { LABEL[a] = ABILITY_FULL[a]; LABEL[`save-${a}`] = `${ABILITY_FULL[a]} save`; LABEL[`save-prof-${a}`] = `${ABILITY_FULL[a]} save proficiency`; }
+SKILLS.forEach(([n], i) => { LABEL[`sk-${i}`] = n; LABEL[`sk-prof-${i}`] = `${n} proficiency`; LABEL[`sk-exp-${i}`] = `${n} expertise`; });
+const BOOL = (k) => /^(save-prof-|sk-prof-|sk-exp-)/.test(k);
+// "+2", "2" and " 2" are the same number; text is compared without outer spaces.
+const same = (k, a, b) => {
+  if (BOOL(k)) return isTrue(a) === isTrue(b);
+  const x = String(a ?? '').trim(), y = String(b ?? '').trim();
+  // char-sheet's proficiency field is a number input: "+2" there shows as empty, so it must be the plain "2".
+  if (k !== 'profbonus' && /^[+-]?\d+$/.test(x) && /^[+-]?\d+$/.test(y)) return Number(x) === Number(y);
+  return x === y;
+};
+const shown = (k, v) => (BOOL(k) ? (isTrue(v) ? 'yes' : 'no') : String(v ?? '').trim() || '–');
+const ccFeatures = (ch) => [
+  ...(ch.sheetText ? [] : (ch.derived.traits || []).length ? [`Species traits: ${ch.derived.traits.join(', ')}`] : []),
+  ...(ch.derived.features || []),
+];
+const spellList = (sheet) => { try { const v = JSON.parse((sheet && sheet._spells) || '[]'); return Array.isArray(v) ? v.filter(Boolean) : []; } catch { return []; } };
+const ccSpells = (ch) => {
+  const out = new Map();   // lower name → { name, prepared }
+  for (const s of ch.spells.cantrips || []) out.set(s.name.toLowerCase(), { name: s.name, prepared: true });
+  for (const s of ch.spells.known || []) out.set(s.name.toLowerCase(), { name: s.name, prepared: false });
+  for (const s of [...(ch.spells.prepared || []), ...(ch.spells.granted || [])]) out.set(s.name.toLowerCase(), { name: s.name, prepared: true });
+  return out;
+};
+
+// → [{ key, label, cc, sheet }]: every difference between cc's copy and the sheet (empty = the same).
+export function sheetDiff(ch, sheet) {
+  const s = sheet || {};
+  const want = toSheet(ch, []);
+  delete want._spells;
+  const out = [];
+  for (const [k, v] of Object.entries(want)) {
+    if (k === 'feats' || k === 'features') continue;
+    if (k === 'speed-base' && s['speed-base'] === undefined) continue;   // older sheets have no base speed field
+    if (!same(k, v, s[k])) out.push({ key: k, label: LABEL[k] || k, cc: shown(k, v), sheet: shown(k, s[k]) });
+  }
+  SKILLS.forEach(([n], i) => {   // toSheet sets expertise only when there is some
+    const k = `sk-exp-${i}`;
+    if (!(k in want) && isTrue(s[k])) out.push({ key: k, label: LABEL[k], cc: 'no', sheet: 'yes' });
+  });
+  // Feats by name, whatever the text's layout; features: each line cc has must be on the sheet.
+  const norm = (x) => featName(x).toLowerCase() || String(x || '').trim().toLowerCase();
+  const ccFeats = new Map((ch.feats || []).map((f) => [norm(f.name), f.name]));
+  const sheetFeats = new Map(featLines(s.feats).filter((f) => f.name).map((f) => [norm(f.name), f.name]));
+  for (const [k, n] of ccFeats) if (!sheetFeats.has(k)) out.push({ key: 'feats', label: 'Feat', cc: n, sheet: 'missing' });
+  for (const [k, n] of sheetFeats) if (!ccFeats.has(k)) out.push({ key: 'feats', label: 'Feat', cc: 'not in Character Creator', sheet: n });
+  const sheetLines = new Set(String(s.features || '').split('\n').map((l) => l.trim().toLowerCase()).filter(Boolean));
+  for (const l of ccFeatures(ch)) if (!sheetLines.has(l.trim().toLowerCase())) out.push({ key: 'features', label: 'Feature', cc: l, sheet: 'missing' });
+  // Spells: the same names, and the same prepared boxes for levelled spells.
+  const want2 = ccSpells(ch);
+  const have = new Map(spellList(s).map((x) => [String(x.name || '').toLowerCase(), x]));
+  for (const [k, w] of want2) {
+    const h = have.get(k);
+    if (!h) out.push({ key: '_spells', label: 'Spell', cc: w.name, sheet: 'missing' });
+    else if (Number(h.level) > 0 && isTrue(h.prepared) !== w.prepared) out.push({ key: '_spells', label: `${w.name} prepared`, cc: w.prepared ? 'yes' : 'no', sheet: isTrue(h.prepared) ? 'yes' : 'no' });
+  }
+  for (const [k, h] of have) if (!want2.has(k)) out.push({ key: '_spells', label: 'Spell', cc: 'not in Character Creator', sheet: h.name });
+  return out;
+}
+
+// The sheet with every value cc holds written exactly as cc has it; char-sheet's own values (current HP, items,
+// coins, notes…) stay. Feats keep the sheet's layout; spells already on the sheet keep their link, notes and uses.
+// spellObjects: 5etools objects for spells the sheet does not have yet. → { sheet, changes: ['Max HP 20 → 14', …] }
+export function makeSame(sheet, ch, spellObjects = []) {
+  const diff = sheetDiff(ch, sheet);
+  const s = { ...(sheet || {}) };
+  const want = toSheet(ch, []);
+  for (const d of diff) {
+    if (d.key === 'feats' || d.key === 'features' || d.key === '_spells') continue;
+    s[d.key] = d.key in want ? want[d.key] : false;
+  }
+  // Feats: missing ones appended in the sheet's style, ones cc does not have taken off.
+  const norm = (x) => featName(x).toLowerCase() || String(x || '').trim().toLowerCase();
+  const sheetFeats = featLines(s.feats).filter((f) => f.name);
+  const haveF = new Set(sheetFeats.map((f) => norm(f.name)));
+  const ccF = new Set((ch.feats || []).map((f) => norm(f.name)));
+  const extra = sheetFeats.filter((f) => !ccF.has(norm(f.name)));
+  if (extra.length) s.feats = removeFeatText(s.feats, extra.map((f) => ({ name: f.name })));
+  const missing = (ch.feats || []).filter((f) => !haveF.has(norm(f.name)));
+  if (missing.length) s.feats = appendFeatText(s.feats, missing.map((f) => ({ name: f.name, note: f.from })));
+  // Features: lines cc has that the sheet lacks go below what is there.
+  const lines = new Set(String(s.features || '').split('\n').map((l) => l.trim().toLowerCase()).filter(Boolean));
+  const add = ccFeatures(ch).filter((l) => !lines.has(l.trim().toLowerCase()));
+  if (add.length) s.features = [String(s.features || '').trim(), ...add].filter(Boolean).join('\n');
+  // Spells: cc's list; spells already on the sheet stay as char-sheet has them (prepared box set to cc's).
+  const want2 = ccSpells(ch);
+  const kept = spellList(s).filter((x) => want2.has(String(x.name || '').toLowerCase()))
+    .map((x) => (Number(x.level) > 0 ? { ...x, prepared: want2.get(String(x.name).toLowerCase()).prepared } : x));
+  const keptNames = new Set(kept.map((x) => String(x.name).toLowerCase()));
+  const preparedSet = new Set([...(ch.spells.prepared || []), ...(ch.spells.granted || [])].map((x) => `${x.name}|${x.source}`));
+  const added = spellObjects.filter((o) => want2.has(o.name.toLowerCase()) && !keptNames.has(o.name.toLowerCase())).map((o) => spellFor(ch, o, preparedSet));
+  if (diff.some((d) => d.key === '_spells')) s._spells = JSON.stringify([...kept, ...added]);
+  if (!String(s.hpcur ?? '').trim()) s.hpcur = s.hpmax;
+  return { sheet: s, changes: diff.map((d) => `${d.label}: ${d.sheet} → ${d.cc}`) };
+}
+
 // Spells in next that prev did not have (cantrips, prepared and known lists).
 export function newSpellRefs(prev, next) {
   const all = (c) => [...(c.spells.cantrips || []), ...(c.spells.prepared || []), ...(c.spells.known || []), ...(c.spells.granted || [])];
@@ -372,7 +478,10 @@ export function refreshFromSheet(ch, sheet) {
     if (String(sheet[a] ?? '').trim() !== '') set(a.toUpperCase(), ch.abilities.scores[a], fresh.abilities.scores[a], () => { next.abilities.scores[a] = fresh.abilities.scores[a]; });
   }
   if (String(sheet.hpmax ?? '').trim() !== '') set('max HP', ch.derived.hpMax, fresh.derived.hpMax, () => { next.derived.hpMax = fresh.derived.hpMax; });
-  next.derived.initiative = mod(next.abilities.scores.dex);
+  // Initiative as the sheet has it (a bonus such as Alert's is kept); the Dexterity modifier when the sheet has none.
+  const initSheet = String(sheet.init ?? '').trim();
+  const initNow = /^[+-]?\d+$/.test(initSheet) ? Number(initSheet) : mod(next.abilities.scores.dex);
+  set('initiative', signed(ch.derived.initiative ?? mod(ch.abilities.scores.dex)), signed(initNow), () => { next.derived.initiative = initNow; });
   const list = (x) => (x || []).slice().sort().join(', ');
   if (list(ch.skills) !== list(fresh.skills)) { next.skills = fresh.skills; changes.push('skills'); }
   if (list(ch.expertise) !== list(fresh.expertise)) { next.expertise = fresh.expertise; changes.push('expertise'); }

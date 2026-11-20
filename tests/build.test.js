@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 19:15
+// Written by Irmak Hakman — 2026-11-20 14:20
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
@@ -109,7 +109,7 @@ describe('saving a build', () => {
 });
 
 describe('char-sheet sync', () => {
-  it('sends the character into char-sheet, keeping keys cc does not manage', async () => {
+  it('sends the character into char-sheet, keeping keys cc does not manage; spells become cc’s list', async () => {
     const { app, dm } = await setup();
     const ch = cs.state.characters.find((c) => c.id === 'ch1');
     ch.data = { name: 'Arwil', gp: '120', _items: '[{"name":"Rope"}]', _spells: '[{"name":"Old Spell","level":2}]' };
@@ -119,8 +119,8 @@ describe('char-sheet sync', () => {
     expect(ch.data).toMatchObject({ name: 'Arwil', class: 'Wizard', level: '1', int: '17', hpmax: '8', hpcur: '8', gp: '120', 'sk-prof-2': true, 'sk-2': '+5', 'save-prof-int': true, 'save-int': '+5' });
     expect(ch.data._items).toBe('[{"name":"Rope"}]');
     const spells = JSON.parse(ch.data._spells);
-    expect(spells.map((s) => s.name)).toEqual(['Old Spell', 'Fire Bolt', 'Magic Missile']);
-    expect(spells[2]).toMatchObject({ level: 1, book: 'XPHB', prepared: true, castText: '1 Action', range: '120 feet', duration: 'Instantaneous' });
+    expect(spells.map((s) => s.name)).toEqual(['Fire Bolt', 'Magic Missile']);   // the same as cc: Old Spell was not in it
+    expect(spells[1]).toMatchObject({ level: 1, book: 'XPHB', prepared: true, castText: '1 Action', range: '120 feet', duration: 'Instantaneous' });
     const list = await request(app).get('/api/characters').set('Cookie', dm);
     expect(list.body.find((x) => x.charsheetId === 'ch1').status).toBe('synced');
   });

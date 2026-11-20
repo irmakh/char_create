@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:42
+// Written by Irmak Hakman — 2026-11-20 14:20
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
@@ -67,7 +67,7 @@ describe('import', () => {
     expect(list.map((x) => x.reason)).toEqual([expect.stringMatching(/^Uploaded backup file \(from /), 'Before sending to char-sheet']);
     expect(pv.body.unsent).toBe(true);   // the level up was not sent: the page warns it will be lost
     const pv2 = await request(app).post('/api/characters/ch1/push').set('Cookie', dm).send({ preview: true });
-    expect(pv2.body.changes[0]).toMatch(/from the imported file/);
+    expect(pv2.body.changes[0]).toMatch(/from the uploaded backup file/);
     await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
     expect(ch.data.gp).toBeUndefined();
     expect(ch.data.hpcur).toBe(file.sheet.hpcur);

@@ -49,6 +49,7 @@
 ## Learned Behaviors
 - Fixture tests are not enough for 5etools: always dry-run new rules code against real data in an in-memory DB (found _versions templates and empty 2024 multiclassing requirements that way, 2026-11-19).
 - Host port 3100 maps to the dev container port 3000 (where a local cc dev server may run); a test harness on container 3100 is not reachable from the host browser. For UI checks use a throwaway jsdom in container /tmp against a harness, never the Playwright Node process (blocked).
+- Never insert text with sed into JS string literals: an apostrophe breaks single-quoted strings (blanked levelup/wizard on 2026-11-20). Use Edit and typographic quotes; tests/frontend-syntax.test.js catches parse errors.
 
 ## Current Projects
 

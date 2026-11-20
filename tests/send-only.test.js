@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:53
+// Written by Irmak Hakman — 2026-11-20 14:20
 // char-sheet changes only with the Send to char-sheet button: building, levelling up, restoring and importing change
 // cc's copy alone. Each character records when it was last sent and last downloaded. The character screen reads the
 // whole character (now, or a version) without changing anything.
@@ -55,6 +55,31 @@ describe('send only with the button', () => {
     const after = await card(app, dm);
     expect(after.status).toBe('changed');
     expect(after.cc.sentAt).toBe(sent.cc.sentAt);
+  });
+
+  it('says In sync only when every value is the same, and a Send makes them the same (HP included)', async () => {
+    const { app, db, dm } = await setup();
+    const ch = cs.state.characters.find((c) => c.id === 'ch1');
+    await request(app).put('/api/characters/ch1/build').set('Cookie', dm).send({ draft });
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    expect((await card(app, dm)).status).toBe('synced');
+    // Max HP edited in char-sheet while cc has a level up not sent yet: not in sync, and the card says how many differ.
+    await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
+    ch.data = { ...ch.data, hpmax: '30' };
+    const c = await card(app, dm);
+    expect(c.status).toBe('changed');
+    expect(c.differences).toBeGreaterThan(0);
+    const view = (await request(app).get('/api/characters/ch1/view').set('Cookie', dm)).body;
+    expect(view.changes.rows).toEqual(expect.arrayContaining([{ label: 'Max HP', before: '30', after: '14' }]));
+    // The Send writes cc's values exactly: afterwards nothing differs.
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    expect(ch.data.hpmax).toBe('14');
+    const after = await card(app, dm);
+    expect(after).toMatchObject({ status: 'synced', differences: 0 });
+    // A value char-sheet changed that cc does not take on its own still counts: shown as Different, not In sync.
+    ch.data = { ...ch.data, 'sk-0': '+9' };
+    db.prepare("UPDATE characters SET synced_sheet_hash = 'x'").run();
+    expect((await card(app, dm)).status).toBe('different');
   });
 
   it('records the last download, by button or automatically when char-sheet changed', async () => {
@@ -115,7 +140,7 @@ describe('the character screen', () => {
     expect(v.changes.never).toBe(false);
     expect(v.changes.rows).toEqual(expect.arrayContaining([{ label: 'Level', before: '1', after: '2' }]));
     expect(v.changes.sent.derived.level).toBe(1);   // the copy char-sheet has, for marking changed values
-    expect(v.changes.send.join(' ')).toMatch(/level 1 → 2/);
+    expect(v.changes.send.join(' ')).toMatch(/Level: 1 → 2/);
   });
 
   it('a player sees their own character now, but not another’s and not History', async () => {

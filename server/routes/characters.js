@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:53
+// Written by Irmak Hakman — 2026-11-20 14:20
 // Characters: the campaign's char-sheet characters joined with cc's own copies. A DM sees every character and can
 // add empty slots; a player sees only the character they signed in to.
 
@@ -7,7 +7,7 @@ import { asyncRouter } from '../lib/router.js';
 import { csAuth } from '../lib/charsheet.js';
 import { requireSignIn, requireDm } from '../lib/sessions.js';
 import { buildContext, classSpells, checkDraft, allSpells } from '../lib/rules/build.js';
-import { toSheet, mergeIntoSheet, fromSheet, levelUpDelta, newSpellRefs, refreshFromSheet } from '../lib/rules/sheet.js';
+import { fromSheet, refreshFromSheet, sheetDiff, makeSame } from '../lib/rules/sheet.js';
 import { levelUpOptions, applyLevelUp, describeChanges } from '../lib/rules/levelup.js';
 import { proposeAdoption, applyAdoption } from '../lib/rules/adopt.js';
 import { createVersionStore, BackupError, mediaList } from '../lib/versions.js';
@@ -54,17 +54,36 @@ export function characterRoutes({ charsheet, db, live }) {
     };
   }
 
-  // status: synced / changed (cc has it), charsheet-only (char-sheet has stats, cc does not), empty (a bare slot).
-  function card(cs, row, sheetHasStats) {
+  // The status people see. "synced" only when char-sheet holds every value cc has (sheetDiff finds nothing);
+  // "changed" when cc has changes not sent yet, "different" when the two differ otherwise. Without the sheet
+  // (char-sheet not reachable) or for a download not confirmed yet, only whether cc changed since the last match.
+  // → { status, diff: [{ key, label, cc, sheet }] | null }
+  function compare(row, sheet) {
+    const ch = JSON.parse(row.data_json);
+    if (!sheet || ch.importedFromSheet) return { status: statusOf(row), diff: null };
+    const diff = sheetHasStats(sheet) ? sheetDiff(ch, sheet) : [{ key: '*', label: 'The whole character', cc: 'in Character Creator', sheet: 'empty sheet' }];
+    if (!diff.length && !ch.restoredFrom) {
+      // The same on both sides: remember it as the last match, so later changes are told apart correctly.
+      if (statusOf(row) !== 'synced' || row.synced_sheet_hash !== sheetHash(sheet)) {
+        db.prepare('UPDATE characters SET synced_hash = ?, synced_json = ?, synced_sheet_hash = ? WHERE id = ?').run(hashData(row.data_json), row.data_json, sheetHash(sheet), row.id);
+      }
+      return { status: 'synced', diff: [] };
+    }
+    return { status: statusOf(row) === 'changed' ? 'changed' : 'different', diff };
+  }
+
+  // status: synced / changed / different (cc has it; see compare), charsheet-only (char-sheet has stats, cc does
+  // not), empty (a bare slot).
+  function card(cs, row, sheetHasStats, cmp) {
     const data = row ? JSON.parse(row.data_json) : null;
     let status = 'empty';
-    if (row) status = row.synced_hash === hashData(row.data_json) ? 'synced' : 'changed';
+    if (row) status = cmp ? cmp.status : statusOf(row);
     else if (sheetHasStats) status = 'charsheet-only';
     return {
       charsheetId: String(cs.id),
       name: (data && data.name) || cs.name || '',
       hasPassword: !!cs.has_password,
-      status,
+      status, differences: cmp && cmp.diff ? cmp.diff.length : 0,
       cc: row ? {
         id: row.id, level: levelOf(data), summary: summaryOf(data), updatedAt: row.updated_at,
         fromSheet: !!(data.importedFromSheet || data.adopted), needsConfirm: !!data.importedFromSheet,
@@ -88,11 +107,11 @@ export function characterRoutes({ charsheet, db, live }) {
       const sheet = got ? got.data : null;
       if (!rows.has(String(c.id))) return { stats: sheetHasStats(sheet), sync: null };
       const sync = await syncFromSheet(req, String(c.id), sheet);
-      return { stats: true, sync };
+      return { stats: true, sync, sheet: got ? sheet || {} : null };
     }));
     const fresh = new Map(byCampaign.all(user.campaignId).map((x) => [String(x.charsheet_id), x]));
     res.json(visible.map((c, i) => ({
-      ...card(c, fresh.get(String(c.id)), checked[i].stats),
+      ...card(c, fresh.get(String(c.id)), checked[i].stats, fresh.get(String(c.id)) ? compare(fresh.get(String(c.id)), checked[i].sheet) : null),
       sync: checked[i].sync ? { pulled: checked[i].sync.pulled, needsConfirm: !!checked[i].sync.needsConfirm, conflict: !!checked[i].sync.conflict } : null,
     })));
   });
@@ -212,19 +231,20 @@ export function characterRoutes({ charsheet, db, live }) {
     res.json({ charsheetId: String(req.params.id), character: row ? JSON.parse(row.data_json) : null, status: row ? statusOf(row) : 'empty', sync: syncNote(sync) });
   });
 
-  // What changed in cc since char-sheet last matched it (the last send or download): value by value (rows), what a
-  // Send would write (send), and that matched copy (sent: the page marks changed values against it).
-  // null when nothing is unsent.
-  function unsentChanges(req, row, sheet) {
-    if (statusOf(row) !== 'changed') return null;
+  // Everything that is not the same in cc and char-sheet: value by value (rows: before = char-sheet now, after =
+  // Character Creator, which a Send writes), what a Send would write (send), and the copy char-sheet last matched
+  // (sent: the page marks values changed since). null when both sides are the same.
+  function unsentChanges(req, row, sheet, cmp) {
+    if (!cmp || cmp.status === 'synced') return null;
     const ch = JSON.parse(row.data_json);
     const sent = row.synced_json ? JSON.parse(row.synced_json) : null;
-    let rows = [];
-    if (sent) { try { rows = describeChanges(sent, ch); } catch { rows = []; } }
+    let rows;
+    if (cmp.diff) rows = cmp.diff.filter((d) => d.key !== '*').map((d) => ({ label: d.label, before: d.sheet, after: d.cc }));
+    else { try { rows = sent ? describeChanges(sent, ch) : []; } catch { rows = []; } }
     let plan = null;
     if (sheet) { try { plan = planSend(sheet, sent, ch, false, req.session.user.campaignId, req.params.id); } catch { plan = null; } }
     return {
-      rows, sent, never: !sent,
+      rows, sent, never: !!sheet && !sheetHasStats(sheet), unsent: cmp.status === 'changed',
       send: plan && !plan.error ? (plan.nothing ? [] : plan.changes) : null,
       sendError: plan && plan.error ? plan.error : null,
     };
@@ -239,11 +259,14 @@ export function characterRoutes({ charsheet, db, live }) {
     const got = await charsheet.getCharacter(auth, req.params.id).catch(() => null);
     const media = got ? await charsheet.listMedia(auth, req.params.id).catch(() => null) : null;
     const q = encodeURIComponent(req.params.id);
+    const sheet = got ? got.data || {} : null;
+    const cmp = row ? compare(row, sheet) : null;
+    const now = row ? rowFor(req.session.user.campaignId, req.params.id) : null;   // compare() may have recorded a match
     res.json({
       charsheetId: String(req.params.id), at: new Date().toISOString(),
       name: (row && JSON.parse(row.data_json).name) || (got && got.name) || '',
-      character: row ? JSON.parse(row.data_json) : null, status: row ? statusOf(row) : 'empty', ...(row ? transfers(row) : {}),
-      changes: row ? unsentChanges(req, row, got ? got.data || {} : null) : null,
+      character: row ? JSON.parse(row.data_json) : null, status: cmp ? cmp.status : 'empty', ...(now ? transfers(now) : {}),
+      changes: row ? unsentChanges(req, now, sheet, cmp) : null,
       sheet: got ? got.data || {} : null, sheetError: got ? null : 'char-sheet could not be reached: the sheet is not shown.',
       pictures: Array.isArray(media) ? media.map((m) => ({ name: m.name || 'picture', isPortrait: !!m.isPortrait, url: `/api/characters/${q}/pictures/${encodeURIComponent(m.id)}` })) : null,
       sync: syncNote(sync),
@@ -449,39 +472,40 @@ export function characterRoutes({ charsheet, db, live }) {
 
   // What a send would write: { sheet, changes } | { nothing } | { error, code }. Never recalculates values already
   // on a sheet: a sheet with stats only gets what changed since cc's copy last matched it (prev).
+  // A Send makes char-sheet hold exactly what cc has (makeSame): every value cc keeps is written as cc has it, so
+  // afterwards the two are the same; char-sheet's own values (current HP, items, coins, notes…) stay.
+  // (prev and inSync are no longer needed: kept so callers do not change.)
   function planSend(sheet, prev, ch, inSync, campaignId, csId) {
-    // A copy restored from a version: the whole sheet of that moment goes back, plus anything levelled up since.
+    const all = [...(ch.spells.cantrips || []), ...(ch.spells.prepared || []), ...(ch.spells.known || []), ...(ch.spells.granted || [])];
+    // 5etools objects only for spells the sheet does not have yet.
+    const objsFor = (base) => {
+      let have = [];
+      try { have = JSON.parse((base && base._spells) || '[]').filter(Boolean).map((x) => String(x.name || '').toLowerCase()); } catch { have = []; }
+      return spellObjectsFor(db, all.filter((s) => !have.includes(s.name.toLowerCase())));
+    };
+    // A copy restored from a backup: the whole sheet of that moment goes back, then made the same as cc's copy.
     if (ch.restoredFrom && campaignId) {
       const v = versions.get(campaignId, csId, ch.restoredFrom.versionId);
       if (v && v.complete && v.sheet_json && v.cc_json) {
         const snap = JSON.parse(v.sheet_json);
         const at = new Date(v.created_at).toISOString().slice(0, 16).replace('T', ' ');
-        const verCc = JSON.parse(v.cc_json);
         const { restoredFrom, ...cur } = ch; // eslint-disable-line no-unused-vars
-        const since = levelUpDelta(snap, verCc, cur, spellObjectsFor(db, newSpellRefs(verCc, cur)));
-        const what = ch.restoredFrom.what === 'file' ? `from the imported file (version saved ${at} UTC)` : `as it was on ${at} UTC`;
+        const out = makeSame(snap, cur, objsFor(snap));
+        const what = ch.restoredFrom.what === 'file' ? `from the uploaded backup file (saved ${at} UTC)` : `as it was on ${at} UTC`;
         return {
-          sheet: since.sheet,
-          changes: [`the whole char-sheet sheet ${what} (HP, items, coins, spells, notes, pictures, everything)`, ...since.changes.map((x) => `then: ${x}`)],
+          sheet: out.sheet,
+          changes: [`the whole char-sheet sheet ${what} (HP, items, coins, spells, notes, pictures, everything)`, ...out.changes.map((x) => `then: ${x}`)],
           restored: true, version: v,
         };
       }
     }
     if (sheetHasStats(sheet)) {
-      if (inSync) return { nothing: true, changes: [] };
-      if (!prev) {
-        return {
-          error: 'Character Creator cannot tell which changes are new for this sheet, so it will not overwrite it. Download the sheet again (char-sheet stays as it is), then level up here and send.',
-          code: 'NO_BASELINE',
-        };
-      }
-      const out = levelUpDelta(sheet, prev, ch, spellObjectsFor(db, newSpellRefs(prev, ch)));
-      if (out.error) return { error: out.error, code: 'OLDER_THAN_SHEET' };
+      const out = makeSame(sheet, ch, objsFor(sheet));
+      if (!out.changes.length) return { nothing: true, changes: [] };
       return { sheet: out.sheet, changes: out.changes };
     }
-    // An empty slot: the whole character goes in.
-    const spellObjs = spellObjectsFor(db, [...(ch.spells.cantrips || []), ...(ch.spells.prepared || []), ...(ch.spells.known || []), ...(ch.spells.granted || [])]);
-    return { sheet: mergeIntoSheet(sheet, toSheet(ch, spellObjs)), changes: ['the whole character (the sheet was empty)'] };
+    // An empty slot: the whole character goes in (the same way, so both sides are the same afterwards).
+    return { sheet: makeSame(sheet, ch, objsFor(sheet)).sheet, changes: ['the whole character (the sheet was empty)'] };
   }
 
   // Take the sheet from char-sheet into cc (replaces cc's copy, unsent changes included: the page warns first).

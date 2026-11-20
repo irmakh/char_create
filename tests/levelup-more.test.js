@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 04:00
+// Written by Irmak Hakman — 2026-11-20 14:20
 // Level up: spells through a subclass (Eldritch Knight), spells a subclass grants (Life Domain), skills from
 // multiclassing and feats, expertise from features (Rogue) and feats (Skill Expert).
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
@@ -148,8 +148,8 @@ describe('skills and expertise', () => {
     const after = cs.state.characters.find((c) => c.id === 'ch1').data; // the fake char-sheet stores a new object on each save
     expect(after['sk-prof-16']).toBe(true);
     expect(after['sk-exp-16']).toBe(true);
-    expect(after['sk-16']).toBe('+5'); // the sheet's +1, plus proficiency 2, plus expertise 2
-    expect(push.body.changes.join(' ')).toMatch(/Stealth: proficiency and expertise/);
+    expect(after['sk-16']).toBe('+5'); // DEX +1, plus proficiency 2, plus expertise 2
+    expect(push.body.changes.join(' ')).toMatch(/Stealth expertise: no → yes/);
   });
 
   it('Skilled gives three skills; Skill Expert one skill and Expertise', async () => {

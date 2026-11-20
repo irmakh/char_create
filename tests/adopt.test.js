@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 21:50
+// Written by Irmak Hakman — 2026-11-20 14:20
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
@@ -119,7 +119,7 @@ describe('a char-sheet character with stats', () => {
     expect(ok.body.character.feats.find((f) => f.name === 'Mystery Feat')).toMatchObject({ notFound: true });
   });
 
-  it('a send after level up only adds: ASI on top of the sheet score, new feat line, nothing recalculated', async () => {
+  it('a send after level up makes char-sheet the same as cc: cc’s values written exactly, current HP kept', async () => {
     const { app, dm } = await setup();
     cs.state.characters.find((c) => c.id === 'ch3').data = { ...BORIN, level: '3', int: '17', 'sk-2': '+6', speed: '35', hpmax: '20', hpcur: '7', hd: '3d6' };
     await request(app).post('/api/characters/ch3/download').set('Cookie', dm);
@@ -129,25 +129,27 @@ describe('a char-sheet character with stats', () => {
     expect(up.status).toBe(200);
     const push = await request(app).post('/api/characters/ch3/push').set('Cookie', dm);
     const sheet = cs.state.characters.find((c) => c.id === 'ch3').data;
-    expect(sheet.int).toBe('19');          // the sheet's 17 + 2 (cc thought 16)
-    expect(sheet.hpmax).toBe('26');        // the sheet's 20 + 6 gained (cc thought 18)
-    expect(sheet.hpcur).toBe('7');         // current HP untouched
-    expect(sheet['sk-2']).toBe('+6');      // skill value untouched
-    expect(sheet.speed).toBe('35');        // speed untouched
+    expect(sheet.int).toBe('18');          // cc's 16 + 2, written exactly (the sheet had 17)
+    expect(sheet.hpmax).toBe('24');        // cc's 18 + 6 (the sheet had 20)
+    expect(sheet.hpcur).toBe('7');         // current HP is char-sheet's own: untouched
+    expect(sheet['sk-2']).toBe('+8');      // Arcana with expertise, from cc's score: +4 + 2×2
     expect(sheet.hd).toBe('4d6');
     expect(sheet.feats.split('\n').at(-1)).toBe('Ability Score Improvement (Level 4)');
-    expect(push.body.changes.join(' ')).toMatch(/level 3 → 4/);
+    expect(push.body.changes.join(' ')).toMatch(/Level: 3 → 4/);
+    // Afterwards the two are the same.
+    const card = (await request(app).get('/api/characters').set('Cookie', dm)).body.find((c) => c.charsheetId === 'ch3');
+    expect(card).toMatchObject({ status: 'synced', differences: 0 });
   });
 
-  it('refuses to send without knowing what is new, instead of overwriting', async () => {
+  it('sends even without a record of the last match: char-sheet simply becomes the same as cc', async () => {
     const { app, db, dm } = await setup();
     await request(app).post('/api/characters/ch3/download').set('Cookie', dm);
     const prop = (await request(app).get('/api/characters/ch3/adopt').set('Cookie', dm)).body.proposal;
     await request(app).post('/api/characters/ch3/adopt').set('Cookie', dm).send({ classes: [{ name: 'Wizard', source: 'XPHB', level: 5, subclass: prop.classes[0].subclass }], scores: prop.scores, hpMax: 32 });
     db.prepare('UPDATE characters SET synced_json = NULL, synced_hash = NULL').run();
     const res = await request(app).post('/api/characters/ch3/push').set('Cookie', dm);
-    expect(res.status).toBe(409);
-    expect(res.body.code).toBe('NO_BASELINE');
+    expect(res.status).toBe(200);
+    expect(cs.state.characters.find((c) => c.id === 'ch3').data).toMatchObject({ level: '5', hpmax: '32' });
   });
 
   it('level up + send keeps each spell’s prepared box and notes; only new spells are added', async () => {
@@ -172,7 +174,7 @@ describe('a char-sheet character with stats', () => {
     expect(after[1].uses).toBe(1);
   });
 
-  it('sending back keeps the sheet’s own text, armor and expertise', async () => {
+  it('sending back keeps the sheet’s own text and armor, and writes cc’s values', async () => {
     const { app, dm } = await setup();
     await request(app).post('/api/characters/ch3/download').set('Cookie', dm);
     const prop = (await request(app).get('/api/characters/ch3/adopt').set('Cookie', dm)).body.proposal;
@@ -185,11 +187,11 @@ describe('a char-sheet character with stats', () => {
     expect(sheet.feats).toBe('Alert (Background: Sage)\nMystery Feat');
     expect(sheet['prof-armor']).toBe('Light');
     expect(sheet['sk-exp-2']).toBe(true);
-    // Only the level up goes on top: nothing already on the sheet is recalculated.
-    expect(sheet['sk-2']).toBeUndefined();
+    // cc's values are written exactly, so both sides are the same afterwards.
+    expect(sheet['sk-2']).toBe('+10');   // Arcana with expertise: INT 18 (+4) + 2 × 3
     expect(sheet.int).toBe('18');
     expect(sheet.level).toBe('5');
-    expect(sheet.hpmax).toBe('38'); // the sheet's 32 + the 6 gained, not cc's own total
+    expect(sheet.hpmax).toBe('32'); // cc's 26 (confirmed) + the 6 gained
     expect(sheet.profbonus).toBe('3'); // level 5 raised it (a plain number: char-sheet's field is a number input)
   });
 });
