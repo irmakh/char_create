@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 12:32
+// Written by Irmak Hakman — 2026-11-20 14:06
 // Level up page: which class gains the level, hit points by the campaign rule, subclass, Ability Score Improvement
 // or a feat (book or homemade), and new spells. The server checks and applies it.
 
@@ -220,7 +220,7 @@
 
     parts.push(el('div', { class: 'cc-actions', style: 'justify-content:flex-end' },
       el('a', { class: 'lt-btn', href: '/' }, 'Cancel'),
-      el('span', { class: 'cc-muted cc-small' }, 'Changes only Character Creator; char-sheet changes only when you press Send to char-sheet on the character's View screen.'),
+      el('span', { class: 'cc-muted cc-small' }, 'Changes only Character Creator; char-sheet changes only when you press Send to char-sheet on the character’s View screen.'),
       el('button', { type: 'button', class: 'lt-btn lt-btn-primary', disabled: o ? null : true, onclick: apply }, 'Apply level up')));
     $('body').replaceChildren(...parts.filter(Boolean));
   }
@@ -235,7 +235,7 @@
         title: `Level up ${data.character.name}?`,
         intro: 'Nothing has been changed yet. Check the changes, then confirm.',
         sections: [{ heading: 'In Character Creator', rows: pv.changes },
-          { heading: 'char-sheet', note: 'Not changed. Send to char-sheet on the character's View screen adds the level up there when you want it.' }],
+          { heading: 'char-sheet', note: 'Not changed. Send to char-sheet on the character’s View screen adds the level up there when you want it.' }],
         confirmText: 'Confirm level up',
       });
       if (!ok) { showMsg($('msg'), 'Level up cancelled. Nothing was changed.', ''); return; }

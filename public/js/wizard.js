@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 12:32
+// Written by Irmak Hakman — 2026-11-20 14:06
 // Creation wizard (level 1, 2024 rules). Each step offers only what the earlier choices, the campaign settings and
 // the allowed books permit; the server checks the finished draft again on save.
 
@@ -286,7 +286,7 @@
     return [el('div', { class: 'wz-review' }, items.map(([k, v]) => el('div', null, el('span', null, k), el('strong', null, v)))),
       el('div', { class: 'cc-actions', style: 'align-items:center' },
         el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: save }, 'Save in Character Creator'),
-        el('span', { class: 'cc-muted cc-small' }, 'char-sheet does not change. Open the character's View screen and press Send to char-sheet when you want it there.'))];
+        el('span', { class: 'cc-muted cc-small' }, 'char-sheet does not change. Open the character’s View screen and press Send to char-sheet when you want it there.'))];
   }
 
   const RENDER = [stepClass, stepBackground, stepSpecies, stepAbilities, stepFeats, stepSkills, stepEquipment, stepSpells, stepDetails, stepReview];
@@ -300,7 +300,7 @@
     'Take your class starting gear, or gold to buy your own.',
     'Choose cantrips and level 1 spells from your class list.',
     'Name, alignment, languages and the story of your character.',
-    'Check everything, then save it here or send it straight to char-sheet.',
+    'Check everything, then save it in Character Creator. Send it to char-sheet from the character’s View screen.',
   ];
 
   function notes() {
@@ -358,7 +358,7 @@
           { label: 'Spells', after: [...d.spells.cantrips, ...d.spells.prepared].map((x) => x.name).join(', ') || '–' },
           featSpellNames().length ? { label: 'Feat spells', after: featSpellNames().join(', ') } : null,
         ] },
-        { heading: 'char-sheet', note: 'Not changed. The character is saved in Character Creator only; Send to char-sheet on the character's View screen puts it there.' },
+        { heading: 'char-sheet', note: 'Not changed. The character is saved in Character Creator only; Send to char-sheet on the character’s View screen puts it there.' },
       ],
       confirmText: 'Confirm and save',
     });
