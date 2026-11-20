@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 15:58
+// Written by Irmak Hakman — 2026-11-20 18:50
 // Characters: the campaign's char-sheet characters joined with cc's own copies. A DM sees every character and can
 // add empty slots; a player sees only the character they signed in to.
 
@@ -7,9 +7,9 @@ import { asyncRouter } from '../lib/router.js';
 import { csAuth } from '../lib/charsheet.js';
 import { requireSignIn, requireDm } from '../lib/sessions.js';
 import { buildContext, classSpells, checkDraft, allSpells } from '../lib/rules/build.js';
-import { fromSheet, refreshFromSheet, sheetDiff, makeSame } from '../lib/rules/sheet.js';
+import { fromSheet, refreshFromSheet, sheetDiff, makeSame, fillFromSheet } from '../lib/rules/sheet.js';
 import { levelUpOptions, applyLevelUp, describeChanges } from '../lib/rules/levelup.js';
-import { proposeAdoption, applyAdoption } from '../lib/rules/adopt.js';
+import { proposeAdoption, applyAdoption, speciesData } from '../lib/rules/adopt.js';
 import { createVersionStore, BackupError } from '../lib/versions.js';
 import { linkSheetSpell } from '../lib/charsheet-spells.js';
 
@@ -166,7 +166,7 @@ export function characterRoutes({ charsheet, db, live, charsheetPublicUrl = '' }
   // char-sheet changes. Returns { pulled: [..], needsConfirm, conflict } (empty when nothing to do).
   async function syncFromSheet(req, csId = req.params.id, sheetIn) {
     const user = req.session.user;
-    const row = rowFor(user.campaignId, csId);
+    let row = rowFor(user.campaignId, csId);
     if (!row) return { pulled: [] };
     let sheet = sheetIn;
     if (sheet === undefined) {
@@ -174,6 +174,20 @@ export function characterRoutes({ charsheet, db, live, charsheetPublicUrl = '' }
       sheet = got ? got.data : null;
     }
     if (!sheetHasStats(sheet)) return { pulled: [] };
+    // What cc's copy is missing (a species lineage the sheet names, a lineage's speed) is filled in first, whatever
+    // else is unsent, so a Send never drops it.
+    {
+      const ch = JSON.parse(row.data_json);
+      const fix = fillFromSheet(ch, sheet, speciesData(db, ch.species && ch.species.name));
+      if (fix) {
+        const json = JSON.stringify(fix.character);
+        // Taking only the sheet's lineage keeps an in-sync copy in sync; a corrected speed is a change to send.
+        const keepSynced = row.synced_hash === hashData(row.data_json) && !fix.filled.includes('speed');
+        db.prepare('UPDATE characters SET data_json = ?, synced_hash = CASE WHEN ? THEN ? ELSE synced_hash END, synced_json = CASE WHEN ? THEN ? ELSE synced_json END WHERE id = ?')
+          .run(json, keepSynced ? 1 : 0, hashData(json), keepSynced ? 1 : 0, json, row.id);
+        row = rowFor(user.campaignId, csId);
+      }
+    }
     const sh = sheetHash(sheet);
     if (row.synced_sheet_hash === sh) return { pulled: [] };
     const inSync = row.synced_hash === hashData(row.data_json);

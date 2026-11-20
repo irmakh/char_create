@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 15:58
+// Written by Irmak Hakman — 2026-11-20 18:49
 // A fake 5etools source for tests: tiny hand-made data in 5etools' shape (made up here, not copied from 5etools).
 
 export function fakeFivee(overrides = {}) {
@@ -14,7 +14,7 @@ export function fakeFivee(overrides = {}) {
       { name: 'New Adventure', id: 'NA', source: 'NA', published: '2025-02-01' },
     ] },
     'races.json': { race: [
-      { name: 'Elf', source: 'XPHB', size: ['M'], speed: 30, darkvision: 60, skillProficiencies: [{ choose: { from: ['insight', 'perception', 'survival'], count: 1 } }], entries: [{ name: 'Keen Senses', entries: ['x'] }], _versions: [{ name: 'Elf; Wood Lineage', source: 'XPHB' }, { name: 'Elf; High Lineage', source: 'XPHB' }] },
+      { name: 'Elf', source: 'XPHB', size: ['M'], speed: 30, darkvision: 60, skillProficiencies: [{ choose: { from: ['insight', 'perception', 'survival'], count: 1 } }], entries: [{ name: 'Keen Senses', entries: ['x'] }], _versions: [{ name: 'Elf; Wood Lineage', source: 'XPHB', speed: 35 }, { name: 'Elf; High Lineage', source: 'XPHB' }] },
       { name: 'Human', source: 'XPHB', size: ['S', 'M'], speed: 30, feats: [{ anyFromCategory: { category: ['O'], count: 1 } }], skillProficiencies: [{ any: 1 }] },
       { name: 'Dwarf', source: 'XPHB', size: ['M'], speed: 30, darkvision: 120, entries: [{ name: 'Dwarven Resilience', entries: ['x'] }, { name: 'Dwarven Toughness', entries: ['+1 HP per level.'] }] },
       { name: 'Elf', source: 'PHB', speed: 30 },

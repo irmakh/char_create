@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 15:58
+// Written by Irmak Hakman — 2026-11-20 18:53
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn, importBook } from './helpers.js';
@@ -45,6 +45,36 @@ describe('sheet parsing', () => {
 });
 
 describe('a char-sheet character with stats', () => {
+  it('the confirm screen has the species lineage (the sheet’s preselected) and the speed', async () => {
+    const { app, dm } = await setup();
+    cs.state.characters.find((c) => c.id === 'ch3').data = { ...BORIN, species: 'Elf (Wood)' };   // the sheet's own wording, no speed
+    await request(app).post('/api/characters/ch3/download').set('Cookie', dm);
+    const prop = (await request(app).get('/api/characters/ch3/adopt').set('Cookie', dm)).body.proposal;
+    expect(prop.species).toMatchObject({ sheet: 'Elf (Wood)', versions: ['Wood Lineage', 'High Lineage'], version: 'Wood Lineage', speed: 35, baseSpeed: 30 });
+    const base = { classes: [{ name: 'Wizard', source: 'XPHB', level: 5, subclass: prop.classes[0].subclass }], scores: prop.scores, hpMax: 32 };
+    // No lineage: refused, nothing changes.
+    const bad = await request(app).post('/api/characters/ch3/adopt').set('Cookie', dm).send({ ...base, speciesVersion: '' });
+    expect(bad.status).toBe(400);
+    expect(bad.body.errors).toContain('Choose the Elf option (lineage).');
+    // The preselected lineage keeps the sheet's wording; the speed is the lineage's.
+    const ok = await request(app).post('/api/characters/ch3/adopt').set('Cookie', dm).send({ ...base, speciesVersion: 'Wood Lineage', speed: 35 });
+    expect(ok.status).toBe(200);
+    const v = (await request(app).get('/api/characters/ch3/view').set('Cookie', dm)).body;
+    expect(v.character.species).toMatchObject({ name: 'Elf', version: 'Wood' });
+    expect(v.character.derived.speed).toBe(35);
+  });
+
+  it('another lineage chosen on the confirm screen replaces the sheet’s', async () => {
+    const { app, dm } = await setup();
+    await request(app).post('/api/characters/ch3/download').set('Cookie', dm);
+    const prop = (await request(app).get('/api/characters/ch3/adopt').set('Cookie', dm)).body.proposal;
+    const ok = await request(app).post('/api/characters/ch3/adopt').set('Cookie', dm).send({ classes: [{ name: 'Wizard', source: 'XPHB', level: 5, subclass: prop.classes[0].subclass }], scores: prop.scores, hpMax: 32, speciesVersion: 'High Lineage', speed: 30 });
+    expect(ok.status).toBe(200);
+    const v = (await request(app).get('/api/characters/ch3/view').set('Cookie', dm)).body;
+    expect(v.character.species.version).toBe('High Lineage');
+    expect(v.character.derived.speed).toBe(30);
+  });
+
   it('cannot be built over: the list offers download, the server refuses a build', async () => {
     const { app, dm } = await setup();
     const list = await request(app).get('/api/characters').set('Cookie', dm);

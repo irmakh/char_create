@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 18:34
+// Written by Irmak Hakman — 2026-11-20 18:53
 // Level up page: which class gains the level, hit points by the campaign rule, subclass, Ability Score Improvement
 // or a feat (book or homemade), and new spells. The server checks and applies it.
 
@@ -373,6 +373,8 @@
     const pick = p.classes.map((c) => ({ ...(c.match || { name: '', source: '' }), level: c.level, subclass: c.subclass }));
     const scores = { ...p.scores };
     let hpMax = p.hpMax;
+    let speciesVersion = p.species.version || '';
+    let speed = p.species.speed;
     const key = (x) => (x && x.name ? `${x.name}|${x.source}` : '');
 
     function draw() {
@@ -401,6 +403,26 @@
       const hp = el('input', { type: 'number', min: '1', value: String(hpMax) });
       hp.addEventListener('change', () => { hpMax = Number(hp.value) || 1; });
 
+      // Species: the lineage (the sheet's preselected) and the walking speed. Choosing another lineage moves a speed
+      // that was the old lineage's (or the species' base) to the new one's.
+      const sp = p.species;
+      const speedOf = (v) => (v && sp.speeds[v]) || sp.baseSpeed;
+      const spd = el('input', { type: 'number', min: '0', max: '200', step: '5', value: String(speed) });
+      spd.addEventListener('change', () => { speed = Number(spd.value); });
+      const lin = sp.versions.length ? el('select', null,
+        el('option', { value: '' }, 'Choose the lineage'),
+        ...sp.versions.map((v) => el('option', { value: v, selected: v === speciesVersion ? true : null }, `${v}${sp.speeds[v] && sp.speeds[v] !== sp.baseSpeed ? ` (speed ${sp.speeds[v]} ft)` : ''}`))) : null;
+      if (lin) lin.addEventListener('change', () => {
+        if (Number(speed) === speedOf(speciesVersion)) speed = speedOf(lin.value);
+        speciesVersion = lin.value;
+        draw();
+      });
+      const speciesPanel = sp.match ? panel('Species',
+        el('p', { class: 'cc-muted', style: 'margin:0' }, `The sheet says "${sp.sheet}".`),
+        el('div', { class: 'cc-form-grid' },
+          lin ? el('label', { class: 'cc-field' }, `${sp.match.name} lineage`, lin) : null,
+          el('label', { class: 'cc-field' }, 'Speed (ft)', spd))) : null;
+
       // Sheet value → what it matched, one row each.
       const status = (ok, text) => el('span', { class: 'cc-chip ' + (ok === true ? 'ok' : ok === false ? 'gold' : '') }, text);
       const row = (label, sheetVal, matchNode) => el('tr', null,
@@ -418,7 +440,7 @@
         row('Class', p.sheet.classText, el('span', null, p.classes.map((c) => (c.match ? `${c.match.name} (${c.match.source})` : 'choose above')).join(' / '))),
         row('Level', String(p.sheet.level), el('span', null, String(p.classes.reduce((n, c) => n + c.level, 0)))),
         row('Subclass', p.sheet.subclass, el('span', null, p.classes.map((c) => (c.subclass ? `${c.subclass.name} (${c.subclass.source})` : '–')).join(' / '))),
-        row('Species', p.species.sheet, m(p.species.match)),
+        row('Species', p.species.sheet, p.species.match ? status(!!(speciesVersion || !p.species.versions.length), `${p.species.match.name}${speciesVersion ? ` (${speciesVersion})` : p.species.versions.length ? ': choose the lineage above' : ''} (${p.species.match.source})`) : m(null)),
         row('Background', p.background.sheet, p.background.sheet ? m(p.background.match) : el('span', null, '–')),
         row('Max HP', String(p.hpMax), el('span', null, 'as entered above')),
         row('Skills', p.sheet.skills.join(', '), el('span', null, p.sheet.expertise.length ? `Expertise: ${p.sheet.expertise.join(', ')}` : 'kept as on the sheet')),
@@ -450,6 +472,7 @@
 
       $('body').replaceChildren(
         panel('Classes', ...rows),
+        speciesPanel,
         panel('Ability scores and hit points', abil, el('label', { class: 'cc-field', style: 'max-width:200px' }, 'Max HP', hp)),
         panel('What the sheet says, and what it matched', table([...sheetRows, ...featRows, ...spellRows]),
           el('p', { class: 'cc-muted cc-small', style: 'margin:0' }, 'Nothing on the char-sheet sheet changes here. Send to char-sheet (on the character’s View screen) later makes the sheet the same as Character Creator; char-sheet’s own things (current HP, items, coins, notes, pictures) stay.')),
@@ -471,7 +494,7 @@
       };
       if (ticked.length && !confirm(`Add to Homemade as hidden drafts: ${ticked.map(([, c]) => c.name.trim()).join(', ')}?`)) { showMsg($('msg'), ''); return; }
       try {
-        const res = await api('POST', `/api/characters/${encodeURIComponent(id)}/adopt`, { classes: pick, scores, hpMax, addHomebrew });
+        const res = await api('POST', `/api/characters/${encodeURIComponent(id)}/adopt`, { classes: pick, scores, hpMax, addHomebrew, speciesVersion, speed });
         const made = [...res.created.feats, ...res.created.backgrounds];
         showMsg($('msg'), made.length ? `Confirmed. Added to Homemade as drafts: ${made.join(', ')}.` : 'Confirmed.', 'ok');
         await load();

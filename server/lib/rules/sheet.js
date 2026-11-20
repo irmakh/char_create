@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 15:44
+// Written by Irmak Hakman — 2026-11-20 18:50
 // cc character ⇄ char-sheet sheet. char-sheet stores one flat object of mostly string values keyed by the sheet's
 // data-keys (context/charsheet_api_requests.md). cc writes only the keys it manages and keeps every other key
 // (items, coins, roll history, …) as char-sheet has it.
@@ -8,7 +8,7 @@ import { featLines, featName } from './adopt.js';
 import { appendFeatText, removeFeatText } from '../../../public/js/lib/feattext.js';
 import { sheetSpellFrom5e, classesOf } from '../charsheet-spells.js';
 import { splitTools } from './featgrants.js';
-import { masteryLine } from './features.js';
+import { masteryLine, speciesSpeed, speedBonus } from './features.js';
 
 const ABILITY_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
 // A feat's spell (Magic Initiate…): the feat is its source; a spell it lets you cast without a slot gets its uses
@@ -452,6 +452,27 @@ export function parseSpecies(text) {
   const t = String(text || '').trim();
   const m = t.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
   return m && m[1] ? { name: m[1].trim(), version: m[2].trim() } : { name: t, version: null };
+}
+
+// What cc's copy is missing but the sheet or the books can tell, filled in without touching anything cc chose:
+// - the species' lineage, when cc has none and the sheet names the same species with one (copies downloaded before
+//   cc read "Elf (Wood Elf)"; a Send would otherwise drop it);
+// - the walking speed a lineage sets (2024 Wood Elf: 35 ft), when cc's speed is still the species' base speed (plus
+//   Monk/Barbarian speed).
+// speciesData: the species' 5etools record (or null). → { character, filled: ['species lineage', 'speed'] } or null.
+export function fillFromSheet(ch, sheet, speciesData) {
+  if (!ch || !ch.species || !ch.derived) return null;
+  const same = (a, b) => String(a || '').toLowerCase().replace(/\s+/g, ' ').trim() === String(b || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const next = JSON.parse(JSON.stringify(ch));
+  const filled = [];
+  const sp = parseSpecies((sheet && (sheet.species || sheet.race)) || '');
+  if (!next.species.version && sp.version && same(sp.name, next.species.name)) { next.species.version = sp.version; filled.push('species lineage'); }
+  if (speciesData && next.species.version) {
+    const { base, speed } = speciesSpeed(speciesData, next.species.version);
+    const bonus = speedBonus(next);
+    if (speed !== base && Number(next.derived.speed) === base + bonus) { next.derived.speed = speed + bonus; filled.push('speed'); }
+  }
+  return filled.length ? { character: next, filled } : null;
 }
 // The sheet's class, level, subclass and hit-dice text → cc classes. "Wizard 3 / Rogue 1" with "3d6 + 1d8" and
 // subclass "Evoker" → [{ Wizard 3, d6, Evoker }, { Rogue 1, d8 }]. A subclass list "A / B" goes in class order.

@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 15:44
+// Written by Irmak Hakman — 2026-11-20 18:53
 // Adopting a character downloaded from char-sheet: match the sheet's text (class, subclass, species, background,
 // feats, spells) to the imported books so it can be levelled up without a rebuild. Feats and backgrounds that are
 // not found become hidden homemade drafts for the DM to complete.
@@ -6,6 +6,8 @@
 import { ABILITIES, mod, proficiencyBonus, entriesText, bonusesFrom } from './core.js';
 import { readSettings, allowedBookCodes } from '../../routes/settings.js';
 import { parseFeatText } from '../../../public/js/lib/feattext.js';
+import { lineageOf, versionShort, speciesSpeed } from './features.js';
+import { speciesVersions } from './build.js';
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
 
@@ -13,6 +15,12 @@ function all(db, type) {
   // Every imported book, newest first: a campaign may not allow a book any more, but its character still uses it.
   return db.prepare(`SELECT e.data_json, b.published FROM entities e JOIN books b ON b.code = e.source WHERE e.type = ? ORDER BY b.published DESC`)
     .all(type).map((r) => JSON.parse(r.data_json));
+}
+
+// A species' 5etools record by name (the newest book first), or null.
+export function speciesData(db, name) {
+  const n = norm(name);
+  return n ? all(db, 'species').find((s) => norm(s.name) === n) || null : null;
 }
 
 // "Rogue 3 / Ranger 2" or "Wizard" (+ the sheet's total level) → [{ name, level }].
@@ -121,7 +129,23 @@ export function proposeAdoption(db, campaignId, ch) {
   return {
     subclassesByClass,
     classes: outClasses,
-    species: { sheet: ch.species.name, match: species ? { name: species.name, source: species.source } : null },
+    // The species with its lineage (the sheet's "Wood Elf" preselected as the book's "Wood Elf Lineage") and the
+    // walking speed (the sheet's; the lineage's when the sheet has none).
+    species: (() => {
+      const versions = species ? speciesVersions(species) : [];
+      const hit = species && ch.species.version ? lineageOf(species, ch.species.version) : null;
+      const version = (hit ? versions.find((v) => norm(v) === norm(versionShort(hit.name))) : null)
+        || versions.find((v) => norm(v) === norm(ch.species.version)) || null;   // a template's version ("Black")
+      const speeds = Object.fromEntries(versions.map((v) => [v, speciesSpeed(species, v).speed]));
+      const base = species ? speciesSpeed(species, '').base : 30;
+      return {
+        sheet: ch.species.version ? `${ch.species.name} (${ch.species.version})` : ch.species.name,
+        match: species ? { name: species.name, source: species.source } : null,
+        versions, version, speeds, baseSpeed: base,
+        // The sheet's speed; a speed that is only the species' base (or none) becomes the lineage's (Wood Elf: 35).
+        speed: (!Number(ch.derived.speed) || Number(ch.derived.speed) === base) && version ? speeds[version] : Number(ch.derived.speed) || base,
+      };
+    })(),
     background: { sheet: ch.background.name, match: background ? { name: background.name, source: background.source } : homeBg ? { name: homeBg.name, source: 'Homemade' } : null },
     feats: featRows,
     spells: { list: spellRows, matched: spellRows.filter((s) => s.match).length, unmatched: spellRows.filter((s) => !s.match).map((s) => s.name) },
@@ -178,6 +202,22 @@ export function applyAdoption(db, campaignId, ch, choice, now = new Date().toISO
   }
   const hpMax = Number(choice && choice.hpMax);
   if (!Number.isInteger(hpMax) || hpMax < 1) errors.push('Max HP must be a whole number above 0.');
+  // The lineage chosen on the confirm screen. The sheet's own wording is kept when it means the same lineage, so a
+  // Send does not rewrite "Elf (Wood Elf)" as "Elf (Wood Elf Lineage)".
+  const ps = proposal.species;
+  let version = ch.species.version || null;
+  if (ps.versions.length) {
+    const want = choice && typeof choice.speciesVersion === 'string' ? choice.speciesVersion : ps.version;
+    if (!want || !ps.versions.includes(want)) errors.push(`Choose the ${ps.match.name} option (lineage).`);
+    else {
+      const rec = all(db, 'species').find((s) => s.name === ps.match.name && s.source === ps.match.source);
+      const sheetMeans = version ? lineageOf(rec, version) : null;
+      const same = norm(version) === norm(want) || (sheetMeans && norm(versionShort(sheetMeans.name)) === norm(want));
+      if (!same) version = want;
+    }
+  }
+  const speed = choice && choice.speed !== undefined && choice.speed !== '' ? Number(choice.speed) : ps.speed;
+  if (!Number.isInteger(speed) || speed < 0 || speed > 200) errors.push('Speed must be a whole number of feet (0 to 200).');
   if (errors.length) return { errors };
 
   // Homemade drafts only for what the user ticked (choice.addHomebrew), under the names they gave; nothing is
@@ -215,7 +255,7 @@ export function applyAdoption(db, campaignId, ch, choice, now = new Date().toISO
   const next = JSON.parse(JSON.stringify(ch));
   next.classes = outClasses.map(({ proficiency, ...rest }) => rest); // eslint-disable-line no-unused-vars
   next.saves = next.saves && next.saves.length ? next.saves : (outClasses[0].proficiency || []);
-  next.species = { ...next.species, ...(proposal.species.match || {}), version: next.species.version || null };
+  next.species = { ...next.species, ...(ps.match || {}), version };
   next.background = { ...(background || next.background), homemade: background ? background.source === 'Homemade' : false };
   next.abilities = { ...next.abilities, method: 'adopted', scores };
   next.feats = feats;
@@ -224,7 +264,7 @@ export function applyAdoption(db, campaignId, ch, choice, now = new Date().toISO
   const initBonus = (Number.isFinite(Number(ch.derived.initiative)) ? Number(ch.derived.initiative) : mod(ch.abilities.scores.dex)) - mod(ch.abilities.scores.dex);
   next.derived = {
     ...next.derived, level: total, proficiencyBonus: proficiencyBonus(total), hpMax,
-    hitDice: outClasses.map((c) => `${c.level}d${c.hd}`).join(' + '), initiative: mod(scores.dex) + initBonus,
+    hitDice: outClasses.map((c) => `${c.level}d${c.hd}`).join(' + '), initiative: mod(scores.dex) + initBonus, speed,
     features: [],                               // features added from now on (the sheet's own text is kept)
   };
   // Save and skill numbers stay what the sheet showed: the difference from the confirmed character's rules numbers

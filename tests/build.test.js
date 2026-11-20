@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 15:58
+// Written by Irmak Hakman — 2026-11-20 18:49
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn, importBook } from './helpers.js';
@@ -73,7 +73,7 @@ describe('saving a build', () => {
     expect(res.status).toBe(200);
     const c = res.body.character;
     expect(c.abilities.scores).toEqual({ str: 8, dex: 13, con: 15, int: 17, wis: 12, cha: 10 });
-    expect(c.derived).toMatchObject({ hpMax: 8, proficiencyBonus: 2, speed: 30 });
+    expect(c.derived).toMatchObject({ hpMax: 8, proficiencyBonus: 2, speed: 35 });   // Wood Lineage sets 35 ft
     expect(c.skills).toEqual(['Arcana', 'History', 'Investigation', 'Insight', 'Perception']);
     expect(c.feats[0]).toMatchObject({ name: 'Magic Initiate; Wizard', from: 'Background: Sage' });
     expect(res.body.status).toBe('changed');

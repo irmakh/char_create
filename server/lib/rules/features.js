@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 16:16
+// Written by Irmak Hakman — 2026-11-20 18:50
 // 2024 class, species and feat effects cc works out itself (no I/O): extra hit points per level (Tough, Dwarven
 // Toughness, Draconic Sorcery), Alert's initiative, Monk and Barbarian speed, feat prerequisites, Fighting Style
 // feat choices and Weapon Mastery counts. The class data's own tables are used where it has them (featProgression,
@@ -38,6 +38,24 @@ export function speedBonus(ch) {
   const barb = classLevel(ch, 'Barbarian');
   const monkFt = monk >= 18 ? 30 : monk >= 14 ? 25 : monk >= 10 ? 20 : monk >= 6 ? 15 : monk >= 2 ? 10 : 0;
   return monkFt + (barb >= 5 ? 10 : 0);
+}
+
+// A species' lineage or legacy (5etools _versions, "Elf; Wood Elf Lineage") that a version text means: the wizard's
+// "Wood Elf Lineage" and a sheet's "Wood Elf" are the same one. → the version's data, or null.
+const VERSION_WORDS = /\b(lineage|legacy|ancestry)\b/g;
+const versionKey = (s) => norm(s).replace(VERSION_WORDS, '').replace(/\s+/g, ' ').trim();
+export const versionShort = (name) => String(name || '').split(';').slice(1).join(';').trim() || String(name || '');
+export function lineageOf(speciesData, text) {
+  const t = versionKey(text);
+  if (!t) return null;
+  return ((speciesData && speciesData._versions) || []).find((v) => v && typeof v.name === 'string' && versionKey(versionShort(v.name)) === t) || null;
+}
+// Walking speed: the species' own, or its lineage's when that sets one (2024 Wood Elf: 35 ft). → { base, speed }
+const walkOf = (sp) => (typeof sp === 'number' ? sp : sp && typeof sp.walk === 'number' ? sp.walk : null);
+export function speciesSpeed(speciesData, versionText) {
+  const base = walkOf(speciesData && speciesData.speed) ?? 30;
+  const v = lineageOf(speciesData, versionText);
+  return { base, speed: (v && walkOf(v.speed)) ?? base };
 }
 
 // Feat choices a class gives at a class level besides the ASI and the Epic Boon (2024: the Fighting Style feat,

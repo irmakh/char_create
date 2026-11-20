@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 16:16
+// Written by Irmak Hakman — 2026-11-20 18:50
 // 2024 rules cc now works out: Tough, Dwarven Toughness and Draconic Sorcery hit points, Alert's initiative, Monk
 // and Barbarian speed, feat prerequisites, Fighting Style and Weapon Mastery, multiclass training, subclasses matched
 // by name, and replacing a cantrip or a spell on a level up.
@@ -6,8 +6,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn, importBook } from './helpers.js';
 import { fakeFivee } from './fivee.js';
-import { extraHitPoints, alertBonus, speedBonus, featQualifies, masteryCount, featChoicesAt } from '../server/lib/rules/features.js';
-import { toSheet } from '../server/lib/rules/sheet.js';
+import { extraHitPoints, alertBonus, speedBonus, featQualifies, masteryCount, featChoicesAt, lineageOf, speciesSpeed } from '../server/lib/rules/features.js';
+import { toSheet, fillFromSheet } from '../server/lib/rules/sheet.js';
 
 let cs;
 beforeAll(async () => { cs = await startFakeCharsheet(); });
@@ -59,6 +59,47 @@ describe('feature effects (pure rules)', () => {
     expect(featChoicesAt(fighter, 1)).toEqual([{ name: 'Fighting Style', count: 1, categories: ['FS'] }]);
     expect(featChoicesAt(fighter, 19)).toEqual([]);   // the Epic Boon is offered as the level's feat, not here
     expect([1, 3, 4, 9, 10].map((l) => masteryCount(fighter, l))).toEqual([3, 3, 4, 4, 5]);
+  });
+});
+
+describe('species lineages', () => {
+  // As in the 2024 book data: the Wood Elf lineage sets its own speed.
+  const ELF = { name: 'Elf', source: 'XPHB', speed: 30, _versions: [{ name: 'Elf; Drow Lineage', darkvision: 120 }, { name: 'Elf; Wood Elf Lineage', speed: 35 }] };
+  it('a sheet’s "Wood Elf" is the book’s "Wood Elf Lineage", and its speed is 35 ft', () => {
+    expect(lineageOf(ELF, 'Wood Elf').name).toBe('Elf; Wood Elf Lineage');
+    expect(lineageOf(ELF, 'Wood Elf Lineage').name).toBe('Elf; Wood Elf Lineage');
+    expect(lineageOf(ELF, 'High Elf')).toBe(null);
+    expect(speciesSpeed(ELF, 'Wood Elf')).toEqual({ base: 30, speed: 35 });
+    expect(speciesSpeed(ELF, 'Drow')).toEqual({ base: 30, speed: 30 });
+  });
+  it('an old copy without the lineage takes the sheet’s, and the lineage’s speed; nothing cc chose is touched', () => {
+    const old = { species: { name: 'Elf', source: 'XPHB', version: null }, classes: [{ name: 'Ranger', level: 6 }], derived: { speed: 30 } };
+    const out = fillFromSheet(old, { species: 'Elf (Wood Elf)', speed: '35 ft' }, ELF);
+    expect(out.filled).toEqual(['species lineage', 'speed']);
+    expect(out.character.species.version).toBe('Wood Elf');
+    expect(out.character.derived.speed).toBe(35);
+    // A speed cc already changed (not the base speed) and another species on the sheet are left alone.
+    expect(fillFromSheet({ ...old, species: { name: 'Elf', version: 'Wood Elf' }, derived: { speed: 40 } }, {}, ELF)).toBe(null);
+    expect(fillFromSheet(old, { species: 'Half-Elf (Wood)' }, ELF)).toBe(null);
+    // Monk speed on top: 30 + 15 base → 35 + 15.
+    expect(fillFromSheet({ ...old, classes: [{ name: 'Monk', level: 6 }], derived: { speed: 45 } }, { species: 'Elf (Wood Elf)' }, ELF).character.derived.speed).toBe(50);
+  });
+  it('a Wood Lineage elf is built with 35 ft; an old copy is repaired when it is synced with char-sheet', async () => {
+    const { app: a, dm, db } = await app();
+    const r = await build(a, dm, WIZ);
+    expect(r.body.character.derived.speed).toBe(35);
+    // As a copy downloaded before cc kept lineages: no version, the base speed.
+    const row = db.prepare("SELECT id, data_json FROM characters WHERE charsheet_id = 'ch1'").get();
+    const ch = JSON.parse(row.data_json);
+    ch.species.version = null;
+    ch.derived.speed = 30;
+    db.prepare('UPDATE characters SET data_json = ? WHERE id = ?').run(JSON.stringify(ch), row.id);
+    cs.state.characters.find((c) => c.id === 'ch1').data = { name: 'Hero', class: 'Wizard', level: '1', species: 'Elf (Wood)', speed: '35 ft', str: '8', dex: '13', con: '15', int: '17', wis: '12', cha: '10', hpmax: '8' };
+    await request(a).get('/api/characters').set('Cookie', dm);
+    const v = (await request(a).get('/api/characters/ch1/view').set('Cookie', dm)).body;
+    expect(v.character.species).toMatchObject({ name: 'Elf', version: 'Wood' });
+    expect(v.character.derived.speed).toBe(35);
+    expect((v.diff || []).map((d) => d.key)).not.toEqual(expect.arrayContaining(['species', 'speed']));
   });
 });
 

@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 02:57
+// Written by Irmak Hakman — 2026-11-20 18:50
 // Character building (2024 rules, level 1): the options a campaign offers (from its allowed books, its settings and
 // its shown homemade content) and the check of a finished draft. The client walks the steps; the server decides.
 
@@ -9,7 +9,7 @@ import {
 import { readSettings, allowedBookCodes } from '../../routes/settings.js';
 import { shownHomebrew } from '../../routes/homebrew.js';
 import { classFeaturesAt, expertiseFrom } from './levelup.js';
-import { extraHitPoints, alertBonus, featChoicesAt, masteryCount } from './features.js';
+import { extraHitPoints, alertBonus, featChoicesAt, masteryCount, speciesSpeed } from './features.js';
 import { toolLists, toolGrants, featGrants, checkFeatPicks, parseFilter, matchesFilter } from './featgrants.js';
 
 function entities(db, type, codes) {
@@ -106,6 +106,8 @@ function speciesOption(s) {
   return {
     name: s.name, source: s.source, size: (s.size || []).join(' or '), speed, darkvision: s.darkvision || 0,
     versions: speciesVersions(s),
+    // A lineage that sets its own speed (2024 Wood Elf Lineage: 35 ft), by the version name the wizard offers.
+    versionSpeed: Object.fromEntries(speciesVersions(s).map((v) => [v, speciesSpeed(s, v).speed]).filter(([, n]) => n !== speed)),
     skillChoice: skillChoice(s.skillProficiencies),
     originFeat,
     traits: (s.entries || []).filter((e) => e && e.name).map((e) => e.name),
@@ -351,7 +353,7 @@ export function checkDraft(ctx, draft, spellsOf, extra = {}) {
       backstory: String(d.backstory || '').slice(0, 8000),
     },
     derived: {
-      level: 1, proficiencyBonus: pb, hpMax: firstLevelHp(cls.hd, conMod), speed: sp.speed,
+      level: 1, proficiencyBonus: pb, hpMax: firstLevelHp(cls.hd, conMod), speed: (sp.versionSpeed && sp.versionSpeed[d.speciesVersion]) || sp.speed,
       hitDice: `1d${cls.hd}`, initiative: mod(scores.dex),
       armor: cls.armor, weapons: cls.weapons, tool: tools.join(', '), traits: sp.traits,
     },

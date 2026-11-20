@@ -2,6 +2,12 @@
 
 All releases, newest first. Each entry is dated and numbered by `version` in `args/app.yaml`.
 
+## 0.2.1 (2026-11-20)
+
+- Confirming a character downloaded from char-sheet (before its first level up) now includes the species: choose the lineage (the sheet's, such as "Elf (Wood Elf)", is preselected and its wording kept) and check the speed (the sheet's, or the lineage's own, such as 35 ft for a Wood Elf). A species with lineages needs one chosen before confirming.
+- Fixed: a Send could drop a species lineage and its speed. A character downloaded before Character Creator read lineages ("Elf (Wood Elf)") had only "Elf" in Character Creator, so Send would have written "Elf" and 30 ft over char-sheet's "Elf (Wood Elf)" and 35 ft. Character Creator now fills in the lineage from char-sheet when its copy has none (at the next sync, also when there are unsent changes) and never overwrites it.
+- Fixed: lineages that set their own speed now get it. A 2024 Wood Elf has 35 ft (from the book data), in the creation wizard and for existing characters whose speed was still the species' 30 ft (plus Monk or Barbarian speed). Such a corrected speed shows as a change to send.
+
 ## 0.2.0 (2026-11-20)
 
 - Made for phones first. On a phone the header is one line (the page's name, the theme button and a round account button with Sign out), and the DM's pages are a tab bar at the bottom of the screen: Characters, Books, Homemade, Settings. Wider screens keep the header as it was.

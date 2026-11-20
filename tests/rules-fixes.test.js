@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 15:58
+// Written by Irmak Hakman — 2026-11-20 18:53
 // Rules fixes from the review: one-third casters' spell levels, the score cap checking only raised scores, and
 // Resilient making its saving throw proficient.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -20,7 +20,7 @@ async function wizardAt3(scores) {
   cs.state.characters.find((c) => c.id === 'ch3').data = { name: 'Borin', class: 'Wizard', level: '3', species: 'Elf', background: 'Sage', hpmax: '20', ...scores };
   await request(app).post('/api/characters/ch3/download').set('Cookie', dm);
   const prop = (await request(app).get('/api/characters/ch3/adopt').set('Cookie', dm)).body.proposal;
-  const ok = await request(app).post('/api/characters/ch3/adopt').set('Cookie', dm).send({ classes: [{ name: 'Wizard', source: 'XPHB', level: 3 }], scores: prop.scores, hpMax: 20 });
+  const ok = await request(app).post('/api/characters/ch3/adopt').set('Cookie', dm).send({ classes: [{ name: 'Wizard', source: 'XPHB', level: 3 }], scores: prop.scores, hpMax: 20, speciesVersion: 'Wood Lineage' });
   expect(ok.status).toBe(200);
   return { app, db, dm };
 }
