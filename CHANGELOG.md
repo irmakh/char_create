@@ -2,6 +2,10 @@
 
 All releases, newest first. Each entry is dated and numbered by `version` in `args/app.yaml`.
 
+## 0.2.3 (2026-11-20)
+
+- Fixed: a blank spell row on a char-sheet sheet (a spell with no name yet) broke things. Character Creator read it as a spell with no name, so level up showed an empty spell, Send failed, and the changes listed "Spell: undefined → not in Character Creator". Blank rows are now left to char-sheet: never read, compared or removed by a Send. Copies that already hold such a spell are cleaned at the next sync.
+
 ## 0.2.2 (2026-11-20)
 
 - Print is back on phones: on the character screen it is in the account menu (the round button at the top right).

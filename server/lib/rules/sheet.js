@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 18:50
+// Written by Irmak Hakman — 2026-11-20 19:08
 // cc character ⇄ char-sheet sheet. char-sheet stores one flat object of mostly string values keyed by the sheet's
 // data-keys (context/charsheet_api_requests.md). cc writes only the keys it manages and keeps every other key
 // (items, coins, roll history, …) as char-sheet has it.
@@ -332,11 +332,13 @@ const ccFeatures = (ch) => [
   masteryLine(ch),
 ].filter(Boolean);
 const spellList = (sheet) => { try { const v = JSON.parse((sheet && sheet._spells) || '[]'); return Array.isArray(v) ? v.filter(Boolean) : []; } catch { return []; } };
+// A spell row with a name. A blank row on the sheet (no name yet) is char-sheet's own: never compared, read or removed.
+const named = (x) => !!(x && String(x.name ?? '').trim());
 const ccSpells = (ch) => {
   const out = new Map();   // lower name → { name, prepared }
-  for (const s of ch.spells.cantrips || []) out.set(s.name.toLowerCase(), { name: s.name, prepared: true });
-  for (const s of ch.spells.known || []) out.set(s.name.toLowerCase(), { name: s.name, prepared: false });
-  for (const s of [...(ch.spells.prepared || []), ...(ch.spells.granted || [])]) out.set(s.name.toLowerCase(), { name: s.name, prepared: true });
+  for (const s of (ch.spells.cantrips || []).filter(named)) out.set(s.name.toLowerCase(), { name: s.name, prepared: true });
+  for (const s of (ch.spells.known || []).filter(named)) out.set(s.name.toLowerCase(), { name: s.name, prepared: false });
+  for (const s of [...(ch.spells.prepared || []), ...(ch.spells.granted || [])].filter(named)) out.set(s.name.toLowerCase(), { name: s.name, prepared: true });
   return out;
 };
 
@@ -368,7 +370,7 @@ export function sheetDiff(ch, sheet) {
   for (const l of ccFeatures(ch)) if (!sheetLines.has(l.trim().toLowerCase())) out.push({ key: 'features', label: 'Feature', cc: l, sheet: 'missing' });
   // Spells: the same names, and the same prepared boxes for levelled spells.
   const want2 = ccSpells(ch);
-  const have = new Map(spellList(s).map((x) => [String(x.name || '').toLowerCase(), x]));
+  const have = new Map(spellList(s).filter(named).map((x) => [String(x.name).toLowerCase(), x]));
   for (const [k, w] of want2) {
     const h = have.get(k);
     if (!h) out.push({ key: '_spells', label: 'Spell', cc: w.name, sheet: 'missing' });
@@ -408,9 +410,9 @@ export function makeSame(sheet, ch, spellObjects = []) {
   if (add.length) s.features = [String(s.features || '').trim(), ...add].filter(Boolean).join('\n');
   // Spells: cc's list; spells already on the sheet stay as char-sheet has them (prepared box set to cc's).
   const want2 = ccSpells(ch);
-  const kept = spellList(s).filter((x) => want2.has(String(x.name || '').toLowerCase()))
-    .map((x) => (Number(x.level) > 0 ? { ...x, prepared: want2.get(String(x.name).toLowerCase()).prepared } : x));
-  const keptNames = new Set(kept.map((x) => String(x.name).toLowerCase()));
+  const kept = spellList(s).filter((x) => !named(x) || want2.has(String(x.name).toLowerCase()))
+    .map((x) => (named(x) && Number(x.level) > 0 ? { ...x, prepared: want2.get(String(x.name).toLowerCase()).prepared } : x));
+  const keptNames = new Set(kept.filter(named).map((x) => String(x.name).toLowerCase()));
   const preparedSet = new Set([...(ch.spells.prepared || []), ...(ch.spells.granted || [])].map((x) => `${x.name}|${x.source}`));
   const added = spellObjects.filter((o) => want2.has(o.name.toLowerCase()) && !keptNames.has(o.name.toLowerCase())).map((o) => spellFor(ch, o, preparedSet));
   if (diff.some((d) => d.key === '_spells')) s._spells = JSON.stringify([...kept, ...added]);
@@ -465,6 +467,12 @@ export function fillFromSheet(ch, sheet, speciesData) {
   const same = (a, b) => String(a || '').toLowerCase().replace(/\s+/g, ' ').trim() === String(b || '').toLowerCase().replace(/\s+/g, ' ').trim();
   const next = JSON.parse(JSON.stringify(ch));
   const filled = [];
+  // Spells without a name (read from a blank sheet row by earlier versions) are dropped from cc's copy.
+  if (next.spells) {
+    for (const k of ['cantrips', 'prepared', 'known', 'granted']) {
+      if (Array.isArray(next.spells[k]) && next.spells[k].some((x) => !named(x))) { next.spells[k] = next.spells[k].filter(named); if (!filled.includes('nameless spells')) filled.push('nameless spells'); }
+    }
+  }
   const sp = parseSpecies((sheet && (sheet.species || sheet.race)) || '');
   if (!next.species.version && sp.version && same(sp.name, next.species.name)) { next.species.version = sp.version; filled.push('species lineage'); }
   if (speciesData && next.species.version) {
@@ -499,6 +507,7 @@ export function fromSheet(sheet) {
   const skills = SKILLS.filter((_, i) => isTrue(sheet[`sk-prof-${i}`])).map(([n]) => n);
   let spells = [];
   try { spells = JSON.parse(sheet._spells || '[]'); } catch { spells = []; }
+  spells = Array.isArray(spells) ? spells.filter(named) : [];
   const init = String(sheet.init ?? '').trim().replace(/^[−–]/, '-');
   const ch = {
     version: 1,

@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 18:50
+// Written by Irmak Hakman — 2026-11-20 19:08
 // 2024 rules cc now works out: Tough, Dwarven Toughness and Draconic Sorcery hit points, Alert's initiative, Monk
 // and Barbarian speed, feat prerequisites, Fighting Style and Weapon Mastery, multiclass training, subclasses matched
 // by name, and replacing a cantrip or a spell on a level up.
@@ -186,5 +186,35 @@ describe('level up', () => {
     const bad = await request(out.app).post('/api/characters/ch1/levelup').set('Cookie', out.dm)
       .send({ class: W, swap: { cantrip: { out: 'Mage Hand', in: { name: 'Fire Bolt', source: 'XPHB' } } } });
     expect(bad.status).toBe(400);
+  });
+});
+
+describe('blank spell rows on the sheet', () => {
+  it('are never read into cc, compared, or removed by a Send; an old copy holding them is cleaned', async () => {
+    const { app: a, dm, db } = await app();
+    expect((await build(a, dm, { ...WIZ, spells: { cantrips: [{ name: 'Fire Bolt', source: 'XPHB' }], prepared: [] } })).status).toBe(200);
+    expect((await request(a).post('/api/characters/ch1/push').set('Cookie', dm).send({})).status).toBe(200);
+    // The player adds a blank spell row in char-sheet; an old cc copy holds nameless spells read from one.
+    const sheet = cs.state.characters.find((c) => c.id === 'ch1').data;
+    sheet._spells = JSON.stringify([...JSON.parse(sheet._spells), { level: 1, prepared: false }]);
+    const row = db.prepare("SELECT id, data_json FROM characters WHERE charsheet_id = 'ch1'").get();
+    const ch = JSON.parse(row.data_json);
+    ch.spells.cantrips.push({ name: '', source: '' });
+    ch.spells.known = [{ source: '' }];
+    db.prepare('UPDATE characters SET data_json = ? WHERE id = ?').run(JSON.stringify(ch), row.id);
+
+    const v = (await request(a).get('/api/characters/ch1/view').set('Cookie', dm)).body;
+    expect(v.character.spells.cantrips.map((s) => s.name)).toEqual(['Fire Bolt']);
+    expect(v.character.spells.known).toEqual([]);
+    expect((v.diff || []).filter((d) => d.key === '_spells')).toEqual([]);
+    // Level up and Send work, and the blank row stays on the sheet.
+    expect((await request(a).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W })).status).toBe(200);
+    const pv = await request(a).post('/api/characters/ch1/push').set('Cookie', dm).send({ preview: true });
+    expect(pv.status).toBe(200);
+    expect(pv.body.changes.join(' ')).not.toMatch(/undefined/);
+    expect((await request(a).post('/api/characters/ch1/push').set('Cookie', dm).send({})).status).toBe(200);
+    const after = JSON.parse(cs.state.characters.find((c) => c.id === 'ch1').data._spells);
+    expect(after.filter((x) => !x.name)).toHaveLength(1);
+    expect(after.map((x) => x.name).filter(Boolean)).toContain('Fire Bolt');
   });
 });

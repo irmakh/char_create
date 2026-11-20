@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 18:50
+// Written by Irmak Hakman — 2026-11-20 19:08
 // Characters: the campaign's char-sheet characters joined with cc's own copies. A DM sees every character and can
 // add empty slots; a player sees only the character they signed in to.
 
@@ -522,7 +522,7 @@ export function characterRoutes({ charsheet, db, live, charsheetPublicUrl = '' }
     const all = [...(ch.spells.cantrips || []), ...(ch.spells.prepared || []), ...(ch.spells.known || []), ...(ch.spells.granted || [])];
     let have = [];
     try { have = JSON.parse((base && base._spells) || '[]').filter(Boolean).map((x) => String(x.name || '').toLowerCase()); } catch { have = []; }
-    return spellObjectsFor(db, all.filter((s) => !have.includes(s.name.toLowerCase())));
+    return spellObjectsFor(db, all.filter((s) => s && String(s.name ?? '').trim() && !have.includes(String(s.name).toLowerCase())));
   }
 
   // For the character screen: cc's copy in the char-sheet sheet's own shape (the values a Send writes, only the keys
