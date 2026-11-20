@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 12:29
+// Written by Irmak Hakman — 2026-11-20 12:32
 // Character screen: the whole character, now or as a History version saved it. Three parts: Character Creator's
 // copy, the char-sheet sheet (every field) and the pictures. Read only: nothing here changes either side.
 
@@ -136,7 +136,7 @@
     const transfers = !versionId && v.character ? el('div', { class: 'cc-small cc-muted', style: 'display:flex;flex-direction:column;gap:2px' },
       el('span', null, 'Last sent to char-sheet: ', el('strong', { style: 'color:var(--bone)' }, v.sentAt ? when(v.sentAt) : 'never')),
       el('span', null, 'Last downloaded from char-sheet: ', el('strong', { style: 'color:var(--bone)' }, v.downloadedAt ? when(v.downloadedAt) : 'never'), v.downloadedAt && v.downloadedHow === 'auto' ? ' (automatic update: char-sheet changed)' : '')) : null;
-    $('head').replaceChildren(
+    $('head').replaceChildren(...[
       portrait ? el('img', { class: 'cv-portrait', src: portrait.url, alt: `Portrait of ${name}` }) : null,
       el('div', { class: 'cv-head-text' },
         el('h1', null, name),
@@ -144,8 +144,9 @@
         el('div', { class: 'cv-when' }, ...meta),
         transfers, picker,
         el('div', { class: 'cc-actions' },
+          !versionId && v.character && v.status === 'changed' ? el('a', { class: 'lt-btn lt-btn-primary', href: '#send' }, 'Go to Send to char-sheet') : null,
           !versionId ? el('a', { class: 'lt-btn', href: `/print?id=${q}`, target: '_blank', rel: 'noopener' }, 'Print') : null,
-          user.role === 'dm' ? el('a', { class: 'lt-btn', href: `/history?id=${q}` }, 'History') : null)));
+          user.role === 'dm' ? el('a', { class: 'lt-btn', href: `/history?id=${q}` }, 'History') : null))].filter(Boolean));
 
     // Tabs: one part at a time keeps a long character readable.
     const parts = {
@@ -160,9 +161,44 @@
         type: 'button', role: 'tab', 'aria-selected': String(k === tab),
         onclick: () => { tab = k; try { sessionStorage.setItem('cv-tab', k); } catch { /* not kept */ } draw(); },
       }, t)));
-      $('body').replaceChildren(tabs, sec(parts[tab][0], ...parts[tab][1]().filter(Boolean)));
+      $('body').replaceChildren(...[tabs, sec(parts[tab][0], ...parts[tab][1]().filter(Boolean)), sendPanel(v, user)].filter(Boolean));
     };
     draw();
+  }
+
+  // The one place anything is sent to char-sheet: this button, under the character, for "now" only.
+  function sendPanel(v, user) {
+    if (versionId || !v.character) return null;
+    const changed = v.status === 'changed';
+    return el('section', { id: 'send', class: 'lt-panel cv-sec' },
+      el('h2', null, 'Send to char-sheet'),
+      el('p', { style: 'margin:0' }, changed
+        ? 'Character Creator has changes char-sheet does not have yet. Sending shows exactly what will be written first; nothing is sent until you confirm.'
+        : 'char-sheet already has everything from Character Creator.'),
+      v.pendingRestore ? el('p', { class: 'cc-msg', style: 'margin:0' }, `Sending puts back the whole char-sheet sheet and pictures ${v.pendingRestore.what === 'file' ? 'from the imported file' : `of ${when(v.pendingRestore.at)}`}.`) : null,
+      el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, `Last sent: ${v.sentAt ? when(v.sentAt) : 'never'}. This is the only button in Character Creator that changes char-sheet.`),
+      el('div', { class: 'cc-actions' }, el('button', { type: 'button', class: changed ? 'lt-btn lt-btn-primary' : 'lt-btn', onclick: () => send(v, user) }, 'Send to char-sheet')));
+  }
+
+  async function send(v, user) {
+    const name = v.name || 'this character';
+    try {
+      // What would be written, in a separate window first; only "Confirm" sends.
+      const pv = await api('POST', `/api/characters/${q}/push`, { preview: true });
+      if (pv.nothing) { showMsg($('msg'), `${name}: nothing new to send; char-sheet already has it.`, 'ok'); return; }
+      const ok = await window.CC.confirmChanges({
+        title: `Send ${name} to char-sheet?`,
+        intro: 'Nothing has been sent yet. Only these are written; everything else on the sheet stays as it is.',
+        sections: [{ heading: 'Written to the char-sheet sheet', lines: pv.changes }],
+        confirmText: 'Confirm and send',
+      });
+      if (!ok) { showMsg($('msg'), 'Not sent. Nothing was changed.', ''); return; }
+      showMsg($('msg'), 'Sending to char-sheet…');
+      const out = await api('POST', `/api/characters/${q}/push`);
+      await load(user);
+      showMsg($('msg'), `${name} sent to char-sheet.${out.changes && out.changes.length ? ` Written: ${out.changes.join('; ')}.` : ' Nothing new to add.'}`, 'ok');
+      $('msg').scrollIntoView({ block: 'nearest' });
+    } catch (err) { showMsg($('msg'), err.message, 'err'); }
   }
 
   async function load(user) {

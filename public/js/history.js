@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 12:29
+// Written by Irmak Hakman — 2026-11-20 12:32
 // History page: a character's versions (newest first), what each holds, and restore (here, or here and in
 // char-sheet). The DM can delete versions.
 
@@ -52,7 +52,7 @@
     try {
       const out = await api('POST', `/api/characters/${encodeURIComponent(id)}/versions/${v.id}/restore`, {});
       showMsg($('msg'), out.restored.sheetOnSend
-        ? 'Restored in Character Creator. char-sheet has not changed: press Send to char-sheet on the Characters page to put the whole sheet and pictures back there.'
+        ? 'Restored in Character Creator. char-sheet has not changed: open View and press Send to char-sheet to put the whole sheet and pictures back there.'
         : 'Character Creator copy restored. char-sheet has not changed.', 'ok');
       load();
     } catch (err) { showMsg($('msg'), err.message, 'err'); }
