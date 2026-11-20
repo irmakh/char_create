@@ -50,7 +50,7 @@ Status tags: **[needed]** (not yet in char-sheet), **[done]** (available in char
 
 ## Requests
 
-### 1. Login lockout sees every cc user as one address — [needed]
+### 1. Login lockout sees every cc user as one address — [done in cc 0.1.0, no char-sheet change]
 
 char-sheet's login guard (`lib/login-guard.js`) locks an (IP, account) pair after 5 failures and a whole **IP after 25
 failures across all accounts**. Every login from cc comes from the cc server's address, so a few players mistyping
@@ -66,3 +66,18 @@ Checked 2026-11-19: char-sheet's port-80 server already serves Let's Encrypt cha
 (default `Application/acme`), and `TRUST_PROXY=1` makes it trust forwarded addresses behind a proxy. No change
 needed. The Caddy plan (`context/caddy_plan.md`) uses `TRUST_PROXY=1`; it also lets cc forward each user's address,
 which solves request 1 without a char-sheet code change.
+
+### 3. Worked-out AC and speed are shown but never saved, so table tokens show an old AC — [needed] (2026-11-20)
+
+The sheet page works out AC (equipped armor + DEX + item AC bonuses + `ac-bonus`) and speed (`speed-base` + item
+and manual bonuses) in `recalcAll()` (`Application/public/js/index/index-calc.js`). `applyData()`
+(`index-char.js:178-180`) then sets `_lastSavedData = collectData()`, and `applyPartial()` advances the snapshot the
+same way (around line 227), so a value that changed only by being worked out counts as saved and is never written.
+The table reads the stored `data.ac` (`table-hppanel.js`, `table-realtime.js` `_fetchInitCharData`,
+`table-addtoken.js` copies it onto the token). Whenever DEX or items change outside the sheet page (a cc Send that
+changes DEX, an API PATCH, a DM edit elsewhere), the main page shows the right AC while the token shows the old one.
+
+Asked for (user fixes in char-sheet): after `recalcAll()` in `applyData`/`applyPartial`, leave the worked-out
+fields (`ac`, `speed`) out of the saved snapshot when they differ from the stored data (or save them right away),
+so the autosave writes them; the token's copy of AC should then follow (token-updated / qroll). cc never writes `ac`
+(it is sheet-only in cc) and needs no change.
