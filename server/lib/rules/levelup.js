@@ -1,8 +1,9 @@
-// Written by Irmak Hakman — 2026-11-20 14:20
+// Written by Irmak Hakman — 2026-11-20 16:16
 // Level up (2024 rules): what the next level offers for a character in a campaign, and applying the chosen options.
 
 import crypto from 'node:crypto';
-import { ABILITIES, ABILITY_NAMES, mod, proficiencyBonus, averageHitDie, levelUpHp, entriesText, skillName } from './core.js';
+import { extraHitPoints, alertBonus, speedBonus, featChoicesAt, hasFightingStyle, masteryCount, featQualifies } from './features.js';
+import { ABILITIES, ABILITY_NAMES, mod, proficiencyBonus, averageHitDie, levelUpHp, entriesText, skillName, plain } from './core.js';
 import { readSettings, allowedBookCodes } from '../../routes/settings.js';
 import { shownHomebrew } from '../../routes/homebrew.js';
 import { toolLists, featGrants, checkFeatPicks, splitTools } from './featgrants.js';
@@ -17,7 +18,8 @@ function rows(db, type, codes, where = '', args = []) {
 export function maxSpellLevel(progression, level) {
   if (progression === 'full') return Math.min(9, Math.ceil(level / 2));
   if (progression === 'half' || progression === 'artificer') return Math.min(5, Math.ceil(level / 4));
-  if (progression === '1/3') return level < 3 ? 0 : Math.min(4, Math.ceil((level - 2) / 6) + 0);
+  // Eldritch Knight / Arcane Trickster (2024): 1st-level spells at 3, 2nd at 7, 3rd at 13, 4th at 19.
+  if (progression === '1/3') return level < 3 ? 0 : Math.min(4, Math.floor((level + 5) / 6));
   if (progression === 'pact') return Math.min(5, Math.ceil(level / 2));
   return 0;
 }
@@ -219,6 +221,10 @@ export function levelUpOptions(db, campaignId, ch) {
   const homeFeats = shownHomebrew(db, campaignId, 'feat');
   const taken = new Set((ch.feats || []).map((f) => f.name));
   const lists = toolLists(db, codes);
+  const weapons = rows(db, 'baseItem', codes).filter((w) => Array.isArray(w.mastery) && w.mastery.length)
+    .map((w) => ({ name: w.name, source: w.source, mastery: String(w.mastery[0]).split('|')[0], category: w.weaponCategory || '' }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const ownedMastery = new Set((ch.weaponMastery || []).map((w) => w.name.toLowerCase()));
   // Tools, spells (and, for feats without a skill rule of their own, skills-or-tools) a feat gives.
   const grantsOf = (f, lvl) => {
     const g = featGrants(f, f.name, lists, lvl);
@@ -282,10 +288,23 @@ export function levelUpOptions(db, campaignId, ch) {
     const prepBefore = lvl > 1 ? (data.preparedSpellsProgression || [])[lvl - 2] || 0 : 0;
     const faces = (data.hd && data.hd.faces) || 8;
     const featLevel = total + 1;
+    // Who the character is after this level, for feat prerequisites (2024): level, scores, spellcasting, armor and
+    // weapon training, a Fighting Style.
+    const fightingStyleNow = hasFightingStyle(data, lvl) || ch.classes.some((k) => hasFightingStyle(classes.find((x) => x.name === k.name && x.source === k.source), k.level));
+    const who = {
+      level: featLevel, scores,
+      spellcaster: !!(ch.spells && ch.spells.ability) || !!data.casterProgression || ch.classes.some((k) => (classes.find((x) => x.name === k.name && x.source === k.source) || {}).casterProgression),
+      armor: (ch.derived && ch.derived.armor) || [], weapons: (ch.derived && ch.derived.weapons) || [],
+      features: new Set(fightingStyleNow ? ['fighting style'] : []), feats: new Set([...taken].map((n) => n.toLowerCase())),
+    };
+    const FS = ['FS', 'FS:P', 'FS:R'];
+    // ASI levels (2024): the ASI, or another feat you qualify for: General and Origin feats, and Fighting Style feats
+    // when you have that feature. The Epic Boon level: an Epic Boon or any other feat you qualify for.
+    const cats = boon ? ['EB', 'G', 'O', ...(fightingStyleNow ? FS : [])] : ['G', 'O', ...(fightingStyleNow ? FS : [])];
     // "Ability Score Improvement" is itself a feat in the 2024 data; it is the main option, not an "other feat".
     const featOptions = !asi && !boon ? [] : [
-      ...featsAll.filter((f) => (boon ? f.category === 'EB' : f.category === 'G') && !/^ability score improvement$/i.test(f.name) && (f.repeatable || !taken.has(f.name)))
-        .map((f) => ({ name: f.name, source: f.source, homemade: false, prerequisite: prereqText(f), text: entriesText(f.entries).join('\n'), ability: featAbility(f.ability), skills: featSkills(f), grants: grantsOf(f, featLevel) })),
+      ...featsAll.filter((f) => cats.includes(f.category) && !/^ability score improvement$/i.test(f.name) && (f.repeatable || !taken.has(f.name)) && featQualifies(f, who).ok)
+        .map((f) => ({ name: f.name, source: f.source, homemade: false, category: f.category, prerequisite: prereqText(f), text: entriesText(f.entries).join('\n'), ability: featAbility(f.ability), skills: featSkills(f), grants: grantsOf(f, featLevel) })),
       ...homeFeats.filter((f) => (boon ? f.category === 'EB' : f.category === 'G') && f.minLevel <= featLevel && (f.repeatable || !taken.has(f.name)))
         .map((f) => ({ name: f.name, source: 'Homemade', homemade: true, prerequisite: f.prerequisite, text: f.benefits || '', ability: homeFeatAbility(f, boon) })),
     ];
@@ -298,9 +317,37 @@ export function levelUpOptions(db, campaignId, ch) {
       asi, boon, featsAllowed: settings.feats, featOptions,
       // Spells: the class's own casting, or (Eldritch Knight, Arcane Trickster…) the subclass's.
       spells: spellConfig(data, ownSub, lvl),
+      // Replacing one cantrip and one spell you have with others from the list (2024, on gaining a level).
+      swap: (() => {
+        const cfg = spellConfig(data, ownSub, lvl);
+        if (!cfg || !cfg.caster || p.multiclass) return null;
+        const cantrips = (ch.spells.cantrips || []).map((x) => ({ name: x.name, source: x.source }));
+        const spells = [...(ch.spells.prepared || []), ...(ch.spells.known || [])].map((x) => ({ name: x.name, source: x.source }));
+        return cantrips.length || spells.length ? { cantrips, spells, listClass: cfg.listClass, maxLevel: cfg.maxLevel } : null;
+      })(),
       granted: ownSub ? grantedSpells(ownSub, lvl, lvl, spellIndex) : [],
       bySubclass,
       skillChoice: mcSkills ? { ...mcSkills, label: `${data.name} (multiclass)` } : null,
+      // Fighting Style feat(s) this class level gives (Fighter 1, Paladin and Ranger 2).
+      fightingStyle: (() => {
+        const fc = featChoicesAt(data, lvl).find((x) => x.categories.some((k) => FS.includes(k)));
+        if (!fc) return null;
+        const options = featsAll.filter((f) => fc.categories.includes(f.category) && !taken.has(f.name))
+          .map((f) => ({ name: f.name, source: f.source, text: entriesText(f.entries).join('\n') }));
+        return options.length ? { count: fc.count, options } : null;
+      })(),
+      // Weapon Mastery: new kinds of weapons at this class level (the class data's table).
+      mastery: (() => {
+        const options = weapons.filter((w) => !ownedMastery.has(w.name.toLowerCase()));
+        // Never ask for more than there is left to choose (all weapons mastered already: nothing to ask).
+        const n = Math.min(options.length, masteryCount(data, lvl) - masteryCount(data, lvl - 1));
+        return n > 0 ? { count: n, options } : null;
+      })(),
+      // Multiclassing into this class: its armor and weapon training.
+      gains: p.multiclass ? {
+        armor: (((data.multiclassing || {}).proficienciesGained || {}).armor || []).map((a) => plain(typeof a === 'string' ? a : a.proficiency || '')).filter(Boolean),
+        weapons: (((data.multiclassing || {}).proficienciesGained || {}).weapons || []).map((a) => plain(typeof a === 'string' ? a : a.proficiency || '')).filter(Boolean),
+      } : null,
       expertise: classExpertise,
       proficientSkills: [...proficient], expertSkills: [...expert],
     };
@@ -331,6 +378,13 @@ export function describeChanges(prev, next) {
   for (const s of sp(next).filter((x) => !hadS.has(x))) out.push({ label: 'New spell', before: '', after: s });
   const hadG = new Set(gr(prev));
   for (const s of (next.spells.granted || []).filter((x) => !hadG.has(x.name))) out.push({ label: 'Spell, always prepared', before: '', after: `${s.name}${s.from ? ` (${s.from})` : ''}` });
+  // A spell given up for another (replacing one on a level up).
+  const nowS = new Set(sp(next));
+  for (const s of sp(prev).filter((x) => !nowS.has(x))) out.push({ label: 'Spell replaced', before: s, after: 'removed' });
+  const hadW = new Set((prev.weaponMastery || []).map((w) => w.name));
+  for (const w of (next.weaponMastery || []).filter((x) => !hadW.has(x.name))) out.push({ label: 'Weapon Mastery', before: '', after: `${w.name}${w.mastery ? ` (${w.mastery})` : ''}` });
+  if ((next.derived.speed || 0) !== (prev.derived.speed || 0)) out.push({ label: 'Speed', before: `${prev.derived.speed} ft`, after: `${next.derived.speed} ft` });
+  if ((next.derived.initiative || 0) !== (prev.derived.initiative || 0)) out.push({ label: 'Initiative', before: String(prev.derived.initiative), after: String(next.derived.initiative) });
   const hadSk = new Set(prev.skills || []);
   for (const s of (next.skills || []).filter((x) => !hadSk.has(x))) out.push({ label: 'New skill', before: '', after: s });
   const hadT = splitTools(prev.derived.tool).map((x) => x.toLowerCase());
@@ -413,6 +467,7 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
   // Ability Score Improvement or a feat.
   const scores = { ...ch.abilities.scores };
   const newFeats = [];
+  const newSaves = [];
   if (o.asi) {
     if (c.asi && c.asi.mode === 'feat') {
       if (!opts.settings.feats) errors.push('Feats instead of Ability Score Improvement are off in this campaign.');
@@ -421,7 +476,11 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
       else {
         const r = applyFeatAbility(f, c.asi.featAbility, scores);
         if (r.error) errors.push(r.error);
-        else newFeats.push({ name: f.name, source: f.source, from: `Level ${opts.newTotal}`, increases: r.increases });
+        else {
+          newFeats.push({ name: f.name, source: f.source, from: `Level ${opts.newTotal}`, increases: r.increases });
+          // Resilient: proficiency in saving throws of the ability it raises.
+          if (/^resilient$/i.test(f.name)) for (const a of Object.keys(r.increases || {})) newSaves.push(a);
+        }
       }
     } else {
       const inc = (c.asi && c.asi.increases) || {};
@@ -429,7 +488,8 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
       const pattern = vals.filter(Boolean).sort().join();
       if (!(pattern === '2' || pattern === '1,1')) errors.push('Ability Score Improvement: +2 to one score, or +1 to two.');
       ABILITIES.forEach((a, i) => { scores[a] += vals[i]; });
-      if (ABILITIES.some((a) => scores[a] > 20)) errors.push('No score can go above 20.');
+      // Only the raised scores are checked: a score already above 20 (an Epic Boon) does not block the others.
+      if (ABILITIES.some((a, i) => vals[i] > 0 && scores[a] > 20)) errors.push('No score can go above 20.');
       newFeats.push({ name: 'Ability Score Improvement', source: o.source, from: `Level ${opts.newTotal}`, increases: inc });
     }
   } else if (o.boon) {
@@ -461,6 +521,26 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
     const ok = (s, lvlOk) => list.some((x) => x.name === s.name && x.source === s.source && lvlOk(x.level));
     if (addC.some((s) => !ok(s, (l) => l === 0))) errors.push(`New cantrips must be from the ${sp.listClass} list.`);
     if (addP.some((s) => !ok(s, (l) => l >= 1 && l <= sp.maxLevel))) errors.push(`New spells must be from the ${sp.listClass} list, level ${sp.maxLevel} or lower.`);
+  }
+
+  // Replacing one cantrip and one spell (optional): the one given up must be yours, the new one from the list.
+  const swap = c.swap || {};
+  const swaps = [];
+  if ((swap.cantrip || swap.spell) && !o.swap) errors.push('This level does not let you replace spells.');
+  else if (swap.cantrip || swap.spell) {
+    const codes = allowedBookCodes(db, opts.settings);
+    const list = rows(db, 'spell', codes).filter((x) => (x._classes || []).some((k) => k.name === o.swap.listClass));
+    const owned = new Set([...(ch.spells.cantrips || []), ...(ch.spells.prepared || []), ...(ch.spells.known || []), ...(ch.spells.granted || [])].map((x) => x.name.toLowerCase()));
+    for (const [kind, from, lvlOk, label] of [['cantrip', o.swap.cantrips, (l) => l === 0, 'cantrip'], ['spell', o.swap.spells, (l) => l >= 1 && l <= o.swap.maxLevel, `spell of level ${o.swap.maxLevel} or lower`]]) {
+      const w = swap[kind];
+      if (!w) continue;
+      const out = from.find((x) => x.name === w.out);
+      const inn = list.find((x) => x.name === (w.in && w.in.name) && x.source === (w.in && w.in.source) && lvlOk(x.level));
+      if (!out) errors.push(`Replace a ${kind} you have.`);
+      else if (!inn) errors.push(`The new ${kind} must be a ${o.swap.listClass} ${label}.`);
+      else if (owned.has(inn.name.toLowerCase()) || [...addC, ...addP].some((x) => x.name === inn.name)) errors.push(`You already have ${inn.name}.`);
+      else swaps.push({ kind, out: out.name, in: { name: inn.name, source: inn.source } });
+    }
   }
 
   // Skills: from multiclassing (e.g. Rogue: one skill) and from a feat (Skilled, Skill Expert…); then expertise.
@@ -519,6 +599,19 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
     featTools = r.tools;
     featSpells = r.spells;
   }
+  // Fighting Style feat (Fighter 1, Paladin and Ranger 2).
+  if (o.fightingStyle) {
+    const fsPick = o.fightingStyle.options.find((x) => x.name === (c.fightingStyle && c.fightingStyle.name) && x.source === (c.fightingStyle && c.fightingStyle.source));
+    if (!fsPick) errors.push('Choose a Fighting Style.');
+    else newFeats.push({ name: fsPick.name, source: fsPick.source, from: `${o.name} ${o.newClassLevel}: Fighting Style` });
+  }
+  // Weapon Mastery: the new kinds of weapons.
+  let masteryPicks = [];
+  if (o.mastery) {
+    const picked = Array.isArray(c.mastery) ? c.mastery : [];
+    masteryPicks = picked.map((m) => o.mastery.options.find((w) => w.name === (m && m.name) && w.source === (m && m.source))).filter(Boolean);
+    if (new Set(masteryPicks.map((w) => w.name)).size !== o.mastery.count || masteryPicks.length !== o.mastery.count) errors.push(`Choose ${o.mastery.count} kind${o.mastery.count === 1 ? '' : 's'} of weapon for Weapon Mastery.`);
+  }
   if (errors.length) return { errors };
 
   const next = JSON.parse(JSON.stringify(ch));
@@ -539,7 +632,15 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
       ...featSpells.filter((s) => !known.has(`${s.name}|${s.source}`.toLowerCase()))],
     ability: next.spells.ability || sp.ability,
   };
+  for (const w of swaps) {
+    const lists = w.kind === 'cantrip' ? ['cantrips'] : ['prepared', 'known'];
+    for (const k of lists) {
+      const i = (next.spells[k] || []).findIndex((x) => x.name === w.out);
+      if (i >= 0) { next.spells[k] = [...next.spells[k]]; next.spells[k][i] = { name: w.in.name, source: w.in.source }; break; }
+    }
+  }
   next.skills = [...(next.skills || []), ...newSkills];
+  if (newSaves.length) next.saves = [...new Set([...(next.saves || []), ...newSaves])];
   next.expertise = [...(next.expertise || []), ...autoExpertise, ...expPicks];
   // A Constitution increase raises hit points for every level already gained (2024 rule).
   const conBefore = mod(ch.abilities.scores.con);
@@ -556,6 +657,17 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
     tool: [...splitTools(next.derived.tool), ...featTools].join(', '),
     features: [...(next.derived.features || []), ...[...o.features, ...subclassFeatsNow].map((f) => `${o.name} ${own.level}: ${f.name}`)],
   };
+  // Extra hit points (Tough, Dwarven Toughness, Draconic Sorcery), Alert's initiative and Monk/Barbarian speed: what
+  // this level adds to them (a feat or subclass taken now counts for every level, as the rules say).
+  next.derived.hpMax += extraHitPoints(next) - extraHitPoints(ch);
+  next.derived.initiative += alertBonus(next) - alertBonus(ch);
+  next.derived.speed = (Number(next.derived.speed) || 30) + speedBonus(next) - speedBonus(ch);
+  if (o.gains) {
+    const add = (list, more) => [...list, ...more.filter((m) => !list.some((x) => x.toLowerCase() === m.toLowerCase()))];
+    next.derived.armor = add(next.derived.armor || [], o.gains.armor);
+    next.derived.weapons = add(next.derived.weapons || [], o.gains.weapons);
+  }
+  if (masteryPicks.length) next.weaponMastery = [...(next.weaponMastery || []), ...masteryPicks.map((w) => ({ name: w.name, source: w.source, mastery: w.mastery }))];
   next.levelLog = [...(next.levelLog || []), { level: total, class: o.name, classLevel: own.level, hp: { method, rolled, gain }, subclass: subclass ? subclass.name : null, feats: newFeats.map((f) => f.name), at: new Date().toISOString() }];
   return { errors: [], character: next, gain, rolled, rollLater, hpDie: { faces: o.hp.faces, conMod: o.hp.conMod } };
 }

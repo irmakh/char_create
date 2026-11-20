@@ -9,6 +9,7 @@ import {
 import { readSettings, allowedBookCodes } from '../../routes/settings.js';
 import { shownHomebrew } from '../../routes/homebrew.js';
 import { classFeaturesAt, expertiseFrom } from './levelup.js';
+import { extraHitPoints, alertBonus, featChoicesAt, masteryCount } from './features.js';
 import { toolLists, toolGrants, featGrants, checkFeatPicks, parseFilter, matchesFilter } from './featgrants.js';
 
 function entities(db, type, codes) {
@@ -132,7 +133,16 @@ export function buildContext(db, campaignId) {
   return {
     settings, books: codes, tools: lists,
     // Level-1 class features that grant Expertise (Rogue: two of your skill proficiencies).
-    classes: entities(db, 'class', codes).map((c) => ({ ...classOption(c), expertise: expertiseFrom(classFeaturesAt(db, codes, c, 1)) })),
+    classes: entities(db, 'class', codes).map((c) => {
+      const fs = featChoicesAt(c, 1).find((x) => x.categories.some((k) => /^FS/.test(k)));
+      return { ...classOption(c), expertise: expertiseFrom(classFeaturesAt(db, codes, c, 1)),
+        fightingStyle: fs ? { count: fs.count, categories: fs.categories } : null, mastery: masteryCount(c, 1) || 0 };
+    }),
+    // Fighting Style feats (Fighter 1) and weapons with a mastery (Weapon Mastery at level 1).
+    fightingStyles: featsAll.filter((f) => /^FS/.test(f.category || '')).map((f) => ({ name: f.name, source: f.source, category: f.category, text: entriesText(f.entries).join('\n') })),
+    weapons: entities(db, 'baseItem', codes).filter((w) => Array.isArray(w.mastery) && w.mastery.length)
+      .map((w) => ({ name: w.name, source: w.source, mastery: String(w.mastery[0]).split('|')[0], category: w.weaponCategory || '' }))
+      .sort((x, y) => x.name.localeCompare(y.name)),
     backgrounds,
     species: entities(db, 'species', codes).map(speciesOption),
     originFeats,
@@ -295,6 +305,19 @@ export function checkDraft(ctx, draft, spellsOf, extra = {}) {
     if (prepared.length > cls.prepared || prepared.some((s) => !has(s, 1))) errors.push(`Choose up to ${cls.prepared} level 1 ${cls.name} spells.`);
   } else if (cantrips.length || prepared.length) errors.push(`A level 1 ${cls ? cls.name : 'character'} has no class spells.`);
 
+  // Fighting Style (Fighter 1): one Fighting Style feat of the class's categories.
+  let fightingStyle = null;
+  if (cls && cls.fightingStyle) {
+    fightingStyle = (ctx.fightingStyles || []).find((f) => cls.fightingStyle.categories.includes(f.category) && f.name === (d.fightingStyle && d.fightingStyle.name) && f.source === (d.fightingStyle && d.fightingStyle.source));
+    if (!fightingStyle) errors.push('Choose a Fighting Style.');
+  }
+  // Weapon Mastery at level 1: that many different kinds of weapons.
+  let mastery = [];
+  if (cls && cls.mastery) {
+    mastery = (Array.isArray(d.weaponMastery) ? d.weaponMastery : []).map((m) => (ctx.weapons || []).find((w) => w.name === (m && m.name) && w.source === (m && m.source))).filter(Boolean);
+    if (mastery.length !== cls.mastery || new Set(mastery.map((w) => w.name)).size !== cls.mastery) errors.push(`Choose ${cls.mastery} kinds of weapon for Weapon Mastery.`);
+  }
+
   const name = typeof d.name === 'string' ? d.name.trim().slice(0, 100) : '';
   if (!name) errors.push('Give your character a name.');
   if (errors.length) return { errors };
@@ -315,7 +338,9 @@ export function checkDraft(ctx, draft, spellsOf, extra = {}) {
     feats: [
       ...(bg.feat ? [{ ...bg.feat, from: `Background: ${bg.name}` }] : []),
       ...(sp.originFeat ? [{ name: d.speciesFeat.name, source: d.speciesFeat.source, from: `Species: ${sp.name}` }] : []),
+      ...(fightingStyle ? [{ name: fightingStyle.name, source: fightingStyle.source, from: `${cls.name} 1: Fighting Style` }] : []),
     ],
+    ...(mastery.length ? { weaponMastery: mastery.map((w) => ({ name: w.name, source: w.source, mastery: w.mastery })) } : {}),
     equipment: d.equipment,
     // granted: always-prepared spells (here: from feats, with kind 'feat', the feat as source and its free uses).
     spells: { cantrips, prepared, ability: cls.spellAbility, granted: featSpells },
@@ -332,5 +357,8 @@ export function checkDraft(ctx, draft, spellsOf, extra = {}) {
     },
     draft: d,
   };
+  // Tough and Dwarven Toughness add hit points from level 1; Alert adds the proficiency bonus to initiative.
+  character.derived.hpMax += extraHitPoints(character);
+  character.derived.initiative += alertBonus(character);
   return { errors: [], character };
 }

@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:53
+// Written by Irmak Hakman — 2026-11-20 16:06
 // Sign-in through char-sheet: campaign list, captcha (char-sheet's image, shown by cc), DM or character login,
 // a character's first-password setup, sign-out and "who am I".
 
@@ -29,7 +29,7 @@ export function authRoutes({ charsheet, sessions, access, live }) {
   });
 
   r.get('/captcha', async (req, res) => {
-    const c = await charsheet.captcha();
+    const c = await charsheet.captcha({ ip: req.ip });
     res.set('Cache-Control', 'no-store');
     res.json({ id: c.id, image: c.image, expiresIn: c.expiresIn });
   });
@@ -59,7 +59,7 @@ export function authRoutes({ charsheet, sessions, access, live }) {
       return res.status(400).json({ error: 'Campaign, sign-in type, password and captcha are required', code: 'BAD_REQUEST' });
     }
     if (type === 'admin') {
-      const out = await charsheet.adminLogin({ password, captchaId, captchaAnswer: String(b.captchaAnswer ?? '') });
+      const out = await charsheet.adminLogin({ password, captchaId, captchaAnswer: String(b.captchaAnswer ?? ''), ip: req.ip });
       if (!out || !out.token || out.role !== 'admin') return res.status(502).json({ error: 'char-sheet gave an unexpected answer', code: 'CHARSHEET_ODD' });
       const user = await startSession(res, { campaignId, role: 'dm', token: out.token, admin: true });
       return res.json({ ok: true, user });
@@ -67,7 +67,7 @@ export function authRoutes({ charsheet, sessions, access, live }) {
     // A closed campaign: refused before char-sheet is asked (no session is started there either).
     if (access.isClosed(campaignId)) return res.status(403).json(CLOSED);
     const out = await charsheet.login({
-      campaignId, type, characterId, password, captchaId, captchaAnswer: String(b.captchaAnswer ?? ''),
+      campaignId, type, characterId, password, captchaId, captchaAnswer: String(b.captchaAnswer ?? ''), ip: req.ip,
     });
     if (out && out.needsSetup) {
       return res.json({ needsSetup: true, characterId: out.characterId, characterName: out.characterName, setupTicket: out.setupTicket });
@@ -92,7 +92,7 @@ export function authRoutes({ charsheet, sessions, access, live }) {
       return res.status(400).json({ error: 'Missing fields', code: 'BAD_REQUEST' });
     }
     if (access.isClosed(campaignId)) return res.status(403).json(CLOSED);
-    const out = await charsheet.setupPassword({ campaignId, characterId, newPassword, setupTicket });
+    const out = await charsheet.setupPassword({ campaignId, characterId, newPassword, setupTicket, ip: req.ip });
     if (!out || !out.token) return res.status(502).json({ error: 'char-sheet gave an unexpected answer', code: 'CHARSHEET_ODD' });
     const user = await startSession(res, {
       campaignId, role: 'character', token: out.token, characterId, characterName: out.characterName || out.name,

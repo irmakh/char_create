@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:53
+// Written by Irmak Hakman — 2026-11-20 15:58
 // Live sync with char-sheet. The cc server keeps one websocket open to char-sheet's /ws for every campaign that has
 // someone signed in to cc (it signs the socket in with one of their char-sheet tokens, the DM's when there is one).
 // char-sheet announces every character change on it ({ event: 'characters', data: { action, id, keys } }); cc then
@@ -16,7 +16,7 @@ function defaultConnect(url) {
   return new globalThis.WebSocket(url);
 }
 
-export function createLiveHub({ db, charsheetUrl, connect = defaultConnect, log = console, now = () => Date.now() }) {
+export function createLiveHub({ db, charsheetUrl, connect = defaultConnect, log = console, now = () => Date.now(), isClosed = () => false }) {
   const sockets = new Map();     // campaignId → { ws, token }
   const badTokens = new Set();   // tokens char-sheet refused (session ended)
   const browsers = new Map();    // campaignId → Set<{ res, user }>
@@ -29,7 +29,8 @@ export function createLiveHub({ db, charsheetUrl, connect = defaultConnect, log 
 
   const sessionsOf = (campaignId) => db.prepare('SELECT id, user_json, cs_token FROM sessions WHERE expires_at > ?').all(new Date(now()).toISOString())
     .map((r) => ({ id: r.id, user: JSON.parse(r.user_json), csToken: r.cs_token }))
-    .filter((s) => s.csToken && (campaignId === undefined || String(s.user.campaignId) === String(campaignId)));
+    .filter((s) => s.csToken && (campaignId === undefined || String(s.user.campaignId) === String(campaignId)))
+    .filter((s) => s.user.admin || !isClosed(s.user.campaignId));   // a closed campaign's people are signed out
   const canSee = (user, csId) => user.role === 'dm' || String(user.characterId) === String(csId);
 
   function wsUrl(campaignId, token) {

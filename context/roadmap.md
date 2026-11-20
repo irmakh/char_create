@@ -4,19 +4,28 @@
 
 - 2026-11-19: Project initialized: GOTCHA layout, memory tools, `dev` container (Node + Python), local git repo.
 - 2026-11-19: UI/UX mockup approved (https://claude.ai/artifact/Kc5vZpysBjCePyfaPGQcWN).
-- 2026-11-19: First working app (not released yet, version 0.0.1):
-  - Sign-in through char-sheet (campaign + DM or character password + char-sheet captcha), first-password setup.
-  - Characters list; DM character slots in char-sheet; send to / download from char-sheet.
-  - Books: 2024 list from 5etools data (Universes Beyond left out), in-memory import, `_copy` resolution.
-  - Campaign settings (HP method, ability methods, multiclassing, feats, allowed books).
-  - Homemade feats and backgrounds (DM), offered in creation and level up.
-  - Creation wizard (9 steps, server-checked) and level up (multiclass rule, subclass, ASI/feat, spells, HP).
-  - Theme and UI size picker from char-sheet (21 templates, 6 sizes), remembered per browser.
+- 2026-11-19: First working app (version 0.0.1): sign-in through char-sheet, characters list, DM character slots,
+  books from 5etools (2024 only), campaign settings, homemade feats and backgrounds, creation wizard, level up,
+  theme and size picker.
+- 2026-11-19: **Production at https://cc.kimse.me** on the char-sheet server, behind Caddy (`deploy.md`).
+- 2026-11-20 (released): live sync with char-sheet over its websocket; complete backups; Send only by its button on a
+  new character screen (now or a backup, phone first, unsent changes listed); backups only before a Send, with
+  backup files; admin closing campaign logins; "In sync" only when every value is the same; max HP only.
+- 2026-11-20: Review of the whole project (https://claude.ai/artifact/P3xWRr4nxV1ANasimMb9Jq) and the fix plan
+  (`fix_plan.md`).
+- 2026-11-20 (released in 0.1.0): fix plan phases 0–4: database copy before upgrades, one queue per character,
+  sheet reading that keeps speed, hit dice, initiative and species version, save/skill bonuses, full automatic
+  updates, backup before taking a changed level or class, pictures straight from char-sheet, books admin only, the
+  small page fixes, three rules fixes, security updates, cc on 127.0.0.1 with each person's address passed to
+  char-sheet's sign-in, upload from a commit, a systemd unit, documents brought up to date.
+- 2026-11-20 (released in 0.1.0): fix plan phase 5, rules additions: Tough, Alert, Dwarven Toughness and
+  Draconic Sorcery hit points, Monk and Barbarian speed, feat prerequisites, Origin and Fighting Style feats at ASI
+  levels and the Epic Boon, Fighting Style and Weapon Mastery in creation and level up, multiclass armor and weapons,
+  subclasses matched by name, replacing a cantrip or spell on a level up.
 
 ## Next
 
-1. The user tries it at http://localhost:3100 against the local char-sheet; fix what comes up.
-2. char-sheet request 1 (lockout address) — the user, in char-sheet.
-3. Goals for running the app and releasing (ask before writing goals).
-4. Later: wizard equipment as real items, multiclass proficiencies, a level-up undo, Rogue/Ranger expertise and other
-   per-class choices (Fighting Style, Weapon Mastery, Warlock invocations, Metamagic).
+1. Optionally: run cc as the systemd service (`deploy.md`), the user's server step.
+2. Goals for running the app and releasing (ask before writing goals).
+3. Later: wizard equipment as real items, a level-up undo, Warlock invocations, Metamagic, a bulk character read
+   from char-sheet for a faster Characters list (would need a char-sheet change: ask first).

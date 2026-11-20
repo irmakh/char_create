@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 14:20
+// Written by Irmak Hakman — 2026-11-20 15:58
 // Characters page: cards for the campaign's characters (all of them for the DM, the player's own otherwise), the
 // sync status with char-sheet, and the DM's "Add character slot".
 
@@ -17,7 +17,8 @@
     let [label, kind] = STATUS[c.status] || [c.status, ''];
     if ((c.status === 'changed' || c.status === 'different') && c.differences) label += ` · ${c.differences} difference${c.differences === 1 ? '' : 's'}`;
     // The sync with char-sheet checked when this list loaded (after sign-in and on every visit).
-    if (c.sync && c.sync.needsConfirm) [label, kind] = ['Changed in char-sheet (level or class) · confirm details', 'gold'];
+    if (c.sync && c.sync.blocked) [label, kind] = ['Level or class changed in char-sheet · could not back up Character Creator’s copy first, so nothing changed yet (tried again on the next visit)', 'gold'];
+    else if (c.sync && c.sync.needsConfirm) [label, kind] = ['Changed in char-sheet (level or class) · its character was taken, backup kept · confirm details', 'gold'];
     else if (c.sync && c.sync.conflict) [label, kind] = ['Changed in char-sheet and here · Send writes Character Creator’s values', 'gold'];
     else if (c.sync && c.sync.pulled.length) [label, kind] = [`Updated from char-sheet: ${c.sync.pulled.join(', ')}`, 'ok'];
     const built = !!c.cc;
@@ -53,7 +54,7 @@
       el('span', null, 'Last sent to char-sheet: ', el('strong', { style: 'color:var(--bone)' }, cc.sentAt ? when(cc.sentAt) : 'never')),
       el('span', null, 'Last downloaded from char-sheet: ', el('strong', { style: 'color:var(--bone)' }, cc.downloadedAt ? when(cc.downloadedAt) : 'never'),
         cc.downloadedAt && cc.downloadedHow === 'auto' ? ' (automatic update: char-sheet changed)' : ''),
-      cc.pendingRestore ? el('span', { style: 'color:var(--arc)' }, `Sending (on View) puts back the whole sheet and pictures ${cc.pendingRestore.what === 'file' ? 'from the uploaded backup file' : `of the backup from ${when(cc.pendingRestore.at)}`}.`) : null);
+      cc.pendingRestore ? el('span', { style: 'color:var(--arc)' }, `Sending (on View) puts back the whole sheet ${cc.pendingRestore.what === 'file' ? 'from the uploaded backup file' : `of the backup from ${when(cc.pendingRestore.at)}`}.`) : null);
   }
 
   // Download replaces cc's copy with the char-sheet sheet; no backup is taken, so unsent changes are named first.
@@ -127,17 +128,20 @@
       $('dm-actions').hidden = false;
       $('add-slot').addEventListener('click', () => { $('slot-form').hidden = false; $('slot-name').focus(); });
       $('slot-cancel').addEventListener('click', () => { $('slot-form').hidden = true; });
-      $('slot-form').addEventListener('submit', async (e) => {
+      $('slot-form').addEventListener('submit', (e) => {
         e.preventDefault();
-        try {
-          await api('POST', '/api/characters/slots', { name: $('slot-name').value, password: $('slot-pw').value });
-          $('slot-form').reset();
-          $('slot-form').hidden = true;
-          showMsg($('msg'), 'Slot created in char-sheet.', 'ok');
-          load(user);
-        } catch (err) {
-          showMsg($('msg'), err.message, 'err');
-        }
+        // One slot per tap: a double tap would make two characters in char-sheet.
+        window.CC.busy($('slot-form').querySelector('[type=submit]'), async () => {
+          try {
+            await api('POST', '/api/characters/slots', { name: $('slot-name').value, password: $('slot-pw').value });
+            $('slot-form').reset();
+            $('slot-form').hidden = true;
+            showMsg($('msg'), 'Slot created in char-sheet.', 'ok');
+            load(user);
+          } catch (err) {
+            showMsg($('msg'), err.message, 'err');
+          }
+        });
       });
     }
     const saved = new URLSearchParams(location.search).get('saved');

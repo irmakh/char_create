@@ -1,9 +1,9 @@
-// Written by Irmak Hakman — 2026-11-20 14:20
+// Written by Irmak Hakman — 2026-11-20 15:58
 // Level up: spells through a subclass (Eldritch Knight), spells a subclass grants (Life Domain), skills from
 // multiclassing and feats, expertise from features (Rogue) and feats (Skill Expert).
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
-import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
+import { startFakeCharsheet, makeApp, signIn, importBook } from './helpers.js';
 import { fakeFivee } from './fivee.js';
 import { expertiseFrom } from '../server/lib/rules/levelup.js';
 
@@ -17,6 +17,7 @@ const base = {
   equipment: 'A', name: 'Hero', spells: { cantrips: [], prepared: [] },
 };
 const FIGHTER = { ...base, class: { name: 'Fighter', source: 'XPHB' }, skills: ['Athletics', 'Perception'], speciesSkills: ['Insight'],
+  fightingStyle: { name: 'Archery', source: 'XPHB' }, weaponMastery: [{ name: 'Longsword', source: 'XPHB' }, { name: 'Handaxe', source: 'XPHB' }, { name: 'Club', source: 'XPHB' }],
   abilities: { method: 'standardArray', base: { str: 15, con: 14, dex: 13, wis: 12, int: 10, cha: 8 }, bonus: { con: 2, int: 1 } } };
 const CLERIC = { ...base, class: { name: 'Cleric', source: 'XPHB' }, skills: ['Insight', 'Religion'], speciesSkills: ['Perception'],
   abilities: { method: 'standardArray', base: { wis: 15, con: 14, dex: 13, str: 12, int: 10, cha: 8 }, bonus: { wis: 2, con: 1 } } };
@@ -25,7 +26,7 @@ const F = { name: 'Fighter', source: 'XPHB' };
 async function setup(draft) {
   const { app } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
   const dm = await signIn(request, app);
-  await request(app).post('/api/books/XPHB/import').set('Cookie', dm);
+  await importBook(request, app);
   const b = await request(app).put('/api/characters/ch1/build').set('Cookie', dm).send({ draft });
   if (b.status !== 200) throw new Error(JSON.stringify(b.body));
   const up = (choice) => request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send(choice);
@@ -107,7 +108,7 @@ describe('skills you already have', () => {
     const { makeApp: mk } = await import('./helpers.js');
     const { app, db } = mk({ charsheetUrl: cs.url, fivee: fakeFivee() });
     const dm = await signIn(request, app);
-    await request(app).post('/api/books/XPHB/import').set('Cookie', dm);
+    await importBook(request, app);
     const { applyLevelUp } = await import('../server/lib/rules/levelup.js');
     const ch = {
       name: 'T', classes: [{ name: 'Fighter', source: 'XPHB', level: 1, subclass: null, hd: 10, hpGains: [] }],

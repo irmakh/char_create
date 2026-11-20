@@ -1,8 +1,8 @@
-// Written by Irmak Hakman — 2026-11-19 17:35
-// Books (campaign DM only): what is imported, the 2024 books 5etools has now, and import / remove.
+// Written by Irmak Hakman — 2026-11-20 15:58
+// Books: what is imported (a campaign's DM may look), the 2024 books 5etools has now, and import / remove (admin only).
 
 import { asyncRouter } from '../lib/router.js';
-import { requireDm } from '../lib/sessions.js';
+import { requireDm, requireAdmin } from '../lib/sessions.js';
 import { list2024Books } from '../lib/fivee/books.js';
 import { fetchBookEntities, saveBook } from '../lib/fivee/importer.js';
 
@@ -31,7 +31,7 @@ export function bookRoutes({ db, fivee }) {
     });
   });
 
-  r.post('/:code/import', requireDm, async (req, res) => {
+  r.post('/:code/import', requireAdmin, async (req, res) => {
     if (busy) return res.status(409).json({ error: `Already importing ${busy}`, code: 'BUSY' });
     const code = String(req.params.code);
     busy = code;
@@ -47,8 +47,23 @@ export function bookRoutes({ db, fivee }) {
     }
   });
 
-  r.delete('/:code', requireDm, (req, res) => {
-    const out = db.prepare('DELETE FROM books WHERE code = ?').run(String(req.params.code));
+  // A book is shared by every campaign: only the admin imports or deletes one. A deleted book also leaves every
+  // campaign's allowed-books list, so those settings stay valid (and can be saved again).
+  r.delete('/:code', requireAdmin, (req, res) => {
+    const code = String(req.params.code);
+    const out = db.transaction(() => {
+      const del = db.prepare('DELETE FROM books WHERE code = ?').run(code);
+      if (del.changes) {
+        for (const row of db.prepare('SELECT campaign_id, settings_json FROM campaign_settings').all()) {
+          const s = JSON.parse(row.settings_json || '{}');
+          if (Array.isArray(s.allowedBooks) && s.allowedBooks.includes(code)) {
+            s.allowedBooks = s.allowedBooks.filter((c) => c !== code);
+            db.prepare('UPDATE campaign_settings SET settings_json = ? WHERE campaign_id = ?').run(JSON.stringify(s), row.campaign_id);
+          }
+        }
+      }
+      return del;
+    })();
     if (!out.changes) return res.status(404).json({ error: 'Not imported' });
     res.json({ ok: true });
   });

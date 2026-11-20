@@ -1,8 +1,8 @@
-// Written by Irmak Hakman — 2026-11-20 05:00
+// Written by Irmak Hakman — 2026-11-20 15:58
 // Sending links sheet spells to char-sheet's campaign spell library (libId), adding missing ones to it first.
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
-import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
+import { startFakeCharsheet, makeApp, signIn, importBook } from './helpers.js';
 import { fakeFivee } from './fivee.js';
 
 let cs;
@@ -27,7 +27,7 @@ const spells = () => JSON.parse(sheet()._spells || '[]');
 async function setup() {
   const { app } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
   const dm = await signIn(request, app);
-  await request(app).post('/api/books/XPHB/import').set('Cookie', dm);
+  await importBook(request, app);
   await request(app).put('/api/characters/ch1/build').set('Cookie', dm).send({ draft });
   return { app, dm };
 }

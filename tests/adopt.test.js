@@ -1,7 +1,7 @@
-// Written by Irmak Hakman — 2026-11-20 14:23
+// Written by Irmak Hakman — 2026-11-20 15:58
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
-import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
+import { startFakeCharsheet, makeApp, signIn, importBook } from './helpers.js';
 import { fakeFivee } from './fivee.js';
 import { parseClasses } from '../server/lib/rules/adopt.js';
 
@@ -15,7 +15,7 @@ beforeEach(() => { cs.state.characters.find((c) => c.id === 'ch3').data = { ...B
 async function setup() {
   const { app, db } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
   const dm = await signIn(request, app);
-  await request(app).post('/api/books/XPHB/import').set('Cookie', dm);
+  await importBook(request, app);
   return { app, db, dm };
 }
 
@@ -132,7 +132,7 @@ describe('a char-sheet character with stats', () => {
     expect(sheet.int).toBe('18');          // cc's 16 + 2, written exactly (the sheet had 17)
     expect(sheet.hpmax).toBe('24');        // cc's 18 + 6 (the sheet had 20)
     expect(sheet.hpcur).toBe('7');         // current HP is char-sheet's own: untouched
-    expect(sheet['sk-2']).toBe('+8');      // Arcana with expertise, from cc's score: +4 + 2×2
+    expect(sheet['sk-2']).toBe('+7');      // Arcana with expertise: +4 + 2×2, and the sheet's own −1 kept as a bonus
     expect(sheet.hd).toBe('4d6');
     expect(sheet.feats.split('\n').at(-1)).toBe('Ability Score Improvement (Level 4)');
     expect(push.body.changes.join(' ')).toMatch(/Level: 3 → 4/);

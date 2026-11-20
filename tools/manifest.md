@@ -18,7 +18,8 @@
 
 | Tool | Purpose |
 |---|---|
-| `upload.sh` | Stages the app files only (git-tracked `server.js`, `server/`, `public/`, `package*.json`, `.npmrc`, plus `app.yaml` and `env.production.example`) and uploads them with pscp to `/home/ubuntu/hdd1/cc` on the char-sheet server (`--dry-run`: stage and list only); runs on the Windows host in Git Bash. Server steps: `context/deploy.md`. |
+| `upload.sh` | Uploads the last commit's app files (`git archive HEAD`: `server.js`, `server/`, `public/`, `package*.json`, `.npmrc`, plus `app.yaml` and `env.production.example`) with pscp to `/home/ubuntu/hdd1/cc` on the char-sheet server, refusing uncommitted app changes and listing server files the commit no longer has (`--dry-run`: stage and list only); runs on the Windows host in Git Bash. Server steps: `context/deploy.md`. |
+| `cc.service` | systemd unit that runs cc at boot and restarts it after a crash; installing it is the user's server step (`context/deploy.md`, "Run as a service"). |
 
 ## Vendored char-sheet code
 

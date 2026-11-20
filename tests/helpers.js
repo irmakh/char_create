@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:53
+// Written by Irmak Hakman — 2026-11-20 16:06
 // Test helpers: an app with an in-memory database, and a fake char-sheet server that behaves like the real API
 // for the routes cc uses (context/charsheet_api_requests.md). The real char-sheet is never called from tests.
 
@@ -13,31 +13,47 @@ export async function startFakeCharsheet() {
   const app = express();
   app.use(express.json());
   const state = {
-    campaigns: [{ id: 'c1', name: 'Test Campaign', slug: 'test', description: '' }],
+    campaigns: [{ id: 'c1', name: 'Test Campaign', slug: 'test', description: '' }, { id: 'c2', name: 'Second Campaign', slug: 'second', description: '' }],
     characters: [
       { id: 'ch1', name: 'Arwil', password: 'pw1', data: {} },
       { id: 'ch2', name: '', password: null, data: {} },
+      { id: 'ch21', name: 'Zara', password: 'pw21', data: { name: 'Zara' }, campaign: 'c2' },
       { id: 'ch3', name: 'Borin', password: 'pw3', data: { name: 'Borin', class: 'Wizard', subclass: 'Evoker', level: '5', species: 'Elf (Wood Lineage)', background: 'Lamplighter', str: '8', dex: '14', con: '14', int: '18', wis: '12', cha: '10', hpmax: '32', feats: 'Alert (Background: Sage)\nMystery Feat', features: 'My own notes', 'sk-prof-2': true, 'sk-exp-2': true, 'prof-armor': 'Light' } },
     ],
     dmPassword: 'dmpw',
+    dmPasswords: { c2: 'dmpw2' },
     tokens: {},
     captchas: {},
     nextId: 4,
     seen: [],
   };
+  // Like char-sheet, a session belongs to one campaign (the admin's to none: it works in every campaign).
   const tok = (role, extra) => { const t = 'rpgs_' + Math.random().toString(36).slice(2); state.tokens[t] = { role, ...extra }; return t; };
+  const camp = (req) => req.get('X-Campaign-Id');
+  const inCamp = (ch, req) => (ch.campaign || 'c1') === camp(req);
+  const findCh = (req, id = req.params.id) => state.characters.find((x) => x.id === id && inCamp(x, req));
   const needCampaign = (req, res) => {
-    state.seen.push({ path: req.path, campaign: req.get('X-Campaign-Id') });
-    if (req.get('X-Campaign-Id') !== 'c1') { res.status(409).json({ error: 'No campaign', code: 'NO_CAMPAIGN' }); return false; }
+    state.seen.push({ path: req.path, campaign: req.get('X-Campaign-Id'), forwardedFor: req.get('X-Forwarded-For') });
+    if (!state.campaigns.some((c) => c.id === camp(req))) { res.status(409).json({ error: 'No campaign', code: 'NO_CAMPAIGN' }); return false; }
     return true;
   };
-  const who = (req) => state.tokens[req.get('X-Master-Password') || req.get('X-Character-Password')];
+  const who = (req) => {
+    const t = state.tokens[req.get('X-Master-Password') || req.get('X-Character-Password')];
+    return t && (t.admin || t.campaign === camp(req)) ? t : undefined;
+  };
 
+  // Like char-sheet's session gate: a request that carries a session token char-sheet does not know (it restarted, or
+  // the session expired) is refused on every route.
+  app.use((req, res, next) => {
+    const t = req.get('X-Master-Password') || req.get('X-Character-Password');
+    if (t && !state.tokens[t]) return res.status(401).json({ error: 'Session expired', code: 'SESSION_EXPIRED' });
+    next();
+  });
   app.get('/api/campaigns', (req, res) => res.json(state.campaigns));
   app.get('/api/campaigns/:id', (req, res) => {
     const c = state.campaigns.find((x) => x.id === req.params.id);
     if (!c) return res.status(404).json({ error: 'Not found' });
-    res.json({ ...c, characters: state.characters.map((x) => ({ id: x.id, name: x.name, hasPassword: !!x.password })) });
+    res.json({ ...c, characters: state.characters.filter((x) => (x.campaign || 'c1') === c.id).map((x) => ({ id: x.id, name: x.name, hasPassword: !!x.password })) });
   });
   app.get('/api/auth/captcha', (req, res) => {
     const id = 'cap' + Object.keys(state.captchas).length;
@@ -50,21 +66,21 @@ export async function startFakeCharsheet() {
     if (state.captchas[b.captchaId] !== String(b.captchaAnswer)) return res.status(400).json({ error: 'Wrong captcha', code: 'CAPTCHA_WRONG' });
     delete state.captchas[b.captchaId];
     if (b.type === 'dm') {
-      if (b.password !== state.dmPassword) return res.status(401).json({ error: 'Wrong password' });
-      return res.json({ ok: true, role: 'dm', token: tok('dm'), expiresAt: 'x' });
+      if (b.password !== (state.dmPasswords[camp(req)] || state.dmPassword)) return res.status(401).json({ error: 'Wrong password' });
+      return res.json({ ok: true, role: 'dm', token: tok('dm', { campaign: camp(req) }), expiresAt: 'x' });
     }
-    const ch = state.characters.find((x) => x.id === b.characterId);
+    const ch = findCh(req, b.characterId);
     if (!ch) return res.status(404).json({ error: 'No such character' });
     if (!ch.password) return res.json({ needsSetup: true, characterId: ch.id, characterName: ch.name, setupTicket: 'ticket-' + ch.id });
     if (b.password !== ch.password) return res.status(401).json({ error: 'Wrong password' });
-    res.json({ ok: true, role: 'character', characterId: ch.id, characterName: ch.name, token: tok('character', { characterId: ch.id }), expiresAt: 'x' });
+    res.json({ ok: true, role: 'character', characterId: ch.id, characterName: ch.name, token: tok('character', { characterId: ch.id, campaign: camp(req) }), expiresAt: 'x' });
   });
   app.put('/api/characters/:id/password', (req, res) => {
     if (!needCampaign(req, res)) return;
-    const ch = state.characters.find((x) => x.id === req.params.id);
+    const ch = findCh(req);
     if (!ch || req.body.setupTicket !== 'ticket-' + ch.id) return res.status(400).json({ error: 'Bad ticket' });
     ch.password = req.body.new_password;
-    res.json({ ok: true, role: 'character', characterId: ch.id, characterName: ch.name, token: tok('character', { characterId: ch.id }) });
+    res.json({ ok: true, role: 'character', characterId: ch.id, characterName: ch.name, token: tok('character', { characterId: ch.id, campaign: camp(req) }) });
   });
   // char-sheet's super-admin: no campaign; the token works as the DM's in every campaign.
   state.adminPassword = 'adminpw';
@@ -78,11 +94,14 @@ export async function startFakeCharsheet() {
   app.post('/api/auth/logout', (req, res) => { delete state.tokens[req.body.token]; res.json({ ok: true }); });
   app.get('/api/characters', (req, res) => {
     if (!needCampaign(req, res)) return;
-    res.json(state.characters.map((c) => ({ id: c.id, name: c.name, has_password: !!c.password, char_type: 'pc' })));
+    res.json(state.characters.filter((c) => inCamp(c, req)).map((c) => ({ id: c.id, name: c.name, has_password: !!c.password, char_type: 'pc' })));
   });
-  app.get('/api/characters/:id', (req, res) => {
+  // state.delayMs slows reading a sheet, to let two cc requests overlap in tests.
+  state.delayMs = 0;
+  app.get('/api/characters/:id', async (req, res) => {
+    if (state.delayMs) await new Promise((r) => setTimeout(r, state.delayMs));
     if (!needCampaign(req, res)) return;
-    const w = who(req), ch = state.characters.find((x) => x.id === req.params.id);
+    const w = who(req), ch = findCh(req);
     if (!ch) return res.status(404).json({ error: 'Not found' });
     if (!w || (w.role !== 'dm' && w.characterId !== ch.id)) return res.status(401).json({ locked: true });
     res.json({ id: ch.id, name: ch.name, data: ch.data });
@@ -91,13 +110,13 @@ export async function startFakeCharsheet() {
     if (!needCampaign(req, res)) return;
     const w = who(req);
     if (!w || w.role !== 'dm') return res.status(403).json({ error: 'DM only' });
-    const ch = { id: 'ch' + state.nextId++, name: req.body.name, password: req.body.password || null, data: {} };
+    const ch = { id: 'ch' + state.nextId++, name: req.body.name, password: req.body.password || null, data: {}, campaign: camp(req) };
     state.characters.push(ch);
     res.json({ id: ch.id, name: ch.name });
   });
   app.put('/api/characters/:id', (req, res) => {
     if (!needCampaign(req, res)) return;
-    const w = who(req), ch = state.characters.find((x) => x.id === req.params.id);
+    const w = who(req), ch = findCh(req);
     if (!ch) return res.status(404).json({ error: 'Not found' });
     if (!w || (w.role !== 'dm' && w.characterId !== ch.id)) return res.status(401).json({ locked: true });
     ch.data = req.body.data; ch.name = req.body.data.name || ch.name;
@@ -109,7 +128,7 @@ export async function startFakeCharsheet() {
   state.patches = [];
   app.patch('/api/characters/:id', (req, res) => {
     if (!needCampaign(req, res)) return;
-    const w = who(req), ch = state.characters.find((x) => x.id === req.params.id);
+    const w = who(req), ch = findCh(req);
     if (!ch) return res.status(404).json({ error: 'Not found' });
     if (!w || (w.role !== 'dm' && w.characterId !== ch.id)) return res.status(401).json({ locked: true });
     const patch = req.body.patch || {};
@@ -126,7 +145,7 @@ export async function startFakeCharsheet() {
   let mediaN = 1;
   const charOk = (req, res) => {
     if (!needCampaign(req, res)) return null;
-    const w = who(req), ch = state.characters.find((x) => x.id === req.params.id);
+    const w = who(req), ch = findCh(req);
     if (!ch) { res.status(404).json({ error: 'Not found' }); return null; }
     if (!w || (w.role !== 'dm' && w.characterId !== ch.id)) { res.status(401).json({ error: 'Unauthorized' }); return null; }
     return ch;
@@ -196,11 +215,17 @@ export function makeApp({ charsheetUrl = 'http://127.0.0.1:9', fivee } = {}) { /
   return { app: createApp({ db, config, charsheet, fivee }), db };
 }
 
+// Imports a book the way the admin does (books are admin-only). Returns the import answer.
+export async function importBook(request, app, code = 'XPHB') {
+  const admin = await signIn(request, app, { type: 'admin', password: 'adminpw' });
+  return request(app).post(`/api/books/${code}/import`).set('Cookie', admin);
+}
+
 // Signs in through the app and returns the cc session cookie.
-export async function signIn(request, app, { type = 'dm', characterId, password = 'dmpw' } = {}) {
+export async function signIn(request, app, { type = 'dm', characterId, password = 'dmpw', campaignId = 'c1' } = {}) {
   const cap = await request(app).get('/api/auth/captcha');
   const res = await request(app).post('/api/auth/login').send({
-    campaignId: 'c1', type, characterId, password, captchaId: cap.body.id, captchaAnswer: '7',
+    campaignId, type, characterId, password, captchaId: cap.body.id, captchaAnswer: '7',
   });
   if (res.status !== 200) throw new Error(`sign-in failed: ${res.status} ${JSON.stringify(res.body)}`);
   return res.headers['set-cookie'][0].split(';')[0];

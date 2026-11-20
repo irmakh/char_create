@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 00:30
+// Written by Irmak Hakman — 2026-11-20 15:58
 // Printable character sheet: the char-sheet sheet's values first (the live state), Character Creator's copy where
 // the sheet has nothing. Print / Save as PDF uses the browser's own print dialog. (Loaded as a module.)
 
@@ -79,7 +79,7 @@ import { parseFeatText } from './lib/feattext.js';
     $('page').replaceChildren(
       el('h1', null, file.name),
       el('p', { class: 'sub' }, [classText && `${classText}${subclass ? ` (${subclass})` : ''}`, level && `level ${level}`, species, background].filter(Boolean).join(' · ')),
-      el('p', { class: 'sub muted' }, [has(s.alignment) ? s.alignment : c && c.details.alignment, `Exported ${new Date(file.exportedAt).toLocaleDateString()}`].filter(Boolean).join(' · ')),
+      el('p', { class: 'sub muted' }, [has(s.alignment) ? s.alignment : c && c.details.alignment, `As of ${new Date(file.exportedAt).toLocaleDateString()}`].filter(Boolean).join(' · ')),
       el('div', { class: 'grid abil', style: 'margin-top:14px' }, AB.map((a) => box(ABN[a].slice(0, 3), scores[a], sg(mod(scores[a]))))),
       el('div', { class: 'grid stats' },
         box('Armor class', has(s.ac) ? s.ac : '–'), box('Hit points', `${has(s.hpcur) ? s.hpcur : (c ? c.derived.hpMax : '–')} / ${has(s.hpmax) ? s.hpmax : (c ? c.derived.hpMax : '–')}`),

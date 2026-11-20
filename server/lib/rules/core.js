@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 18:30
+// Written by Irmak Hakman — 2026-11-20 15:44
 // Deterministic 5e (2024) numbers and text helpers. No I/O.
 
 export const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
@@ -31,6 +31,41 @@ export function pointBuyCost(base) {
 }
 
 // Average hit points for one level after the first (2024: half the die rounded up, i.e. faces/2 + 1).
+// The rules number of a saving throw ("save-con") or skill ("sk-3"): ability modifier + proficiency (doubled with
+// expertise). ch: a cc character (abilities.scores, saves, skills, expertise, derived.proficiencyBonus).
+export function ruleNumber(ch, key) {
+  const pb = Number(ch.derived && ch.derived.proficiencyBonus) || 0;
+  const scores = (ch.abilities && ch.abilities.scores) || {};
+  let m = key.match(/^save-(str|dex|con|int|wis|cha)$/);
+  if (m) return mod(scores[m[1]] ?? 10) + ((ch.saves || []).includes(m[1]) ? pb : 0);
+  m = key.match(/^sk-(\d+)$/);
+  if (m && SKILLS[Number(m[1])]) {
+    const [n, ab] = SKILLS[Number(m[1])];
+    return mod(scores[ab] ?? 10) + ((ch.skills || []).includes(n) ? pb * ((ch.expertise || []).includes(n) ? 2 : 1) : 0);
+  }
+  return null;
+}
+// The save and skill numbers a sheet holds: { 'save-con': 7, 'sk-3': 4, … } (only numbers that are set).
+export function sheetNumbers(sheet) {
+  const out = {};
+  const keys = [...ABILITIES.map((a) => `save-${a}`), ...SKILLS.map((_, i) => `sk-${i}`)];
+  for (const k of keys) {
+    const t = String((sheet || {})[k] ?? '').trim().replace(/^[−–]/, '-');
+    if (/^[+-]?\d+$/.test(t)) out[k] = Number(t);
+  }
+  return out;
+}
+// Bonuses cc does not model (a feat, an item, Jack of All Trades): sheet number − rules number, per save and skill.
+// cc's number is then rules + bonus, the same as the sheet's, and it moves with the proficiency bonus.
+export function bonusesFrom(ch, numbers) {
+  const out = {};
+  for (const [k, v] of Object.entries(numbers || {})) {
+    const r = ruleNumber(ch, k);
+    if (r !== null && v !== r) out[k] = v - r;
+  }
+  return out;
+}
+
 export const averageHitDie = (faces) => faces / 2 + 1;
 export const firstLevelHp = (faces, conMod) => Math.max(1, faces + conMod);
 export const levelUpHp = (gain, conMod) => Math.max(1, gain + conMod);

@@ -1,0 +1,21 @@
+# Written by Irmak Hakman — 2026-11-20 19:00
+# systemd unit for Character Creator on the char-sheet server: starts at boot and restarts after a crash, instead
+# of running by hand in a screen session. Installing it is the user's server step (context/deploy.md, "Run as a
+# service"); nothing installs it automatically.
+[Unit]
+Description=Character Creator (cc.kimse.me)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/hdd1/cc
+ExecStart=/usr/bin/env node server.js
+Restart=on-failure
+RestartSec=5
+# The app reads its settings from /home/ubuntu/hdd1/cc/.env itself (dotenv).
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target

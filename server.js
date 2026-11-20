@@ -1,6 +1,6 @@
-// Written by Irmak Hakman — 2026-11-20 09:57
+// Written by Irmak Hakman — 2026-11-20 16:06
 // Entry point: loads .env, opens the database and starts the HTTP server, or the HTTPS server when SSL_KEY and
-// SSL_CERT point at certificate files (production: cc.kimse.me on port 8443, next to char-sheet on 443).
+// SSL_CERT point at certificate files. Production: plain HTTP on 127.0.0.1:3100 behind Caddy (https://cc.kimse.me).
 
 import 'dotenv/config';
 import fs from 'node:fs';
@@ -12,6 +12,9 @@ import { createApp } from './server/app.js';
 import { repairSheetFeats } from './server/lib/repair.js';
 
 const config = loadConfig();
+// Node 22.12 or newer (package.json engines): older ones lack the built-in WebSocket that live sync with char-sheet uses.
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 22 || (major === 22 && minor < 12)) console.warn(`[start] Node ${process.versions.node} is older than 22.12: live sync with char-sheet may be off. Please update Node.`);
 const db = openDb(config.dbPath);
 const repaired = repairSheetFeats(db);
 if (repaired) console.log(`[repair] re-read feats from the sheet text for ${repaired} character(s)`);
@@ -35,6 +38,6 @@ if (config.ssl) {
   server = http.createServer(app);
 }
 
-server.listen(config.port, '0.0.0.0', () => {
-  console.log(`${config.name} ${config.version} listening on ${config.ssl ? 'https' : 'http'} port ${config.port} (char-sheet: ${config.charsheetUrl})`);
+server.listen(config.port, config.host, () => {
+  console.log(`${config.name} ${config.version} listening on ${config.ssl ? 'https' : 'http'} ${config.host}:${config.port} (char-sheet: ${config.charsheetUrl})`);
 });

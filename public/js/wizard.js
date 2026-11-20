@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 14:06
+// Written by Irmak Hakman — 2026-11-20 15:58
 // Creation wizard (level 1, 2024 rules). Each step offers only what the earlier choices, the campaign settings and
 // the allowed books permit; the server checks the finished draft again on save.
 
@@ -48,11 +48,44 @@
   function stepClass() {
     if (!o.classes.length) return [el('p', null, 'No classes yet: the DM has to import a book (Books page) and allow it.')];
     return [el('div', { class: 'cc-pick' }, o.classes.map((c) => opt(same(c, d.class), () => {
-      if (!same(c, d.class)) { d.class = { name: c.name, source: c.source }; d.skills = []; d.expertise = []; d.spells = { cantrips: [], prepared: [] }; suggestScores(); }
+      if (!same(c, d.class)) { d.class = { name: c.name, source: c.source }; d.skills = []; d.expertise = []; d.spells = { cantrips: [], prepared: [] }; d.fightingStyle = null; d.weaponMastery = []; suggestScores(); }
       render();
     }, el('strong', null, c.name), el('small', null, `d${c.hd} · ${c.primary}`),
     el('small', { style: `color:var(${c.caster ? '--arc' : '--ash'})` }, c.caster ? 'Spellcaster' : 'No spells at level 1'),
-    c.source !== 'XPHB' ? el('small', null, c.source) : null)))];
+    c.source !== 'XPHB' ? el('small', null, c.source) : null))), ...classChoices()].filter(Boolean);
+  }
+
+  // What the chosen class asks for at level 1: a Fighting Style feat (Fighter) and Weapon Mastery weapons.
+  function classChoices() {
+    const c = cls();
+    if (!c) return [];
+    const out = [];
+    if (c.fightingStyle) {
+      const styles = (o.fightingStyles || []).filter((f) => c.fightingStyle.categories.includes(f.category));
+      const picked = styles.find((f) => same(f, d.fightingStyle));
+      out.push(el('div', { class: 'cc-field' }, el('strong', null, 'Fighting Style (choose one)'),
+        el('div', { class: 'wz-chips' }, styles.map((f) => el('button', {
+          type: 'button', 'aria-pressed': String(same(f, d.fightingStyle)),
+          onclick: () => { d.fightingStyle = { name: f.name, source: f.source }; render(); },
+        }, f.name))),
+        picked && picked.text ? el('p', { class: 'cc-muted cc-small', style: 'margin:0;white-space:pre-line' }, picked.text) : null));
+    }
+    if (c.mastery) {
+      d.weaponMastery = d.weaponMastery || [];
+      const names = d.weaponMastery.map((w) => w.name);
+      out.push(el('div', { class: 'cc-field' },
+        el('strong', null, `Weapon Mastery: choose ${c.mastery} kinds of weapon (${names.length} of ${c.mastery})`),
+        el('p', { class: 'cc-muted cc-small', style: 'margin:0' }, 'You can use the mastery property of these weapons. You can change them after a Long Rest (in char-sheet).'),
+        el('div', { class: 'wz-chips' }, (o.weapons || []).map((w) => el('button', {
+          type: 'button', 'aria-pressed': String(names.includes(w.name)),
+          onclick: () => {
+            const i = names.indexOf(w.name);
+            if (i >= 0) d.weaponMastery.splice(i, 1); else if (d.weaponMastery.length < c.mastery) d.weaponMastery.push({ name: w.name, source: w.source });
+            render();
+          },
+        }, `${w.name} (${w.mastery})`)))));
+    }
+    return out;
   }
 
   function stepBackground() {
@@ -285,7 +318,7 @@
     ];
     return [el('div', { class: 'wz-review' }, items.map(([k, v]) => el('div', null, el('span', null, k), el('strong', null, v)))),
       el('div', { class: 'cc-actions', style: 'align-items:center' },
-        el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: save }, 'Save in Character Creator'),
+        el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: (e) => window.CC.busy(e.currentTarget, save) }, 'Save in Character Creator'),
         el('span', { class: 'cc-muted cc-small' }, 'char-sheet does not change. Open the character’s View screen and press Send to char-sheet when you want it there.'))];
   }
 

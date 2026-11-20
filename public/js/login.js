@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:53
+// Written by Irmak Hakman — 2026-11-20 15:58
 // Sign-in page: campaign, Player or DM, character, password and char-sheet's captcha. A character with no password
 // goes to the "choose a password" form (char-sheet's first-password setup).
 
@@ -61,6 +61,7 @@
     }
     setType('character');
     if (new URLSearchParams(location.search).get('closed')) showMsg($('msg'), 'You were signed out: the admin has closed logins to that campaign.', 'err');
+    else if (new URLSearchParams(location.search).get('ended')) showMsg($('msg'), 'You were signed out: your char-sheet session ended (char-sheet was restarted or the session expired). Please sign in again.', 'err');
     await Promise.all([loadCharacters(), newCaptcha()]);
   }
 

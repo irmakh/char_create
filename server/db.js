@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:53
+// Written by Irmak Hakman — 2026-11-20 15:44
 // The app database (SQLite via better-sqlite3). Schema changes are numbered migrations: append a new entry to
 // MIGRATIONS, never edit one that has shipped. user_version records how far a database has been migrated.
 
@@ -151,8 +151,25 @@ export function openDb(file) {
   const db = new Database(file);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
+  if (file !== ':memory:') copyBeforeUpgrade(db, file);
   migrate(db);
   return db;
+}
+
+// Before a migration changes an existing database, a copy of it is kept next to it:
+// cc.db.before-v<version>-<date>. The newest KEEP_COPIES copies stay; older ones are removed.
+const KEEP_COPIES = 5;
+export function copyBeforeUpgrade(db, file, now = new Date()) {
+  const current = db.pragma('user_version', { simple: true });
+  if (current === 0 || current >= MIGRATIONS.length) return null;   // a new database, or nothing to migrate
+  db.pragma('wal_checkpoint(TRUNCATE)');                             // everything into the main file first
+  const stamp = now.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
+  const copy = `${file}.before-v${current}-${stamp}`;
+  fs.copyFileSync(file, copy);
+  const dir = path.dirname(file), base = path.basename(file) + '.before-v';
+  const old = fs.readdirSync(dir).filter((f) => f.startsWith(base)).sort((a, b) => fs.statSync(path.join(dir, b)).mtimeMs - fs.statSync(path.join(dir, a)).mtimeMs);
+  for (const f of old.slice(KEEP_COPIES)) fs.rmSync(path.join(dir, f), { force: true });
+  return copy;
 }
 
 export function migrate(db) {

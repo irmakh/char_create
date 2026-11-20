@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:53
+// Written by Irmak Hakman — 2026-11-20 16:06
 // char-sheet API client. cc talks to char-sheet server to server: char-sheet has no CORS, and its session tokens
 // stay on the cc server. Every call names the campaign with X-Campaign-Id and, when signed in, sends the token in
 // the header char-sheet expects for that role. API facts: context/charsheet_api_requests.md.
@@ -42,22 +42,25 @@ export function createCharsheetClient({ baseUrl, fetchImpl = globalThis.fetch })
   }
 
   const enc = encodeURIComponent;
+  const fwd = (ip) => (ip && /^[0-9a-fA-F.:]{2,64}$/.test(String(ip)) ? { 'X-Forwarded-For': String(ip) } : {});
   return {
     campaigns: () => call('GET', '/api/campaigns'),
     campaign: (id) => call('GET', `/api/campaigns/${enc(id)}`),
-    captcha: () => call('GET', '/api/auth/captcha'),
-    login: ({ campaignId, type, characterId, password, captchaId, captchaAnswer }) =>
+    // The sign-in calls name the person's own address (ip), so char-sheet's login lockout counts each person, not
+    // "cc" as one caller (char-sheet believes X-Forwarded-For with TRUST_PROXY=1, as in production).
+    captcha: ({ ip } = {}) => call('GET', '/api/auth/captcha', { headers: fwd(ip) }),
+    login: ({ campaignId, type, characterId, password, captchaId, captchaAnswer, ip }) =>
       call('POST', '/api/auth/login', {
-        campaignId,
+        campaignId, headers: fwd(ip),
         body: { type, characterId, password, captchaId, captchaAnswer, remember: false },
       }),
     // char-sheet's super-admin (its MASTER_PASSWORD): a session not tied to one campaign; its token works as the DM's
     // in every campaign. → { ok, role: 'admin', token, expiresAt }
-    adminLogin: ({ password, captchaId, captchaAnswer }) =>
-      call('POST', '/api/auth/admin-login', { body: { password, captchaId, captchaAnswer } }),
-    setupPassword: ({ campaignId, characterId, newPassword, setupTicket }) =>
+    adminLogin: ({ password, captchaId, captchaAnswer, ip }) =>
+      call('POST', '/api/auth/admin-login', { headers: fwd(ip), body: { password, captchaId, captchaAnswer } }),
+    setupPassword: ({ campaignId, characterId, newPassword, setupTicket, ip }) =>
       call('PUT', `/api/characters/${enc(characterId)}/password`, {
-        campaignId,
+        campaignId, headers: fwd(ip),
         body: { new_password: newPassword, setupTicket },
       }),
     logout: ({ campaignId, token, role }) => call('POST', '/api/auth/logout', { campaignId, token, role, body: { token } }),
@@ -93,32 +96,13 @@ export function createCharsheetClient({ baseUrl, fetchImpl = globalThis.fetch })
     // The character's pictures and files (char_media in char-sheet): [{ id, name, mimeType, dataUrl, isPortrait }].
     // dataUrl is a file path on char-sheet (/uploads/…), not the bytes.
     listMedia: (s, id) => call('GET', `/api/characters/${enc(id)}/media`, s),
-    addMedia: (s, id, { dataUrl, originalName, isPortrait }) =>
-      call('POST', `/api/characters/${enc(id)}/media`, { ...s, body: { dataUrl, originalName, isPortrait: !!isPortrait } }),
-    deleteMedia: (s, id, mid) => call('DELETE', `/api/characters/${enc(id)}/media/${enc(mid)}`, s),
-    setPortrait: (s, id, mid) => call('PUT', `/api/characters/${enc(id)}/media/${enc(mid)}/portrait`, s),
-    // The bytes of an uploaded file (char-sheet serves /uploads/ as static files). → { mime, data: Buffer } | null (gone)
-    async fetchFile(url) {
-      if (!/^\/uploads\//.test(String(url))) return null;
-      let res;
-      try { res = await fetchImpl(baseUrl + url, { signal: AbortSignal.timeout(TIMEOUT_MS) }); } catch (err) {
-        const e = new CharsheetError(502, { error: 'char-sheet could not be reached', code: 'CHARSHEET_DOWN' });
-        e.cause = err;
-        throw e;
-      }
-      if (res.status === 404) return null;   // char-sheet itself has lost the file
-      if (!res.ok) throw new CharsheetError(res.status, { error: `char-sheet answered ${res.status} for a picture` });
-      return { mime: (res.headers.get('content-type') || 'application/octet-stream').split(';')[0], data: Buffer.from(await res.arrayBuffer()) };
-    },
     // The whole char-sheet record of a character, for a complete backup: { name, data, media: [{ id, name, mimeType,
-    // isPortrait, file: { mime, data } | null }] }. Throws when any part cannot be read: a backup is all or nothing.
+    // isPortrait, dataUrl }] }. Pictures are listed (their char-sheet path, for showing them), never copied: cc keeps
+    // no picture files. Throws when any part cannot be read: a backup is all or nothing.
     async readRecord(s, id) {
       const got = await call('GET', `/api/characters/${enc(id)}`, s);
       const list = await call('GET', `/api/characters/${enc(id)}/media`, s);
-      const media = [];
-      for (const m of Array.isArray(list) ? list : []) {
-        media.push({ id: m.id, name: m.name || 'file', mimeType: m.mimeType || '', isPortrait: !!m.isPortrait, file: await this.fetchFile(m.dataUrl) });
-      }
+      const media = (Array.isArray(list) ? list : []).map((m) => ({ id: m.id, name: m.name || 'file', mimeType: m.mimeType || '', isPortrait: !!m.isPortrait, dataUrl: m.dataUrl || '' }));
       return { name: (got && got.name) || '', data: (got && got.data) || {}, media };
     },
     // The campaign's spell library (char-sheet "Import from books"): [{ id, name, source, level, … }].

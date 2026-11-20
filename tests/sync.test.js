@@ -1,7 +1,7 @@
-// Written by Irmak Hakman — 2026-11-20 14:23
+// Written by Irmak Hakman — 2026-11-20 15:58
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
-import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
+import { startFakeCharsheet, makeApp, signIn, importBook } from './helpers.js';
 import { fakeFivee } from './fivee.js';
 
 let cs;
@@ -21,7 +21,7 @@ const sheet = () => cs.state.characters.find((c) => c.id === 'ch1').data;
 async function setup() {
   const { app, db } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
   const dm = await signIn(request, app);
-  await request(app).post('/api/books/XPHB/import').set('Cookie', dm);
+  await importBook(request, app);
   await request(app).put('/api/characters/ch1/build').set('Cookie', dm).send({ draft });
   await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
   return { app, db, dm };
@@ -33,7 +33,7 @@ describe('sync from char-sheet before anything', () => {
     const { app, dm } = await setup();
     const c = await card(app, dm);
     expect(c.status).toBe('synced');
-    expect(c.sync).toEqual({ pulled: [], needsConfirm: false, conflict: false });
+    expect(c.sync).toEqual({ pulled: [], needsConfirm: false, conflict: false, blocked: false });
   });
 
   it('a change made in char-sheet is pulled in when the list loads (after sign-in) and shown', async () => {

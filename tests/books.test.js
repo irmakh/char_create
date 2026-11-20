@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 17:40
+// Written by Irmak Hakman — 2026-11-20 15:58
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
@@ -46,7 +46,7 @@ describe('book import', () => {
   it('imports a book: its own entities only, copies resolved, class features kept apart by level', async () => {
     const fivee = fakeFivee();
     const { app, db } = makeApp({ charsheetUrl: cs.url, fivee });
-    const cookie = await signIn(request, app);
+    const cookie = await signIn(request, app, { type: 'admin', password: 'adminpw' });
     const res = await request(app).post('/api/books/XPHB/import').set('Cookie', cookie);
     expect(res.status).toBe(200);
     const rows = db.prepare('SELECT type, key FROM entities WHERE source = ? ORDER BY type, key').all('XPHB');
@@ -69,24 +69,34 @@ describe('book import', () => {
 
   it('refuses books that are not 2024 or are Universes Beyond', async () => {
     const { app } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
-    const cookie = await signIn(request, app);
+    const cookie = await signIn(request, app, { type: 'admin', password: 'adminpw' });
     expect((await request(app).post('/api/books/PHB/import').set('Cookie', cookie)).status).toBe(404);
     expect((await request(app).post('/api/books/XO/import').set('Cookie', cookie)).status).toBe(404);
   });
 
   it('re-import replaces, remove deletes the book and its entities', async () => {
     const { app, db } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
-    const cookie = await signIn(request, app);
+    const cookie = await signIn(request, app, { type: 'admin', password: 'adminpw' });
     await request(app).post('/api/books/XPHB/import').set('Cookie', cookie);
     const n = db.prepare('SELECT COUNT(*) n FROM entities').get().n;
     await request(app).post('/api/books/XPHB/import').set('Cookie', cookie);
     expect(db.prepare('SELECT COUNT(*) n FROM entities').get().n).toBe(n);
+    // A campaign that allowed only this book keeps valid settings after it is deleted.
+    const dm = await signIn(request, app);
+    expect((await request(app).put('/api/settings').set('Cookie', dm).send({ hpMethod: 'average', abilityMethods: { standardArray: true, pointBuy: true, rolled: false }, multiclass: true, feats: true, allowedBooks: ['XPHB'] })).status).toBe(200);
     await request(app).delete('/api/books/XPHB').set('Cookie', cookie);
+    expect((await request(app).get('/api/settings').set('Cookie', dm)).body.settings.allowedBooks).toEqual([]);
+    expect((await request(app).put('/api/settings').set('Cookie', dm).send({ hpMethod: 'roll', abilityMethods: { standardArray: true, pointBuy: true, rolled: false }, multiclass: true, feats: true, allowedBooks: [] })).status).toBe(200);
     expect(db.prepare('SELECT COUNT(*) n FROM entities').get().n).toBe(0);
   });
 
   it('books are the DM’s: players can neither import nor list them', async () => {
     const { app } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
+    // Books are shared by every campaign: a DM may look, only the admin imports or deletes.
+    const dm = await signIn(request, app);
+    expect((await request(app).post('/api/books/XPHB/import').set('Cookie', dm)).status).toBe(403);
+    expect((await request(app).delete('/api/books/XPHB').set('Cookie', dm)).status).toBe(403);
+    expect((await request(app).get('/api/books').set('Cookie', dm)).status).toBe(200);
     const cookie = await signIn(request, app, { type: 'character', characterId: 'ch1', password: 'pw1' });
     expect((await request(app).post('/api/books/XPHB/import').set('Cookie', cookie)).status).toBe(403);
     expect((await request(app).get('/api/books').set('Cookie', cookie)).status).toBe(403);
@@ -95,7 +105,7 @@ describe('book import', () => {
 
   it('shows the available list with import state', async () => {
     const { app } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
-    const cookie = await signIn(request, app);
+    const cookie = await signIn(request, app, { type: 'admin', password: 'adminpw' });
     await request(app).post('/api/books/XPHB/import').set('Cookie', cookie);
     const res = await request(app).get('/api/books/available').set('Cookie', cookie);
     expect(res.body.books.map((b) => [b.code, b.imported])).toEqual([['XPHB', true], ['NA', false], ['NSB', false]]);

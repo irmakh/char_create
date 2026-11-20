@@ -1,7 +1,7 @@
-// Written by Irmak Hakman — 2026-11-19 18:05
+// Written by Irmak Hakman — 2026-11-20 15:58
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
-import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
+import { startFakeCharsheet, makeApp, signIn, importBook } from './helpers.js';
 import { fakeFivee } from './fivee.js';
 
 let cs;
@@ -14,7 +14,7 @@ describe('campaign settings', () => {
   it('starts with the defaults: average HP, all imported books', async () => {
     const { app } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
     const cookie = await signIn(request, app);
-    await request(app).post('/api/books/XPHB/import').set('Cookie', cookie);
+    await importBook(request, app);
     const res = await request(app).get('/api/settings').set('Cookie', cookie);
     expect(res.body.settings.hpMethod).toBe('average');
     expect(res.body.settings.allowedBooks).toBeNull();
@@ -24,7 +24,7 @@ describe('campaign settings', () => {
   it('lets the DM save them and players read them', async () => {
     const { app } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
     const dm = await signIn(request, app);
-    await request(app).post('/api/books/XPHB/import').set('Cookie', dm);
+    await importBook(request, app);
     const put = await request(app).put('/api/settings').set('Cookie', dm).send(valid);
     expect(put.status).toBe(200);
     const player = await signIn(request, app, { type: 'character', characterId: 'ch1', password: 'pw1' });

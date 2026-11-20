@@ -1,7 +1,7 @@
-// Written by Irmak Hakman — 2026-11-20 02:57
+// Written by Irmak Hakman — 2026-11-20 15:58
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
-import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
+import { startFakeCharsheet, makeApp, signIn, importBook } from './helpers.js';
 import { fakeFivee } from './fivee.js';
 import { maxSpellLevel, meetsRequirement } from '../server/lib/rules/levelup.js';
 
@@ -20,7 +20,7 @@ const W = { name: 'Wizard', source: 'XPHB' };
 async function setup(settings) {
   const { app, db } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
   const dm = await signIn(request, app);
-  await request(app).post('/api/books/XPHB/import').set('Cookie', dm);
+  await importBook(request, app);
   if (settings) await request(app).put('/api/settings').set('Cookie', dm).send({ hpMethod: 'average', abilityMethods: { standardArray: true, pointBuy: true, rolled: false }, multiclass: true, feats: true, allowedBooks: null, ...settings });
   const b = await request(app).put('/api/characters/ch1/build').set('Cookie', dm).send({ draft });
   if (b.status !== 200) throw new Error(JSON.stringify(b.body));
@@ -109,7 +109,7 @@ describe('level up', () => {
     expect(three.body.character.derived.features).toContain('Wizard 3: Evocation Savant');
     const o4 = (await opts()).body.options.find((x) => x.name === 'Wizard');
     expect(o4.asi).toBe(true);
-    expect(o4.featOptions.map((f) => f.name)).toEqual(['Grappler', 'Keen Mind', 'Skill Expert', 'Skilled']);
+    expect(o4.featOptions.map((f) => f.name)).toEqual(['Alert', 'Grappler', 'Keen Mind', 'Resilient', 'Skill Expert', 'Skilled', 'Tough']);
     expect((await up({ class: W, asi: { mode: 'asi', increases: { int: 3 } } })).status).toBe(400);
     const four = await up({ class: W, asi: { mode: 'asi', increases: { int: 2 } } });
     expect(four.body.character.abilities.scores.int).toBe(19);
@@ -121,7 +121,7 @@ describe('level up', () => {
     await request(app).post('/api/homebrew').set('Cookie', dm).send({ kind: 'feat', name: 'Night Eyes', category: 'G', benefits: 'See in the dark.', shown: true });
     await up({ class: W }); await up({ class: W, subclass: { name: 'Evoker', source: 'XPHB' } });
     const o4 = (await opts()).body.options.find((x) => x.name === 'Wizard');
-    expect(o4.featOptions.map((f) => [f.name, f.homemade])).toEqual([['Grappler', false], ['Keen Mind', false], ['Skill Expert', false], ['Skilled', false], ['Night Eyes', true]]);
+    expect(o4.featOptions.map((f) => [f.name, f.homemade])).toEqual([['Alert', false], ['Grappler', false], ['Keen Mind', false], ['Resilient', false], ['Skill Expert', false], ['Skilled', false], ['Tough', false], ['Night Eyes', true]]);
     expect(o4.featOptions.find((f) => f.name === 'Night Eyes').text).toBe('See in the dark.');   // descriptions shown while choosing
     expect(o4.featOptions.find((f) => f.name === 'Keen Mind').text).toMatch(/^Lore Knowledge\. Choose one/);
     const ok = await up({ class: W, asi: { mode: 'feat', feat: { name: 'Night Eyes', source: 'Homemade' } } });
@@ -150,8 +150,13 @@ describe('level up', () => {
 
   it('multiclasses when allowed, and hides it when the campaign turns it off', async () => {
     const { up } = await setup();
-    const res = await up({ class: { name: 'Fighter', source: 'XPHB' } });
+    const res = await up({ class: { name: 'Fighter', source: 'XPHB' }, fightingStyle: { name: 'Archery', source: 'XPHB' }, mastery: [{ name: 'Longsword', source: 'XPHB' }, { name: 'Handaxe', source: 'XPHB' }, { name: 'Club', source: 'XPHB' }] });
     expect(res.body.character.classes.map((c) => [c.name, c.level])).toEqual([['Wizard', 1], ['Fighter', 1]]);
+    // Multiclassing into Fighter: its armor and weapon training, its Fighting Style and Weapon Mastery.
+    expect(res.body.character.derived.armor).toEqual(expect.arrayContaining(['light', 'medium', 'shield']));
+    expect(res.body.character.derived.weapons).toEqual(expect.arrayContaining(['martial']));
+    expect(res.body.character.feats.at(-1)).toMatchObject({ name: 'Archery', from: 'Fighter 1: Fighting Style' });
+    expect(res.body.character.weaponMastery.map((w) => [w.name, w.mastery])).toEqual([['Longsword', 'Sap'], ['Handaxe', 'Vex'], ['Club', 'Slow']]);
     expect(res.body.character.derived.hpMax).toBe(8 + 6 + 2);
     const off = await setup({ multiclass: false });
     expect((await off.opts()).body.paths.map((p) => p.name)).toEqual(['Wizard']);

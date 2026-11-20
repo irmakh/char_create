@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:53
+// Written by Irmak Hakman — 2026-11-20 16:06
 // Builds the Express app. Kept separate from server.js so tests can create an app with an in-memory database and
 // fake char-sheet / 5etools clients.
 
@@ -16,7 +16,7 @@ import { rulesRoutes } from './routes/rules.js';
 import { buildRoutes } from './routes/build.js';
 import { createFiveeSource } from './lib/fivee/source.js';
 import { createLiveHub } from './lib/live.js';
-import { requireSignIn, closedOut } from './lib/sessions.js';
+import { requireSignIn, closedOut, clearSessionCookie } from './lib/sessions.js';
 import { createAccess } from './lib/access.js';
 
 export function createApp({ db, config, charsheet, sessions, fivee, live }) {
@@ -24,10 +24,14 @@ export function createApp({ db, config, charsheet, sessions, fivee, live }) {
   fivee = fivee || createFiveeSource({ dataUrl: config.fiveeDataUrl });
   sessions = sessions || createSessionStore(db);
   // Live sync with char-sheet (lib/live.js); server.js starts it. Tests pass their own hub or use this one unstarted.
-  live = live || createLiveHub({ db, charsheetUrl: config.charsheetUrl });
+  // isClosed: a closed campaign's sessions (everyone but the admin) are never used for the live link.
+  live = live || createLiveHub({ db, charsheetUrl: config.charsheetUrl, isClosed: (id) => access.isClosed(id) });
 
   const app = express();
   app.disable('x-powered-by');
+  // Behind Caddy on the same machine: req.ip is the person's address (Caddy's X-Forwarded-For). Only a proxy on this
+  // machine is believed, so nobody can claim an address by sending the header themselves.
+  app.set('trust proxy', 'loopback');
   app.set('db', db);
   app.set('config', config);
   app.set('live', live);
@@ -56,7 +60,7 @@ export function createApp({ db, config, charsheet, sessions, fivee, live }) {
   app.use('/api/auth', authRoutes({ charsheet, sessions, access, live }));
   // Open cc pages listen here for changes char-sheet announced (server-sent events).
   app.get('/api/live', requireSignIn, (req, res) => live.addBrowser(req, res));
-  app.use('/api/characters', characterRoutes({ charsheet, db, live }));
+  app.use('/api/characters', characterRoutes({ charsheet, db, live, charsheetPublicUrl: config.charsheetPublicUrl }));
   app.use('/api/books', bookRoutes({ db, fivee }));
   app.use('/api/settings', settingsRoutes({ db }));
   app.use('/api/homebrew', homebrewRoutes({ db }));
@@ -71,6 +75,14 @@ export function createApp({ db, config, charsheet, sessions, fivee, live }) {
   // Last: errors become a JSON message, never a stack trace. char-sheet errors keep their status and code.
   app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
     const status = err.status || 500;
+    // char-sheet no longer knows the session cc holds for this person (char-sheet restarted, or the session expired):
+    // sign them out of cc too, with a message, instead of failing every action until they sign out by hand.
+    const isCharsheet = err.name === 'CharsheetError' || err.constructor?.name === 'CharsheetError';
+    if (isCharsheet && status === 401 && req.session && !req.path.startsWith('/api/auth/')) {
+      sessions.destroy(req.session.id);
+      clearSessionCookie(res);
+      return res.status(401).json({ error: 'Your char-sheet session has ended (char-sheet was restarted or the session expired). Please sign in again.', code: 'SESSION_ENDED' });
+    }
     if (err.code === 'BACKUP_FAILED') {
       console.warn(`backup refused a change: ${err.message}`);
     } else if (err.name === 'CharsheetError' || err.constructor?.name === 'CharsheetError') {
@@ -78,9 +90,10 @@ export function createApp({ db, config, charsheet, sessions, fivee, live }) {
     } else if (status >= 500) {
       console.error(err);
     }
+    // Codes only for errors meant for people (not a database's or Node's internal codes).
     res.status(status).json({
       error: err.expose ? err.message : 'Something went wrong',
-      ...(err.code && typeof err.code === 'string' ? { code: err.code } : {}),
+      ...(err.expose && err.code && typeof err.code === 'string' ? { code: err.code } : {}),
     });
   });
   return app;

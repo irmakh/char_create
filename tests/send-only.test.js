@@ -1,10 +1,10 @@
-// Written by Irmak Hakman — 2026-11-20 14:35
+// Written by Irmak Hakman — 2026-11-20 15:58
 // char-sheet changes only with the Send to char-sheet button: building, levelling up, restoring and importing change
 // cc's copy alone. Each character records when it was last sent and last downloaded. The character screen reads the
 // whole character (now, or a version) without changing anything.
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
-import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
+import { startFakeCharsheet, makeApp, signIn, importBook } from './helpers.js';
 import { fakeFivee } from './fivee.js';
 import { makeSame } from '../server/lib/rules/sheet.js';
 
@@ -32,7 +32,7 @@ const W = { name: 'Wizard', source: 'XPHB' };
 async function setup() {
   const { app, db } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
   const dm = await signIn(request, app);
-  await request(app).post('/api/books/XPHB/import').set('Cookie', dm);
+  await importBook(request, app);
   return { app, db, dm };
 }
 const card = async (app, dm) => (await request(app).get('/api/characters').set('Cookie', dm)).body.find((c) => c.charsheetId === 'ch1');
@@ -86,9 +86,12 @@ describe('send only with the button', () => {
     expect(pv.body.changes.join(' ')).not.toMatch(/Current HP/);
     await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
     expect(ch.data).toMatchObject({ hpmax: '20', hpcur: '9' });
-    // A value char-sheet changed that cc does not take on its own still counts: shown as Different, not In sync.
+    // A skill number changed in char-sheet is taken as a bonus: still the same on both sides.
     ch.data = { ...ch.data, 'sk-0': '+9' };
-    db.prepare("UPDATE characters SET synced_sheet_hash = 'x'").run();
+    expect((await card(app, dm)).status).toBe('synced');
+    expect(JSON.parse(db.prepare("SELECT data_json FROM characters WHERE charsheet_id = 'ch1'").get().data_json).bonuses).toMatchObject({ 'sk-0': 8 });   // Acrobatics: +9 on the sheet, +1 from DEX 13
+    // A value cc does not take on its own still counts: char-sheet's "+2" in its number field is shown as Different.
+    ch.data = { ...ch.data, profbonus: '+2' };
     expect((await card(app, dm)).status).toBe('different');
   });
 
@@ -142,16 +145,18 @@ describe('the character screen', () => {
     const v = (await request(app).get('/api/characters/ch1/view').set('Cookie', dm)).body;
     expect(v).toMatchObject({ name: 'Arwil', status: 'changed', sheet: { gp: '7', notes: 'hello' }, sentAt: null });
     expect(v.character.classes[0].name).toBe('Wizard');
+    // Pictures are shown straight from char-sheet's files; cc serves none itself.
     expect(v.pictures.map((p) => [p.name, p.isPortrait, p.url])).toEqual([
-      ['portrait.png', true, '/api/characters/ch1/pictures/p1'], ['page.html', false, '/api/characters/ch1/pictures/x1']]);
-    const img = await request(app).get(v.pictures[0].url).set('Cookie', dm);
-    expect(img.status).toBe(200);
-    expect(img.headers['content-type']).toMatch(/^image\/png/);
-    expect(img.headers['x-content-type-options']).toBe('nosniff');
-    // A file that is not a picture is never served as a page on cc's site.
-    const html = await request(app).get(v.pictures[1].url).set('Cookie', dm);
-    expect(html.headers['content-type']).toMatch(/^application\/octet-stream/);
-    expect(html.headers['content-disposition']).toBe('attachment');
+      ['portrait.png', true, `${cs.url}/uploads/c1/characters/p1`], ['page.html', false, `${cs.url}/uploads/c1/characters/x1`]]);
+    expect((await request(app).get('/api/characters/ch1/pictures/p1').set('Cookie', dm)).status).toBe(404);
+  });
+
+  it('only char-sheet upload paths become picture links', async () => {
+    const { app, dm } = await setup();
+    cs.state.media.ch1 = [{ id: 'z', name: 'odd', mimeType: 'image/png', dataUrl: 'javascript:alert(1)', isPortrait: false },
+      { id: 'y', name: 'up', mimeType: 'image/png', dataUrl: '/uploads/../server.js', isPortrait: false }];
+    const v = (await request(app).get('/api/characters/ch1/view').set('Cookie', dm)).body;
+    expect(v.pictures.map((p) => p.url)).toEqual([null, null]);
   });
 
   it('lists what changed and is not on char-sheet yet, value by value, and what Send would write', async () => {
@@ -175,9 +180,7 @@ describe('the character screen', () => {
     const v = (await request(app).post('/api/characters/ch1/versions').set('Cookie', dm)).body;
     const player = await signIn(request, app, { type: 'character', characterId: 'ch1', password: 'pw1' });
     expect((await request(app).get('/api/characters/ch1/view').set('Cookie', player)).status).toBe(200);
-    expect((await request(app).get('/api/characters/ch1/pictures/p1').set('Cookie', player)).status).toBe(200);
     expect((await request(app).get('/api/characters/ch3/view').set('Cookie', player)).status).toBe(403);
-    expect((await request(app).get('/api/characters/ch3/pictures/p1').set('Cookie', player)).status).toBe(403);
-    expect((await request(app).get(`/api/characters/ch1/versions/${v.id}/pictures/0`).set('Cookie', player)).status).toBe(403);
+    expect((await request(app).get(`/api/characters/ch1/versions/${v.id}`).set('Cookie', player)).status).toBe(403);
   });
 });

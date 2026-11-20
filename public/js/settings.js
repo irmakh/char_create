@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 18:10
+// Written by Irmak Hakman — 2026-11-20 15:58
 // Campaign settings page (DM): HP method, ability score methods, multiclassing, feats, allowed books.
 
 (function () {
@@ -48,11 +48,13 @@
       const [cur, list] = await Promise.all([api('GET', '/api/settings'), api('GET', '/api/books')]);
       s = cur.settings;
       books = list;
+      // A book removed since these settings were saved is dropped, so Save works without touching the book list.
+      if (Array.isArray(s.allowedBooks)) s.allowedBooks = s.allowedBooks.filter((c) => books.some((b) => b.code === c));
       render();
     } catch (err) {
       showMsg($('msg'), err.message, 'err');
     }
-    $('save').addEventListener('click', async () => {
+    $('save').addEventListener('click', () => window.CC.busy($('save'), async () => {
       try {
         const out = await api('PUT', '/api/settings', s);
         s = out.settings;
@@ -61,6 +63,6 @@
       } catch (err) {
         showMsg($('msg'), err.message, 'err');
       }
-    });
+    }));
   });
 })();

@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 14:06
+// Written by Irmak Hakman — 2026-11-20 16:16
 // Level up page: which class gains the level, hit points by the campaign rule, subclass, Ability Score Improvement
 // or a feat (book or homemade), and new spells. The server checks and applies it.
 
@@ -11,6 +11,8 @@
   let data = null;
   let choice = { class: null, hpMethod: 'average', subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] }, mcSkills: [], featSkills: [], expertise: [] };
   const spellCache = {};
+  const spellLoading = {};   // requests in flight, so a redraw does not ask again
+  const spellError = {};     // why a list could not be loaded
   const pickers = {};  // one spell picker per class (reused across redraws)
   let featUi = null;   // the chosen feat's tool / spell choices (featpicks.js)
   const same = (a, b) => a && b && a.name === b.name && a.source === b.source;
@@ -18,6 +20,18 @@
   const opt = (pressed, onclick, ...kids) => el('button', { type: 'button', class: 'cc-opt', 'aria-pressed': String(!!pressed), onclick }, ...kids);
 
   function current() { return data.options.find((o) => same(o, choice.class)); }
+
+  // A class's spell list up to a level, loaded once; null while it loads (render() runs again when it arrives).
+  function spellList(listClass, maxLevel) {
+    const key = `${listClass}|${maxLevel}`;
+    if (spellCache[key]) return spellCache[key];
+    if (!spellLoading[key] && !spellError[key]) {
+      spellLoading[key] = api('GET', `/api/build/spells?class=${encodeURIComponent(listClass)}&maxLevel=${maxLevel}`)
+        .then((l) => { spellCache[key] = l; }).catch((err) => { spellError[key] = err.message; })
+        .finally(() => { delete spellLoading[key]; render(); });
+    }
+    return null;
+  }
 
   function render() {
     const ch = data.character;
@@ -29,7 +43,7 @@
 
     parts.push(panel('1. Which class gains the level?',
       el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(calc(240px*var(--fs,1)),1fr))' }, data.paths.map((p) => {
-        const b = opt(same(p, choice.class), () => { if (!p.ok) return; choice = { ...choice, class: { name: p.name, source: p.source }, subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] }, mcSkills: [], featSkills: [], expertise: [] }; for (const k in pickers) delete pickers[k]; render(); },
+        const b = opt(same(p, choice.class), () => { if (!p.ok) return; choice = { ...choice, class: { name: p.name, source: p.source }, subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] }, mcSkills: [], featSkills: [], expertise: [], fightingStyle: null, mastery: [], swap: {} }; for (const k in pickers) delete pickers[k]; render(); },
           el('strong', null, p.multiclass ? `${p.name} 1 (multiclass)` : `${p.name} ${p.newClassLevel}`),
           el('small', null, p.ok ? (p.multiclass ? 'Take level 1 of a new class.' : 'Keep going in your class.') : p.why));
         if (!p.ok) b.disabled = true;
@@ -127,6 +141,54 @@
       if (skillRows.length) parts.push(panel('Skills', ...skillRows));
       else { choice.mcSkills = []; choice.featSkills = []; choice.expertise = []; }
 
+      // Fighting Style feat (Fighter 1, Paladin and Ranger 2).
+      if (o.fightingStyle) {
+        const picked = o.fightingStyle.options.find((f) => same(f, choice.fightingStyle));
+        parts.push(panel('Fighting Style (choose one)',
+          el('div', { class: 'lu-chips' }, o.fightingStyle.options.map((f) => el('button', {
+            type: 'button', 'aria-pressed': String(same(f, choice.fightingStyle)),
+            onclick: () => { choice.fightingStyle = { name: f.name, source: f.source }; render(); },
+          }, f.name))),
+          picked && picked.text ? el('p', { class: 'cc-muted cc-small', style: 'margin:0;white-space:pre-line' }, picked.text) : null));
+      } else choice.fightingStyle = null;
+
+      // Weapon Mastery: the new kinds of weapons this level gives.
+      if (o.mastery) {
+        choice.mastery = (choice.mastery || []).filter((m) => o.mastery.options.some((w) => same(w, m)));
+        const names = choice.mastery.map((m) => m.name);
+        parts.push(panel(`Weapon Mastery: choose ${o.mastery.count} more kind${o.mastery.count === 1 ? '' : 's'} of weapon (${names.length} of ${o.mastery.count})`,
+          el('div', { class: 'lu-chips' }, o.mastery.options.map((w) => el('button', {
+            type: 'button', 'aria-pressed': String(names.includes(w.name)),
+            onclick: () => {
+              const i = names.indexOf(w.name);
+              if (i >= 0) choice.mastery.splice(i, 1); else if (choice.mastery.length < o.mastery.count) choice.mastery.push({ name: w.name, source: w.source });
+              render();
+            },
+          }, `${w.name} (${w.mastery})`)))));
+      } else choice.mastery = [];
+
+      // Replacing one cantrip and one spell (optional, 2024: when you gain a level in the class).
+      if (o.swap) {
+        choice.swap = choice.swap || {};
+        const list = spellList(o.swap.listClass, o.swap.maxLevel);
+        const own = new Set([...(ch.spells.cantrips || []), ...(ch.spells.prepared || []), ...(ch.spells.known || []), ...(ch.spells.granted || [])].map((x) => x.name));
+        const row = (kind, label, mine, test) => {
+          const cur = choice.swap[kind] || {};
+          const outSel = el('select', { 'aria-label': `${label} to give up` }, el('option', { value: '' }, `Keep all my ${label}s`),
+            ...mine.map((x) => el('option', { value: x.name, selected: cur.out === x.name ? true : null }, x.name)));
+          outSel.addEventListener('change', () => { choice.swap[kind] = outSel.value ? { out: outSel.value, in: null } : null; render(); });
+          const candidates = (list || []).filter((x) => test(x.level) && !own.has(x.name));
+          const inSel = el('select', { 'aria-label': `New ${label}`, disabled: cur.out ? null : true }, el('option', { value: '' }, list ? `Choose the new ${label}` : 'Loading…'),
+            ...candidates.map((x) => el('option', { value: `${x.name}|${x.source}`, selected: cur.in && cur.in.name === x.name && cur.in.source === x.source ? true : null }, `${x.name}${x.level ? ` (level ${x.level})` : ''}`)));
+          inSel.addEventListener('change', () => { const [name, source] = inSel.value.split('|'); choice.swap[kind] = { out: cur.out, in: inSel.value ? { name, source } : null }; });
+          return mine.length ? el('div', { class: 'cc-form-grid' }, el('label', { class: 'cc-field' }, `Replace a ${label}`, outSel), el('label', { class: 'cc-field' }, 'with', inSel)) : null;
+        };
+        parts.push(panel('Replace a spell (optional)',
+          el('p', { class: 'cc-muted cc-small', style: 'margin:0' }, `When you gain a level you can swap one cantrip and one spell for others from the ${o.swap.listClass} list.`),
+          row('cantrip', 'cantrip', o.swap.cantrips, (l) => l === 0),
+          row('spell', 'spell', o.swap.spells, (l) => l >= 1 && l <= o.swap.maxLevel)));
+      } else choice.swap = {};
+
       if (o.asi || o.boon) {
         const featMode = o.boon || choice.asi.mode === 'feat';
         const items = [];
@@ -197,8 +259,19 @@
         const list = spellCache[cacheKey];
         const title = sp.fromSubclass ? `New spells (${sp.fromSubclass}: ${sp.listClass} list)` : 'New spells';
         if (!list) {
-          api('GET', `/api/build/spells?class=${encodeURIComponent(sp.listClass)}&maxLevel=${sp.maxLevel}`).then((l) => { spellCache[cacheKey] = l; render(); });
-          parts.push(panel(title, el('p', { class: 'cc-muted' }, 'Loading spells…')));
+          // Loaded once (not again on every redraw); a failure shows its reason and a Try again button.
+          if (spellError[cacheKey]) {
+            parts.push(panel(title, el('p', { class: 'cc-msg err', style: 'margin:0' }, `The spell list could not be loaded: ${spellError[cacheKey]}`),
+              el('button', { type: 'button', class: 'lt-btn', onclick: () => { delete spellError[cacheKey]; render(); } }, 'Try again')));
+          } else {
+            if (!spellLoading[cacheKey]) {
+              spellLoading[cacheKey] = api('GET', `/api/build/spells?class=${encodeURIComponent(sp.listClass)}&maxLevel=${sp.maxLevel}`)
+                .then((l) => { spellCache[cacheKey] = l; })
+                .catch((err) => { spellError[cacheKey] = err.message; })
+                .finally(() => { delete spellLoading[cacheKey]; render(); });
+            }
+            parts.push(panel(title, el('p', { class: 'cc-muted' }, 'Loading spells…')));
+          }
         } else {
           // The picker keeps its own DOM (search focus, open details), so it is made once per spell setup and reused.
           const pkKey = `${o.name}|${cacheKey}|${sp.cantrips}|${sp.prepared}`;
@@ -225,11 +298,18 @@
     $('body').replaceChildren(...parts.filter(Boolean));
   }
 
-  async function apply() {
+  let applying = false;
+  async function apply(e) {
+    // One level up per tap: the button is off while it works, and the server refuses a level it no longer sees.
+    if (applying) return;
+    applying = true;
+    const btn = e && e.currentTarget;
+    if (btn) btn.disabled = true;
+    const from = data.character.derived.level;
     showMsg($('msg'), 'Working out the changes…');
     try {
       // First the preview (nothing saved), shown in a separate window; only "Confirm" applies it.
-      const pv = await api('POST', `/api/characters/${encodeURIComponent(id)}/levelup`, { ...choice, preview: true });
+      const pv = await api('POST', `/api/characters/${encodeURIComponent(id)}/levelup`, { ...choice, preview: true, from });
       showMsg($('msg'), '');
       const ok = await window.CC.confirmChanges({
         title: `Level up ${data.character.name}?`,
@@ -238,13 +318,17 @@
           { heading: 'char-sheet', note: 'Not changed. Send to char-sheet on the character’s View screen adds the level up there when you want it.' }],
         confirmText: 'Confirm level up',
       });
-      if (!ok) { showMsg($('msg'), 'Level up cancelled. Nothing was changed.', ''); return; }
+      if (!ok) { showMsg($('msg'), 'Level up cancelled. Nothing was changed.', ''); applying = false; if (btn && btn.isConnected) btn.disabled = false; return; }
       showMsg($('msg'), 'Applying…');
-      const out = await api('POST', `/api/characters/${encodeURIComponent(id)}/levelup`, choice);
+      const out = await api('POST', `/api/characters/${encodeURIComponent(id)}/levelup`, { ...choice, from });
+      applying = false;
       location.href = `/?saved=${encodeURIComponent(`${out.character.name} is now level ${out.character.derived.level}${out.rolled ? ` (rolled ${out.rolled}, +${out.gain} HP)` : ''} in Character Creator. Not sent to char-sheet yet: open View to send it.`)}`;
+      return;
     } catch (err) {
       showMsg($('msg'), err.message, 'err');
     }
+    applying = false;
+    if (btn && btn.isConnected) btn.disabled = false;
   }
 
   // ── A character downloaded from char-sheet: confirm what was matched, once ──
@@ -336,7 +420,7 @@
         panel('Classes', ...rows),
         panel('Ability scores and hit points', abil, el('label', { class: 'cc-field', style: 'max-width:200px' }, 'Max HP', hp)),
         panel('What the sheet says, and what it matched', table([...sheetRows, ...featRows, ...spellRows]),
-          el('p', { class: 'cc-muted cc-small', style: 'margin:0' }, 'Nothing on the char-sheet sheet changes here. Later sends only add what a level up brings (level, HP gained, new feats, features and spells) on top of what the sheet has.')),
+          el('p', { class: 'cc-muted cc-small', style: 'margin:0' }, 'Nothing on the char-sheet sheet changes here. Send to char-sheet (on the character’s View screen) later makes the sheet the same as Character Creator; char-sheet’s own things (current HP, items, coins, notes, pictures) stay.')),
         missing.length ? panel('Not in the imported books',
           el('p', { style: 'margin:0' }, 'Tick the ones to add to Homemade as hidden drafts (you fill in their details on the Homemade page). Unticked ones are not added; they stay on the sheet as they are.'),
           ...missingRows) : null,
@@ -375,7 +459,7 @@
     }
     if (data.maxed) { showMsg($('msg'), 'This character is level 20.', ''); return; }
     if (data.sync && data.sync.pulled.length) showMsg($('msg'), `Synced from char-sheet first: ${data.sync.pulled.join(', ')}.`, 'ok');
-    else if (data.sync && data.sync.conflict) showMsg($('msg'), 'char-sheet changed since the last sync and this character has changes not sent yet: nothing was overwritten. Sending adds only the changes made here on top of the current sheet.', '');
+    else if (data.sync && data.sync.conflict) showMsg($('msg'), 'char-sheet changed since the last sync and this character has changes not sent yet: nothing was overwritten. Send to char-sheet writes Character Creator’s values (you see every change first).', '');
     const own = data.paths.find((p) => !p.multiclass && p.ok);
     if (own) choice.class = { name: own.name, source: own.source };
     render();

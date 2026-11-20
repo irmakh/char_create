@@ -17,12 +17,15 @@ browser ──HTTP──▶ cc server (Node 22, Express 4, better-sqlite3) ─�
 ## Layout
 
 ```
-server.js              entry: .env, database, listen
+server.js              entry: .env, database, listen (HOST, PORT)
 server/app.js          Express app (routes, static files, errors); tests build it with an in-memory DB
-server/config.js       args/app.yaml (name, version, port) + env (CHARSHEET_URL, CC_DB_PATH)
-server/db.js           SQLite open + numbered migrations
-server/lib/charsheet.js   char-sheet API client (captcha, login, campaigns, characters)
-server/lib/sessions.js    cc sessions: random id in an HttpOnly cookie → user + char-sheet token
+server/config.js       args/app.yaml (name, version, port) + env (CHARSHEET_URL, CHARSHEET_PUBLIC_URL, HOST, CC_DB_PATH)
+server/db.js           SQLite open + numbered migrations (a copy of the file before any upgrade, last five kept)
+server/lib/charsheet.js   char-sheet API client (sign-in with the person's address, campaigns, characters, media list)
+server/lib/sessions.js    cc sessions: random id in an HttpOnly cookie → user + char-sheet token; closed campaigns
+server/lib/access.js      campaign logins open or closed (the admin)
+server/lib/live.js        websocket to char-sheet per campaign; server-sent events to open cc pages
+server/lib/versions.js    complete backups ("versions": cc copy + whole sheet + picture list)
 server/lib/fivee/         5etools: fetch, 2024 book list, import, _copy/_mod resolution
 server/lib/rules/         deterministic 5e calculations (modifiers, HP, proficiency, spell slots)
 server/routes/            auth, books, campaign settings, homebrew, characters
@@ -38,14 +41,25 @@ tests/                    Vitest + Supertest; char-sheet and 5etools are faked, 
   first-password setup.
 - cc session cookie `cc_sid` (HttpOnly, SameSite=Lax). The session row holds `{role: 'dm'|'character', campaignId,
   campaignName, characterId?, characterName?}` and the char-sheet token.
-- **DM**: every character in the campaign, character slots, campaign settings, homemade content, book import.
+- **Admin** (char-sheet's super-admin password): works in any campaign as its DM, closes or opens campaign logins,
+  and is the only one who imports or removes books.
+- **DM**: every character in the campaign, character slots, campaign settings, homemade content.
 - **Character (player)**: only the character they signed in to.
 
 ## Characters
 
 - cc keeps its own copy (`characters.data_json`, cc's structured format) linked to the char-sheet character id.
-- **Add/update to char-sheet** maps cc's format to char-sheet's flat sheet keys and sends `PUT /api/characters/:id`.
-  **Download** maps the other way. `synced_hash` tells "in sync" from "changed here".
+- **Send to char-sheet** (only its button, on the character screen): a complete backup first, then `makeSame` writes
+  every value cc holds exactly (char-sheet's partial save, `PATCH`; a whole `PUT` only when a key must go), keeping
+  char-sheet's own values (current HP, items, coins, notes, AC, pictures). **Download** maps the other way
+  (`fromSheet`); details are confirmed before levelling up (`adopt`).
+- **In sync** = `sheetDiff` finds nothing. Statuses: synced / changed (cc has unsent changes) / different.
+  `synced_hash` + `synced_json` remember cc's copy at the last match, `synced_sheet_hash` the sheet's.
+- **Automatic updates** (`refreshFromSheet`, on each visit and from the live websocket) when cc has nothing unsent;
+  they take every compared value; a changed level/class/subclass takes char-sheet's character after a backup.
+- **Bonuses**: save/skill numbers that differ from the rules are kept per field (`bonuses`), added back by `toSheet`.
+- **One queue per character**: every route that reads cc's copy, waits on char-sheet and writes it back runs one at
+  a time for that character (`withLock` in `routes/characters.js`).
 - Creation is a server-checked wizard: each step's options are computed from the earlier choices, the campaign
   settings, the allowed books and the shown homemade items.
 

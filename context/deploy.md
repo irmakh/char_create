@@ -75,8 +75,29 @@ char-sheet stays at `/home/ubuntu/hdd1/dnd-new/` and is not changed (only stoppe
 
 ## Updates
 
-- Claude: `tools/deploy/upload.sh` (uploads the app files; never `.env` or the database).
-- User: if `package.json` changed, `npm ci --omit=dev`; then restart in the `cc` screen (Ctrl+C, `node server.js`).
+- Claude: `tools/deploy/upload.sh` when asked. It uploads **the last commit** (`git archive HEAD`), refuses when the
+  app files have uncommitted changes, never sends `.env` or the database, and afterwards lists files on the server
+  that the commit no longer has (it never deletes them).
+- User, before the restart:
+  - if the upload listed old files, remove them in `/home/ubuntu/hdd1/cc` (for example `public/history.html`,
+    `public/js/history.js`, removed on 2026-11-20);
+  - if `package.json` changed, `npm ci --omit=dev` in `/home/ubuntu/hdd1/cc`;
+  - if `env.production.example` has a new setting, add it to `.env` (2026-11-20: `HOST=127.0.0.1` and
+    `CHARSHEET_PUBLIC_URL=https://dnd.kimse.me`).
+- Restart (below, or with the service). The database is copied by cc itself before any upgrade
+  (`cc.db.before-v<N>-<date>` next to it in `/home/ubuntu/hdd1/cc-data`, the last five kept).
+- Check: `curl -s https://cc.kimse.me/api/health` shows the new version.
+
+## Run as a service (proposed, the user's server step)
+
+`tools/deploy/cc.service` starts cc at boot and restarts it after a crash (today it runs by hand in screen `cc`, so a
+reboot or crash leaves it down). To switch, on the server:
+
+1. Stop cc in its screen (Ctrl+C) and close that screen (`exit`).
+2. `sudo cp /home/ubuntu/hdd1/cc/cc.service /etc/systemd/system/cc.service` (upload it first, or paste it), then
+   `sudo systemctl daemon-reload && sudo systemctl enable --now cc`.
+3. Check: `systemctl status cc` and `curl -s https://cc.kimse.me/api/health`.
+4. From then on, restart with `sudo systemctl restart cc`; logs: `journalctl -u cc -e`.
 
 ## Certificate renewal
 
@@ -86,8 +107,10 @@ char-sheet stays at `/home/ubuntu/hdd1/dnd-new/` and is not changed (only stoppe
 
 ## Known issues
 
-- **Login lockout:** every Character Creator login reaches char-sheet from this server's own address, so 25 failed
-  logins from anyone lock everyone out for a while. Fix: char-sheet request 1 in `charsheet_api_requests.md`.
+- **Login lockout:** every Character Creator login used to reach char-sheet from this server's own address, so 25
+  failed logins from anyone could lock everyone out. Fixed in cc (2026-11-20, not released yet): cc passes each
+  person's address in `X-Forwarded-For`, which char-sheet believes because it runs with `TRUST_PROXY=1`. No
+  char-sheet change.
 - **If Character Creator cannot reach char-sheet** (server calling its own public address): add
   `127.0.0.1 dnd.kimse.me` to `/etc/hosts` on the server; the certificate still matches the name.
 - **certbot's automatic renewal** (the timer it installed) uses standalone mode, which needs port 80; char-sheet holds
@@ -102,4 +125,5 @@ char-sheet stays at `/home/ubuntu/hdd1/dnd-new/` and is not changed (only stoppe
 - Tell the two node processes apart by the screen they run in (works: cc screen pid from `screen -ls` → its shell
   `pgrep -P <screen>` → cc node `pgrep -P <shell> -f "node server.js"`), not by `/proc/<pid>/cwd` (readlink on it printed
   nothing on this server): the cc one is the child of the `cc` screen's shell (`ps -o pid,ppid,cmd`).
-- Check: `curl -s https://cc.kimse.me:8443/api/health`, and that char-sheet's node pid is unchanged.
+- Check: `curl -s https://cc.kimse.me/api/health` (the old `:8443` address only redirects now), and that
+  char-sheet's node pid is unchanged.

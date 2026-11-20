@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:53
+// Written by Irmak Hakman — 2026-11-20 15:58
 // Shared page code: the API helper, the signed-in user, and the header (brand, menu by role, theme button slot,
 // who is signed in). Each page calls CC.page({ active }) and gets the user back, or is sent to the sign-in page.
 
@@ -18,8 +18,8 @@
       const err = new Error((data && data.error) || `Request failed (${res.status})`);
       err.status = res.status;
       err.code = data && data.code;
-      if (res.status === 401 && (err.code === 'SIGNED_OUT' || err.code === 'CAMPAIGN_CLOSED') && !location.pathname.startsWith('/login')) {
-        location.href = err.code === 'CAMPAIGN_CLOSED' ? '/login?closed=1' : '/login';
+      if (res.status === 401 && ['SIGNED_OUT', 'CAMPAIGN_CLOSED', 'SESSION_ENDED'].includes(err.code) && !location.pathname.startsWith('/login')) {
+        location.href = err.code === 'CAMPAIGN_CLOSED' ? '/login?closed=1' : err.code === 'SESSION_ENDED' ? '/login?ended=1' : '/login';
       }
       throw err;
     }
@@ -118,21 +118,34 @@
           : el('p', { class: 'cc-muted' }, 'No changes.')) : null,
         s.lines ? (s.lines.length ? el('ul', null, s.lines.map((l) => el('li', null, l))) : el('p', { class: 'cc-muted' }, 'Nothing.')) : null,
         s.note ? el('p', { class: s.warn ? 'cc-msg err' : 'cc-muted' }, s.note) : null));
-      const done = (v) => { dlg.close(); dlg.remove(); resolve(v); };
+      // Focus goes back where it was when the window closes.
+      const back = document.activeElement;
+      const done = (v) => { dlg.close(); dlg.remove(); if (back && back.isConnected && back.focus) back.focus(); resolve(v); };
       const ok = el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => done(true) }, confirmText);
+      const cancel = el('button', { type: 'button', class: 'lt-btn', onclick: () => done(false) }, 'Cancel');
       dlg.append(
         el('h2', { id: 'cc-dlg-title' }, title),
         intro ? el('p', { class: 'cc-muted', style: 'margin:0' }, intro) : null,
         ...body,
-        el('div', { class: 'cc-actions', style: 'justify-content:flex-end' },
-          el('button', { type: 'button', class: 'lt-btn', onclick: () => done(false) }, 'Cancel'), ok));
+        el('div', { class: 'cc-actions', style: 'justify-content:flex-end' }, cancel, ok));
       dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(false); });
       dlg.addEventListener('click', (e) => { if (e.target === dlg) done(false); });
       document.body.append(dlg);
       dlg.showModal();
-      ok.focus();
+      // Cancel has the focus: Enter or a stray tap never sends, restores or uploads by accident.
+      cancel.focus();
     });
   }
 
-  window.CC = { api, el, page, showMsg, ICON, confirmChanges };
+  // Runs one request for a button: the button is off until the answer comes, so a double tap does it once.
+  // busy(button, async () => …) → the function's result (undefined when the button was already busy).
+  async function busy(button, fn) {
+    if (button && (button.disabled || button.dataset.busy)) return undefined;
+    if (button) { button.disabled = true; button.dataset.busy = '1'; }
+    try { return await fn(); } finally {
+      if (button) { delete button.dataset.busy; if (button.isConnected) button.disabled = false; }
+    }
+  }
+
+  window.CC = { api, el, page, showMsg, ICON, confirmChanges, busy };
 })();

@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 18:20
+// Written by Irmak Hakman — 2026-11-20 15:58
 // Homemade page (DM): list and editor for homemade backgrounds and feats of this campaign.
 
 (function () {
@@ -133,13 +133,17 @@
 
   async function save(e) {
     e.preventDefault();
-    try {
-      const saved = current.id ? await api('PUT', `/api/homebrew/${current.id}`, current) : await api('POST', '/api/homebrew', current);
-      await load();
-      current = JSON.parse(JSON.stringify(saved));
-      renderAll();
-      showMsg($('msg'), 'Saved.', 'ok');
-    } catch (err) { showMsg($('msg'), err.message, 'err'); }
+    // One save per tap: a double tap on a new item would make it twice.
+    const btn = e.target && e.target.querySelector ? e.target.querySelector('[type=submit]') : null;
+    await window.CC.busy(btn, async () => {
+      try {
+        const saved = current.id ? await api('PUT', `/api/homebrew/${current.id}`, current) : await api('POST', '/api/homebrew', current);
+        await load();
+        current = JSON.parse(JSON.stringify(saved));
+        renderAll();
+        showMsg($('msg'), 'Saved.', 'ok');
+      } catch (err) { showMsg($('msg'), err.message, 'err'); }
+    });
   }
 
   async function remove() {

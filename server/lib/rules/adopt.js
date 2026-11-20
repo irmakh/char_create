@@ -1,9 +1,9 @@
-// Written by Irmak Hakman — 2026-11-19 21:30
+// Written by Irmak Hakman — 2026-11-20 15:44
 // Adopting a character downloaded from char-sheet: match the sheet's text (class, subclass, species, background,
 // feats, spells) to the imported books so it can be levelled up without a rebuild. Feats and backgrounds that are
 // not found become hidden homemade drafts for the DM to complete.
 
-import { ABILITIES, mod, proficiencyBonus, entriesText } from './core.js';
+import { ABILITIES, mod, proficiencyBonus, entriesText, bonusesFrom } from './core.js';
 import { readSettings, allowedBookCodes } from '../../routes/settings.js';
 import { parseFeatText } from '../../../public/js/lib/feattext.js';
 
@@ -58,13 +58,17 @@ export function proposeAdoption(db, campaignId, ch) {
   const sheetClasses = ch.classes.length === 1 && ch.classes[0].name.includes('/')
     ? parseClasses(ch.classes[0].name, ch.derived.level)
     : ch.classes.map((c) => ({ name: c.name, level: c.level }));
-  const subNames = String((ch.classes[0] && ch.classes[0].subclass && ch.classes[0].subclass.name) || '').split('/').map((s) => s.trim()).filter(Boolean);
+  // Every subclass name the sheet has, from any class ("Champion / Evoker" or one per class).
+  const subNames = ch.classes.flatMap((k) => String((k.subclass && k.subclass.name) || '').split('/')).map((s) => s.trim()).filter(Boolean);
 
   const outClasses = sheetClasses.map((c, i) => {
     const hits = classes.filter((k) => norm(k.name) === norm(c.name));
     const best = pickFirst(hits);
     const subs = best ? subclasses.filter((s) => s.className === best.name && s.classSource === best.source) : [];
-    const want = subNames[i] || (sheetClasses.length === 1 ? subNames[0] : '');
+    // A subclass is matched by name against this class's own subclasses, whatever its place in the sheet's text:
+    // "Fighter 2 / Wizard 3" with "Evoker" gives the Wizard its Evoker (not the Fighter nothing).
+    const named = subNames.find((n) => subs.some((s) => norm(s.name) === norm(n) || norm(s.shortName) === norm(n)));
+    const want = named || (sheetClasses.length === 1 ? subNames[0] || '' : '');
     const sub = want ? subs.find((s) => norm(s.name) === norm(want) || norm(s.shortName) === norm(want)) : null;
     return {
       sheetName: c.name, level: c.level,
@@ -216,11 +220,17 @@ export function applyAdoption(db, campaignId, ch, choice, now = new Date().toISO
   next.abilities = { ...next.abilities, method: 'adopted', scores };
   next.feats = feats;
   next.spells = { ...next.spells, cantrips: matchSpell(next.spells.cantrips || []), prepared: matchSpell(next.spells.prepared || []), known: matchSpell(next.spells.known || []) };
+  // Initiative keeps the sheet's bonus over the Dexterity modifier (Alert and the like).
+  const initBonus = (Number.isFinite(Number(ch.derived.initiative)) ? Number(ch.derived.initiative) : mod(ch.abilities.scores.dex)) - mod(ch.abilities.scores.dex);
   next.derived = {
     ...next.derived, level: total, proficiencyBonus: proficiencyBonus(total), hpMax,
-    hitDice: outClasses.map((c) => `${c.level}d${c.hd}`).join(' + '), initiative: mod(scores.dex),
+    hitDice: outClasses.map((c) => `${c.level}d${c.hd}`).join(' + '), initiative: mod(scores.dex) + initBonus,
     features: [],                               // features added from now on (the sheet's own text is kept)
   };
+  // Save and skill numbers stay what the sheet showed: the difference from the confirmed character's rules numbers
+  // is kept as a bonus (a feat, an item, Jack of All Trades).
+  next.bonuses = bonusesFrom(next, ch.sheetNumbers || {});
+  delete next.sheetNumbers;
   next.importedFromSheet = false;
   next.adopted = { at: now, level: total };
   return { errors: [], character: next, created };

@@ -1,5 +1,5 @@
-// Written by Irmak Hakman — 2026-11-19 17:55
-// Books page: imported books for everyone; for the DM, the 2024 books 5etools has now, with import / remove.
+// Written by Irmak Hakman — 2026-11-20 15:58
+// Books: what is imported (every DM sees it), and, for the admin only, the 2024 books 5etools has now and import / remove.
 
 (function () {
   const { api, el, page, showMsg } = window.CC;
@@ -10,6 +10,7 @@
     item: 'Items', baseItem: 'Base items', optionalFeature: 'Optional features', language: 'Languages', skill: 'Skills',
   };
   let isDm = false;
+  let isAdmin = false;
 
   function row(b, buttons, note) {
     return el('div', { class: 'bk-row' },
@@ -24,11 +25,11 @@
   async function loadImported() {
     const list = await api('GET', '/api/books');
     $('imported').replaceChildren(...(list.length
-      ? list.map((b) => row(b, isDm ? [
+      ? list.map((b) => row(b, isAdmin ? [
           el('button', { type: 'button', class: 'lt-btn', onclick: () => importBook(b.code) }, 'Re-import'),
           el('button', { type: 'button', class: 'lt-btn lt-btn-danger', onclick: () => removeBook(b) }, 'Remove'),
         ] : [], `${b.entityCount} entries · published ${b.published || '?'} · imported ${b.importedAt.slice(0, 10)}`))
-      : [el('div', { class: 'bk-row cc-muted' }, isDm ? 'No books yet. Check 5etools and import the 2024 Player’s Handbook first.' : 'No books imported yet. Ask your DM.')]));
+      : [el('div', { class: 'bk-row cc-muted' }, isAdmin ? 'No books yet. Check 5etools and import the 2024 Player’s Handbook first.' : 'No books imported yet. The admin imports them.')]));
   }
 
   async function check() {
@@ -82,7 +83,11 @@
       document.querySelector('main').replaceChildren(el('h1', null, 'Books'), el('p', { class: 'cc-msg' }, 'Only the DM can see and manage books.'), el('a', { href: '/', class: 'lt-btn' }, 'Back to characters'));
       return;
     }
-    if (isDm) { $('dm-actions').hidden = false; $('check').addEventListener('click', check); }
+    // A book is shared by every campaign: only the admin imports or removes one. A DM sees the list and chooses in
+    // Campaign settings which of them their campaign allows.
+    isAdmin = !!user.admin;
+    if (isAdmin) { $('dm-actions').hidden = false; $('check').addEventListener('click', check); }
+    else showMsg($('msg'), 'Only the admin imports and removes books (they are shared by every campaign). Choose which of them your campaign allows in Campaign settings.', '');
     try { await loadImported(); } catch (err) { showMsg($('msg'), err.message, 'err'); }
   });
 })();

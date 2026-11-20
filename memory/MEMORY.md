@@ -46,6 +46,7 @@
 - Older copy sends (user, 2026-11-20): after restoring only the cc copy from a version, the next send writes that version full char-sheet snapshot (ch.restoredFrom), plus level ups made since; cleared after the send. Without a snapshot, a lower-level send removes class/subclass/feature lines/feats (Level N)/skills/spells of the removed levels.
 - Feat grants (2026-11-20): server/lib/rules/featgrants.js reads feat/background tools, skills-or-tools and additionalSpells; picks checked by checkFeatPicks; UI public/js/lib/featpicks.js (wizard Origin feat step, level up). Feat spells stored in ch.spells.granted with kind feat (sheet: source feat, always prepared, uses 1/long rest + noSlot for level 1+). Sends use charsheet.saveCharacter = PATCH of changed keys (char-sheet broadcasts keys, open sheets reload them); full PUT only when a key must be removed, for imports and version restores, or when PATCH is missing. cc cannot send over char-sheet websocket (server-to-client only).
 - Sync rule (user, 2026-11-20): 'In sync' only when every value cc holds equals char-sheet; Send to char-sheet writes cc's values exactly (makeSame), not deltas. char-sheet play state (current/temp HP, items, coins, notes, AC) is not cc's and is never compared or written.
+- Production URL is https://cc.kimse.me (port 443 via Caddy); 8443 mentions are outdated.
 
 ## Learned Behaviors
 - Fixture tests are not enough for 5etools: always dry-run new rules code against real data in an in-memory DB (found _versions templates and empty 2024 multiclassing requirements that way, 2026-11-19).

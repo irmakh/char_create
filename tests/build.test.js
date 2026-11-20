@@ -1,7 +1,7 @@
-// Written by Irmak Hakman — 2026-11-20 14:20
+// Written by Irmak Hakman — 2026-11-20 15:58
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
-import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
+import { startFakeCharsheet, makeApp, signIn, importBook } from './helpers.js';
 import { fakeFivee } from './fivee.js';
 
 let cs;
@@ -11,7 +11,7 @@ afterAll(async () => { await cs.close(); });
 async function setup() {
   const { app, db } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
   const dm = await signIn(request, app);
-  await request(app).post('/api/books/XPHB/import').set('Cookie', dm);
+  await importBook(request, app);
   return { app, db, dm };
 }
 
@@ -39,7 +39,7 @@ describe('wizard options', () => {
     expect(o.backgrounds[0]).toMatchObject({ name: 'Sage', abilities: ['con', 'int', 'wis'], skills: ['Arcana', 'History'], feat: { name: 'Magic Initiate; Wizard', source: 'XPHB' } });
     expect(o.species.find((s) => s.name === 'Elf')).toMatchObject({ versions: ['Wood Lineage', 'High Lineage'], skillChoice: { from: ['Insight', 'Perception', 'Survival'], count: 1 } });
     expect(o.species.find((s) => s.name === 'Human').originFeat).toBe(true);
-    expect(o.originFeats.map((f) => f.name)).toEqual(['Alert', 'Magic Initiate; Wizard']);
+    expect(o.originFeats.map((f) => f.name)).toEqual(['Alert', 'Magic Initiate; Wizard', 'Tough']);
   });
 
   it('lists a class’s cantrips and level 1 spells only', async () => {

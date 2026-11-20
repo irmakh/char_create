@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 13:53
+// Written by Irmak Hakman — 2026-11-20 15:58
 // cc sessions: a random id in an HttpOnly cookie points at a row holding who is signed in and their char-sheet
 // token. The char-sheet token never goes to the browser.
 
@@ -11,7 +11,9 @@ function parseCookies(header) {
   const out = {};
   for (const part of (header || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i <= 0) continue;
+    // A cookie this app cannot read (e.g. one set by another kimse.me site) is skipped, never an error for every page.
+    try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch { /* not ours */ }
   }
   return out;
 }

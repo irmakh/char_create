@@ -1,9 +1,9 @@
-// Written by Irmak Hakman — 2026-11-20 14:20
+// Written by Irmak Hakman — 2026-11-20 15:58
 // Complete backups: every version holds cc's copy and the whole char-sheet record (name, sheet, pictures). When
 // char-sheet cannot be read completely the change is refused; versions from before are kept and marked Incomplete.
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
-import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
+import { startFakeCharsheet, makeApp, signIn, importBook } from './helpers.js';
 import { fakeFivee } from './fivee.js';
 
 let cs;
@@ -32,13 +32,13 @@ const W = { name: 'Wizard', source: 'XPHB' };
 async function setup() {
   const { app, db } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
   const dm = await signIn(request, app);
-  await request(app).post('/api/books/XPHB/import').set('Cookie', dm);
+  await importBook(request, app);
   await request(app).put('/api/characters/ch1/build').set('Cookie', dm).send({ draft });
   return { app, db, dm };
 }
 
 describe('complete backups', () => {
-  it('a version holds cc’s copy, the char-sheet name, every sheet field and the pictures', async () => {
+  it('a version holds cc’s copy, the char-sheet name, every sheet field and the list of pictures (no copies)', async () => {
     const { app, db, dm } = await setup();
     cs.state.characters.find((c) => c.id === 'ch1').data = { name: 'Arwil', gp: '50', notes: 'secret door' };
     await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
@@ -46,15 +46,12 @@ describe('complete backups', () => {
     expect(list[0]).toMatchObject({ reason: 'Before sending to char-sheet', complete: true, hasCc: true, hasSheet: true, pictures: 2 });
     const full = (await request(app).get(`/api/characters/ch1/versions/${list[0].id}`).set('Cookie', dm)).body;
     expect(full).toMatchObject({ complete: true, name: 'Arwil', sheet: { name: 'Arwil', gp: '50', notes: 'secret door' } });
+    // Shown straight from char-sheet's own files.
     expect(full.pictures).toEqual([
-      { name: 'portrait.png', isPortrait: true, missing: false, url: `/api/characters/ch1/versions/${list[0].id}/pictures/0` },
-      { name: 'map.jpg', isPortrait: false, missing: false, url: `/api/characters/ch1/versions/${list[0].id}/pictures/1` }]);
-    const pic = await request(app).get(full.pictures[1].url).set('Cookie', dm);
-    expect(pic.headers['content-type']).toMatch(/^image\/jpeg/);
-    expect(pic.body.toString()).toBe('fake-jpg-bytes');
-    // Picture bytes are stored once, however many versions have them.
+      { name: 'portrait.png', isPortrait: true, url: `${cs.url}/uploads/c1/characters/p1` },
+      { name: 'map.jpg', isPortrait: false, url: `${cs.url}/uploads/c1/characters/p2` }]);
     expect((await request(app).post('/api/characters/ch1/versions').set('Cookie', dm)).status).toBe(201);
-    expect(db.prepare('SELECT COUNT(*) AS n FROM version_media').get().n).toBe(2);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM version_media').get().n).toBe(0);   // cc keeps no picture files
     expect(db.prepare('SELECT COUNT(*) AS n FROM character_versions WHERE complete = 1').get().n).toBe(2);
   });
 
@@ -74,16 +71,16 @@ describe('complete backups', () => {
     expect((await request(app).get('/api/characters/ch1/export').set('Cookie', dm)).status).toBe(503);
   });
 
-  it('a picture char-sheet itself lost is listed as missing, the backup still goes ahead', async () => {
+  it('a backup does not need char-sheet’s picture files, only its picture list', async () => {
     const { app, dm } = await setup();
-    delete cs.state.files['/uploads/c1/characters/p2'];
+    cs.state.files = {};   // char-sheet's files are not read at all
     const res = await request(app).post('/api/characters/ch1/versions').set('Cookie', dm);
     expect(res.status).toBe(201);
     const full = (await request(app).get(`/api/characters/ch1/versions/${res.body.id}`).set('Cookie', dm)).body;
-    expect(full.pictures[1]).toEqual({ name: 'map.jpg', isPortrait: false, missing: true });
+    expect(full.pictures.map((p) => p.name)).toEqual(['portrait.png', 'map.jpg']);
   });
 
-  it('Restore, then Send, puts the sheet and the pictures back (portrait included)', async () => {
+  it('Restore, then Send, puts the sheet back and leaves char-sheet’s pictures as they are', async () => {
     const { app, dm } = await setup();
     const ch = cs.state.characters.find((c) => c.id === 'ch1');
     ch.data = { name: 'Arwil', gp: '50' };
@@ -98,10 +95,9 @@ describe('complete backups', () => {
     expect(res.status).toBe(200);
     expect(ch.data.gp).toBe('1');                 // restoring alone does not touch char-sheet
     expect(cs.state.media.ch1.map((m) => m.name)).toEqual(['map.jpg', 'new.png']);
-    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);   // the Send button puts it all back
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);   // the Send button puts the sheet back
     expect(ch.data).toMatchObject({ name: 'Arwil', gp: '50', level: '1' });   // that sheet, made the same as cc's copy
-    const pics = cs.state.media.ch1.map((m) => ({ name: m.name, isPortrait: m.isPortrait, bytes: cs.state.files[m.dataUrl].data.toString() }));
-    expect(pics).toEqual([{ name: 'map.jpg', isPortrait: false, bytes: 'fake-jpg-bytes' }, { name: 'portrait.png', isPortrait: true, bytes: 'fake-png-bytes' }]);
+    expect(cs.state.media.ch1.map((m) => m.name)).toEqual(['map.jpg', 'new.png']);   // pictures are never changed by cc
   });
 
   it('versions saved before complete backups are kept, marked Incomplete, and cannot restore char-sheet', async () => {
@@ -117,20 +113,18 @@ describe('complete backups', () => {
     expect((await request(app).get('/api/characters/ch1').set('Cookie', dm)).body.character.restoredFrom).toBeUndefined();
   });
 
-  it('export holds the pictures; importing the file brings them back', async () => {
+  it('a backup file carries no pictures; an older file with pictures still uploads, its pictures ignored', async () => {
     const { app, dm } = await setup();
     const ch = cs.state.characters.find((c) => c.id === 'ch1');
     ch.data = { name: 'Arwil', gp: '50' };
     const file = JSON.parse((await request(app).get('/api/characters/ch1/export').set('Cookie', dm)).text);
     expect(file.complete).toBe(true);
-    expect(file.media.map((m) => [m.name, m.isPortrait, Buffer.from(m.dataUrl.split(',')[1], 'base64').toString()]))
-      .toEqual([['portrait.png', true, 'fake-png-bytes'], ['map.jpg', false, 'fake-jpg-bytes']]);
-    cs.state.media.ch1 = [];
-    const pv = await request(app).post('/api/characters/ch1/import').set('Cookie', dm).send({ file, preview: true });
-    expect(pv.body.pictures).toMatch(/^2 picture/);
-    await request(app).post('/api/characters/ch1/import').set('Cookie', dm).send({ file });
-    expect(cs.state.media.ch1).toEqual([]);      // nothing on char-sheet until Send
+    expect(file.media).toBeUndefined();
+    const older = { ...file, media: [{ name: 'old.png', isPortrait: true, mime: 'image/png', dataUrl: 'data:image/png;base64,AAAA' }] };
+    const pv = await request(app).post('/api/characters/ch1/import').set('Cookie', dm).send({ file: older, preview: true });
+    expect(pv.body.pictures).toMatch(/stay as they are in char-sheet/);
+    expect((await request(app).post('/api/characters/ch1/import').set('Cookie', dm).send({ file: older })).status).toBe(200);
     await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
-    expect(cs.state.media.ch1.map((m) => [m.name, m.isPortrait])).toEqual([['portrait.png', true], ['map.jpg', false]]);
+    expect(cs.state.media.ch1.map((m) => m.name)).toEqual(['portrait.png', 'map.jpg']);   // untouched
   });
 });

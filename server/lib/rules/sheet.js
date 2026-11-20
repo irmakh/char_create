@@ -1,13 +1,14 @@
-// Written by Irmak Hakman — 2026-11-20 14:35
+// Written by Irmak Hakman — 2026-11-20 15:44
 // cc character ⇄ char-sheet sheet. char-sheet stores one flat object of mostly string values keyed by the sheet's
 // data-keys (context/charsheet_api_requests.md). cc writes only the keys it manages and keeps every other key
 // (items, coins, roll history, …) as char-sheet has it.
 
-import { ABILITIES, SKILLS, mod, signed, skillName } from './core.js';
+import { ABILITIES, SKILLS, mod, signed, skillName, sheetNumbers, bonusesFrom } from './core.js';
 import { featLines, featName } from './adopt.js';
 import { appendFeatText, removeFeatText } from '../../../public/js/lib/feattext.js';
 import { sheetSpellFrom5e, classesOf } from '../charsheet-spells.js';
 import { splitTools } from './featgrants.js';
+import { masteryLine } from './features.js';
 
 const ABILITY_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
 // A feat's spell (Magic Initiate…): the feat is its source; a spell it lets you cast without a slot gets its uses
@@ -79,7 +80,7 @@ export function toSheet(ch, spellObjects = []) {
     languages: ch.details.languages || '',
     profbonus: String(pb),               // char-sheet's field is a number input: "2", not "+2"
     hpmax: String(ch.derived.hpMax),
-    hd: ch.classes.map((c) => `${c.level}d${c.hd}`).join(' + '),
+    hd: ch.derived.hitDice || ch.classes.map((c) => `${c.level}d${c.hd}`).join(' + '),
     speed: String(ch.derived.speed),
     'speed-base': String(ch.derived.speed),
     init: signed(ch.derived.initiative),
@@ -87,6 +88,7 @@ export function toSheet(ch, spellObjects = []) {
     features: [
       (ch.derived.traits || []).length ? `Species traits: ${ch.derived.traits.join(', ')}` : '',
       ...(ch.derived.features || []),
+      masteryLine(ch),
     ].filter(Boolean).join('\n'),
     'prof-armor': (ch.derived.armor || []).join(', '),
     'prof-wpn': (ch.derived.weapons || []).join(', '),
@@ -99,7 +101,7 @@ export function toSheet(ch, spellObjects = []) {
     out[a] = String(ch.abilities.scores[a]);
     const prof = ch.saves.includes(a);
     out[`save-prof-${a}`] = prof;
-    out[`save-${a}`] = signed(m + (prof ? pb : 0));
+    out[`save-${a}`] = signed(m + (prof ? pb : 0) + ((ch.bonuses || {})[`save-${a}`] || 0));   // + a bonus cc does not model
   }
   const expertise = ch.expertise || [];
   SKILLS.forEach(([n, ab], i) => {
@@ -107,7 +109,7 @@ export function toSheet(ch, spellObjects = []) {
     const exp = expertise.includes(n);
     out[`sk-prof-${i}`] = prof;
     if (exp) out[`sk-exp-${i}`] = true;
-    out[`sk-${i}`] = signed(mod(ch.abilities.scores[ab]) + (prof ? pb : 0) * (exp ? 2 : 1));
+    out[`sk-${i}`] = signed(mod(ch.abilities.scores[ab]) + (prof ? pb : 0) * (exp ? 2 : 1) + ((ch.bonuses || {})[`sk-${i}`] || 0));
   });
   const prepared = new Set([...(ch.spells.prepared || []), ...(ch.spells.granted || [])].map((s) => `${s.name}|${s.source}`));
   // Cantrips and prepared spells are ticked; known-only spells (ch.spells.known) are not.
@@ -118,7 +120,7 @@ export function toSheet(ch, spellObjects = []) {
   if (ch.sheetText) {
     const newFeats = ch.feats.filter((f) => !f.fromSheet).map((f) => `${f.name} (${f.from})`);
     out.feats = [ch.sheetText.feats, ...newFeats].filter(Boolean).join('\n');
-    out.features = [ch.sheetText.features, ...(ch.derived.features || [])].filter(Boolean).join('\n');
+    out.features = [ch.sheetText.features, ...(ch.derived.features || []), masteryLine(ch)].filter(Boolean).join('\n');
     for (const k of Object.keys(out)) if (out[k] === '') delete out[k];
   }
   return out;
@@ -327,7 +329,8 @@ const shown = (k, v) => (BOOL(k) ? (isTrue(v) ? 'yes' : 'no') : String(v ?? '').
 const ccFeatures = (ch) => [
   ...(ch.sheetText ? [] : (ch.derived.traits || []).length ? [`Species traits: ${ch.derived.traits.join(', ')}`] : []),
   ...(ch.derived.features || []),
-];
+  masteryLine(ch),
+].filter(Boolean);
 const spellList = (sheet) => { try { const v = JSON.parse((sheet && sheet._spells) || '[]'); return Array.isArray(v) ? v.filter(Boolean) : []; } catch { return []; } };
 const ccSpells = (ch) => {
   const out = new Map();   // lower name → { name, prepared }
@@ -345,6 +348,8 @@ export function sheetDiff(ch, sheet) {
   const out = [];
   for (const [k, v] of Object.entries(want)) {
     if (k === 'feats' || k === 'features') continue;
+    // A max HP cc does not know (0, read from a sheet without one) is never compared or written.
+    if (k === 'hpmax' && !Number(v)) continue;
     // Base speed: char-sheet leaves it empty unless someone fills it in, so only a filled-in one is compared.
     if (k === 'speed-base' && !String(s['speed-base'] ?? '').trim()) continue;
     if (!same(k, v, s[k])) out.push({ key: k, label: LABEL[k] || k, cc: shown(k, v), sheet: shown(k, s[k]) });
@@ -437,23 +442,52 @@ export function mergeIntoSheet(existing, managed) {
 const isTrue = (v) => v === true || v === 'true' || v === 1 || v === '1' || v === 'on';
 
 // char-sheet → a cc character (for "Download from char-sheet"): what the sheet can tell, nothing invented.
+// "35 ft", "35", "35 feet" → 35; anything else → null.
+export function parseSpeed(v) {
+  const m = String(v ?? '').trim().match(/^(\d+)\s*(ft\.?|feet)?$/i);
+  return m ? Number(m[1]) : null;
+}
+// "Elf (Wood Lineage)" → { name: 'Elf', version: 'Wood Lineage' }; "Human" → { name: 'Human', version: null }.
+export function parseSpecies(text) {
+  const t = String(text || '').trim();
+  const m = t.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
+  return m && m[1] ? { name: m[1].trim(), version: m[2].trim() } : { name: t, version: null };
+}
+// The sheet's class, level, subclass and hit-dice text → cc classes. "Wizard 3 / Rogue 1" with "3d6 + 1d8" and
+// subclass "Evoker" → [{ Wizard 3, d6, Evoker }, { Rogue 1, d8 }]. A subclass list "A / B" goes in class order.
+export function classesFromSheet(sheet, totalLevel) {
+  const text = String(sheet.class || sheet['class-1'] || '').trim();
+  const parts = text.split('/').map((x) => x.trim()).filter(Boolean);
+  const list = parts.length <= 1
+    ? [{ name: (parts[0] || '').replace(/\s+\d+$/, ''), level: totalLevel }]
+    : parts.map((p) => { const m = p.match(/^(.*?)\s+(\d+)$/); return m ? { name: m[1], level: Number(m[2]) } : { name: p, level: 1 }; });
+  const dice = [...String(sheet.hd || '').matchAll(/(\d+)\s*d\s*(\d+)/gi)].map((m) => Number(m[2]));
+  const subs = String(sheet.subclass || '').split('/').map((x) => x.trim()).filter(Boolean);
+  return list.map((c, i) => ({
+    name: c.name, source: '', level: c.level,
+    subclass: subs.length === list.length ? { name: subs[i] } : (i === 0 && subs.length ? { name: subs.join(' / ') } : null),
+    hd: dice[i] || dice[0] || 8, hpGains: [],
+  }));
+}
+
 export function fromSheet(sheet) {
   const scores = {};
   for (const a of ABILITIES) scores[a] = Number(sheet[a]) || 10;
   const level = Number(sheet.level || sheet['total-level']) || 1;
   const pb = 2 + Math.floor((level - 1) / 4);
-  const skills = SKILLS.filter((_, i) => sheet[`sk-prof-${i}`] === true || sheet[`sk-prof-${i}`] === 'true').map(([n]) => n);
+  const skills = SKILLS.filter((_, i) => isTrue(sheet[`sk-prof-${i}`])).map(([n]) => n);
   let spells = [];
   try { spells = JSON.parse(sheet._spells || '[]'); } catch { spells = []; }
-  return {
+  const init = String(sheet.init ?? '').trim().replace(/^[−–]/, '-');
+  const ch = {
     version: 1,
     name: sheet.name || '',
-    classes: [{ name: sheet.class || sheet['class-1'] || '', source: '', level, subclass: sheet.subclass ? { name: sheet.subclass } : null, hd: Number(String(sheet.hd || '').split('d')[1]) || 8, hpGains: [] }],
+    classes: classesFromSheet(sheet, level),
     background: { name: sheet.background || '', source: '' },
-    species: { name: sheet.species || sheet.race || '', source: '', version: null },
+    species: { ...parseSpecies(sheet.species || sheet.race || ''), source: '' },
     abilities: { method: 'imported', base: scores, bonus: {}, scores },
     skills: skills.map(skillName),
-    saves: ABILITIES.filter((a) => sheet[`save-prof-${a}`] === true || sheet[`save-prof-${a}`] === 'true'),
+    saves: ABILITIES.filter((a) => isTrue(sheet[`save-prof-${a}`])),
     // Block-aware ("-------" separators: first line = name): each feat once, not each explanation line.
     feats: featLines(sheet.feats).filter((f) => f.name).map((f) => ({ name: f.name, source: '', from: 'char-sheet' })),
     equipment: null,
@@ -465,13 +499,25 @@ export function fromSheet(sheet) {
       ability: null,
     },
     details: { alignment: sheet.alignment || '', languages: sheet.languages || '', appearance: sheet.appearance || '', backstory: sheet.backstory || '' },
-    derived: { level, proficiencyBonus: pb, hpMax: Number(sheet.hpmax) || 0, speed: Number(sheet.speed) || 30, hitDice: sheet.hd || '', initiative: mod(scores.dex), armor: [], weapons: [], tool: sheet['prof-tools'] || '', traits: [] },
+    // What the sheet says, kept as it is: speed "35 ft" is 35, the hit-dice text, initiative with any bonus (Alert),
+    // the armor, weapon and tool lists.
+    derived: {
+      level, proficiencyBonus: pb, hpMax: Number(sheet.hpmax) || 0, speed: parseSpeed(sheet.speed) ?? 30, hitDice: String(sheet.hd || '').trim(),
+      initiative: /^[+-]?\d+$/.test(init) ? Number(init) : mod(scores.dex),
+      armor: listOf(sheet['prof-armor']), weapons: listOf(sheet['prof-wpn']), tool: sheet['prof-tools'] || '', traits: [],
+    },
     importedFromSheet: true,
-    expertise: SKILLS.filter((_, i) => sheet[`sk-exp-${i}`] === true || sheet[`sk-exp-${i}`] === 'true').map(([n]) => n),
+    expertise: SKILLS.filter((_, i) => isTrue(sheet[`sk-exp-${i}`])).map(([n]) => n),
     // The sheet's own text, kept as it is when cc sends the character back.
     sheetText: { feats: String(sheet.feats || ''), features: String(sheet.features || '') },
   };
+  // Save and skill numbers that are not the rules number keep their difference as a bonus (and the sheet's numbers
+  // are kept until the details are confirmed, when the bonuses are worked out again).
+  ch.sheetNumbers = sheetNumbers(sheet);
+  ch.bonuses = bonusesFrom(ch, ch.sheetNumbers);
+  return ch;
 }
+const listOf = (text) => String(text || '').split(/\s*[,;]\s*/).map((x) => x.trim()).filter(Boolean);
 
 // Brings cc's copy up to date with the char-sheet sheet (the sheet is the live state): scores, max HP, name, skills,
 // expertise, saves, spells, feats/features text, details. Returns { character, changes } or, when the sheet's level
@@ -480,10 +526,15 @@ export function refreshFromSheet(ch, sheet) {
   const fresh = fromSheet(sheet);
   if (!fresh.name) fresh.name = ch.name;
   if (ch.importedFromSheet) return { character: fresh, changes: ['re-read from char-sheet'] };
+  // Classes compared as name/level pairs ("Wizard 3/Rogue 1" = "Wizard 3 / Rogue 1"), subclasses by name, case and
+  // spacing aside. Another level, class or subclass in char-sheet = levelled outside cc: confirm the details again.
   const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
-  const clsCc = ch.classes.length === 1 ? ch.classes[0].name : ch.classes.map((k) => `${k.name} ${k.level}`).join(' / ');
-  if (fresh.derived.level !== ch.derived.level || (String(sheet.class || '').trim() && norm(sheet.class) !== norm(clsCc))) {
-    return { character: fresh, needsConfirm: true, changes: [`char-sheet shows ${sheet.class || '?'} level ${fresh.derived.level}; confirm the details again`] };
+  const pairs = (list) => list.map((k) => `${norm(k.name)}:${k.level}`).sort().join('|');
+  const subsOf = (list) => list.map((k) => norm(k.subclass && k.subclass.name)).filter(Boolean).join(' / ').split(' / ').filter(Boolean).sort().join('|');
+  const classDiffers = String(sheet.class || '').trim() && pairs(fresh.classes) !== pairs(ch.classes);
+  const subDiffers = String(sheet.subclass ?? '').trim() !== '' && subsOf(fresh.classes) !== subsOf(ch.classes);
+  if (fresh.derived.level !== ch.derived.level || classDiffers || subDiffers) {
+    return { character: fresh, needsConfirm: true, changes: [`char-sheet shows ${sheet.class || '?'}${sheet.subclass ? ` (${sheet.subclass})` : ''} level ${fresh.derived.level}; confirm the details again`] };
   }
   const next = JSON.parse(JSON.stringify(ch));
   const changes = [];
@@ -518,5 +569,27 @@ export function refreshFromSheet(ch, sheet) {
   next.derived.features = [];
   next.spells.granted = [];   // granted spells are on the sheet now (in its spell list)
   next.details = { ...next.details, ...fresh.details };
+  // Every other value the comparison checks is taken too, so nothing changed in char-sheet is reverted by a Send.
+  const has = (k) => String(sheet[k] ?? '').trim() !== '';
+  if (has('background') && norm(sheet.background) !== norm(ch.background && ch.background.name)) {
+    set('background', ch.background.name, sheet.background.trim(), () => { next.background = { name: sheet.background.trim(), source: '' }; });
+  }
+  if (has('species')) {
+    const sp = parseSpecies(sheet.species);
+    const now = ch.species.version ? `${ch.species.name} (${ch.species.version})` : ch.species.name;
+    if (norm(sheet.species) !== norm(now)) set('species', now, sheet.species.trim(), () => { next.species = { ...next.species, name: sp.name, version: sp.version, ...(norm(sp.name) === norm(ch.species.name) ? {} : { source: '' }) }; });
+  }
+  if (parseSpeed(sheet.speed) !== null) set('speed', ch.derived.speed, parseSpeed(sheet.speed), () => { next.derived.speed = parseSpeed(sheet.speed); });
+  if (has('hd')) {
+    const now = ch.derived.hitDice || ch.classes.map((k) => `${k.level}d${k.hd}`).join(' + ');
+    if (norm(sheet.hd).replace(/\s/g, '') !== norm(now).replace(/\s/g, '')) set('hit dice', now, String(sheet.hd).trim(), () => { next.derived.hitDice = String(sheet.hd).trim(); });
+  }
+  const sameList = (a, b) => listOf(a).map(norm).sort().join(',') === listOf(b).map(norm).sort().join(',');
+  if (sheet['prof-armor'] !== undefined && !sameList(sheet['prof-armor'], (ch.derived.armor || []).join(','))) { next.derived.armor = listOf(sheet['prof-armor']); changes.push('armor proficiencies'); }
+  if (sheet['prof-wpn'] !== undefined && !sameList(sheet['prof-wpn'], (ch.derived.weapons || []).join(','))) { next.derived.weapons = listOf(sheet['prof-wpn']); changes.push('weapon proficiencies'); }
+  if (sheet['prof-tools'] !== undefined && !sameList(sheet['prof-tools'], ch.derived.tool)) { next.derived.tool = String(sheet['prof-tools'] || ''); changes.push('tool proficiencies'); }
+  // Bonuses worked out again from the sheet's numbers (the sheet is the live state here).
+  const bonuses = bonusesFrom(next, sheetNumbers(sheet));
+  if (JSON.stringify(bonuses) !== JSON.stringify(ch.bonuses || {})) { next.bonuses = bonuses; changes.push('save/skill bonuses'); }
   return { character: next, changes };
 }
