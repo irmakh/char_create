@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 14:23
+// Written by Irmak Hakman — 2026-11-20 14:35
 // Character screen: the whole character, now or as a backup saved it (Character Creator's copy, the char-sheet sheet
 // and the pictures), with the one Send to char-sheet button and the Backups section (backups, backup files).
 
@@ -143,45 +143,88 @@
     ];
   }
 
-  // ── The char-sheet sheet ──
-  function sheetPart(s, error) {
+  // ── A sheet (char-sheet's, or cc's copy in the same shape), drawn the same way on both tabs ──
+  // opts.cc: cc's copy (char-sheet's own things, such as items, coins, current HP and armor class, are not in it);
+  // opts.diff: [{ key, cc, sheet }] the values that differ, marked on both tabs.
+  function sheetPart(s, error, opts = {}) {
     if (error) return [el('p', { class: 'cc-msg err', style: 'margin:0' }, error)];
     if (!s) return [el('p', { class: 'cc-muted', style: 'margin:0' }, 'This backup holds no char-sheet sheet (saved before complete backups).')];
     if (!Object.keys(s).length) return [el('p', { class: 'cc-muted', style: 'margin:0' }, 'The char-sheet sheet is empty.')];
+    const diff = opts.diff || [];
+    const keys = new Set(diff.map((d) => d.key));
+    const off = (...k) => k.some((x) => keys.has(x));
+    const mark = (node, changed) => { if (node && changed) node.classList.add('chg'); return node; };
+    const spellOff = new Set(diff.filter((d) => d.key === '_spells').flatMap((d) => [d.cc, d.sheet, String(d.label || '').replace(/ prepared$/, '')]).map((x) => String(x).toLowerCase()));
     const items = parse(s._items);
     const spells = parse(s._spells);
     const coins = [['pp2', 'pp'], ['gp', 'gp'], ['ep', 'ep'], ['sp', 'sp'], ['cp', 'cp']].filter(([k]) => has(s[k]) && Number(s[k])).map(([k, l]) => `${s[k]} ${l}`).join(' · ');
-    const block = (k, label) => (has(s[k]) ? sub(label, text(String(s[k]))) : null);
+    const block = (k, label) => (has(s[k]) ? mark(sub(label, text(String(s[k]))), off(k)) : null);
+    const ft = (v) => (has(v) ? (/^\d+$/.test(String(v).trim()) ? `${String(v).trim()} ft` : String(v)) : '');
     const groups = {};
     for (const x of spells) (groups[Number(x.level) ? `Level ${x.level}` : 'Cantrips'] ||= []).push(x);
-    // Every field, as stored (lists shown readable), label over value on a phone.
     const raw = Object.keys(s).sort().map((k) => {
       let val = s[k];
       if (typeof val === 'string' && /^[[{]/.test(val.trim())) { try { val = JSON.stringify(JSON.parse(val), null, 2); } catch { /* as it is */ } }
       else if (typeof val !== 'string') val = JSON.stringify(val);
-      return el('div', null, el('dt', null, k), el('dd', null, val === '' ? '(empty)' : val));
+      return mark(el('div', null, el('dt', null, k), el('dd', null, val === '' ? '(empty)' : val)), off(k));
     });
+    const factList = [['Class', [s.class, s.subclass ? `(${s.subclass})` : ''].filter(Boolean).join(' '), ['class', 'subclass']], ['Species', s.species, ['species']], ['Background', s.background, ['background']], ['Alignment', s.alignment, ['alignment']]];
+    const facts = kv(factList);
+    if (facts) { const shownFacts = factList.filter(([, v]) => has(v)); [...facts.children].forEach((n, i) => mark(n, off(...shownFacts[i][2]))); }
+    const profs = kv([['Armor', s['prof-armor']], ['Weapons', s['prof-wpn']], ['Tools', s['prof-tools']], ['Languages', s.languages]]);
+    if (profs) {
+      const shownKeys = [['prof-armor', s['prof-armor']], ['prof-wpn', s['prof-wpn']], ['prof-tools', s['prof-tools']], ['languages', s.languages]].filter(([, v]) => has(v)).map(([k]) => k);
+      [...profs.children].forEach((n, i) => mark(n, off(shownKeys[i])));
+    }
+    const abil = AB.some((a) => has(s[a])) ? abilities((a) => s[a],
+      (a) => (has(s[`save-${a}`]) || yes(s[`save-prof-${a}`]) ? { value: has(s[`save-${a}`]) ? s[`save-${a}`] : '–', prof: yes(s[`save-prof-${a}`]) } : null)) : null;
+    if (abil) [...abil.children].forEach((n, i) => mark(n, off(AB[i], `save-${AB[i]}`, `save-prof-${AB[i]}`)));
+    const skillIdx = SKILLS.map((n, i) => i).filter((i) => yes(s[`sk-prof-${i}`]) || off(`sk-prof-${i}`, `sk-exp-${i}`, `sk-${i}`));
+    const skillChips = skillIdx.length
+      ? el('div', { class: 'cv-chips' }, skillIdx.map((i) => mark(el('span', { class: 'cv-chipx' },
+        `${yes(s[`sk-prof-${i}`]) ? '' : 'not proficient: '}${SKILLS[i]}${has(s[`sk-${i}`]) ? ` ${s[`sk-${i}`]}` : ''}${yes(s[`sk-exp-${i}`]) ? ' · expertise' : ''}`), off(`sk-prof-${i}`, `sk-exp-${i}`, `sk-${i}`))))
+      : none();
     return [
-      kv([['Class', [s.class, s.subclass ? `(${s.subclass})` : ''].filter(Boolean).join(' ')], ['Species', s.species], ['Background', s.background], ['Alignment', s.alignment]]),
+      facts,
       tiles(
-        tile('Level', s.level),
-        tile('Hit points', has(s.hpcur) || has(s.hpmax) ? `${has(s.hpcur) ? s.hpcur : '–'}/${has(s.hpmax) ? s.hpmax : '–'}` : '', has(s.hptemp) && Number(s.hptemp) ? `+${s.hptemp} temp` : null),
-        tile('Armor class', s.ac), tile('Speed', has(s.speed) ? `${s.speed} ft` : ''), tile('Initiative', s.init),
-        tile('Proficiency', has(s.profbonus) ? `+${String(s.profbonus).replace('+', '')}` : ''), tile('Hit dice', s.hd)),
-      AB.some((a) => has(s[a])) ? sub('Ability scores', abilities((a) => s[a],
-        (a) => (has(s[`save-${a}`]) || yes(s[`save-prof-${a}`]) ? { value: has(s[`save-${a}`]) ? s[`save-${a}`] : '–', prof: yes(s[`save-prof-${a}`]) } : null)),
-        el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, '● = proficient saving throw')) : null,
-      sub('Skills', chips(SKILLS.map((n, i) => (yes(s[`sk-prof-${i}`]) ? `${n}${has(s[`sk-${i}`]) ? ` ${s[`sk-${i}`]}` : ''}${yes(s[`sk-exp-${i}`]) ? ' · expertise' : ''}` : null)).filter(Boolean))),
-      sub('Proficiencies', kv([['Armor', s['prof-armor']], ['Weapons', s['prof-wpn']], ['Tools', s['prof-tools']], ['Languages', s.languages]]) || none()),
-      sub(`Equipment${items.length ? ` (${items.length})` : ''}`,
+        mark(tile('Level', s.level), off('level')),
+        mark(tile('Max HP', s.hpmax, !opts.cc && has(s.hpcur) ? `now ${s.hpcur}${has(s.hptemp) && Number(s.hptemp) ? ` +${s.hptemp} temp` : ''}` : null), off('hpmax')),
+        mark(tile('Proficiency', has(s.profbonus) ? `+${String(s.profbonus).replace('+', '')}` : ''), off('profbonus')),
+        mark(tile('Speed', ft(s.speed)), off('speed', 'speed-base')),
+        mark(tile('Initiative', s.init), off('init')),
+        mark(tile('Hit dice', s.hd), off('hd')),
+        opts.cc ? null : tile('Armor class', s.ac)),
+      abil ? sub('Ability scores', abil, el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, '● = proficient saving throw')) : null,
+      sub('Skills', skillChips),
+      sub('Proficiencies', profs || none()),
+      opts.cc ? null : sub(`Equipment${items.length ? ` (${items.length})` : ''}`,
         coins ? el('p', { style: 'margin:0' }, el('strong', null, 'Coins: '), coins) : null,
         rows(items.map((x) => ({ title: `${x.name || '?'}${Number(x.quantity) > 1 ? ` ×${x.quantity}` : ''}`, meta: [yes(x.equipped) ? 'equipped' : '', x.notes || x.description || ''].filter(Boolean).join(' · ') })))),
       sub(`Spells${spells.length ? ` (${spells.length})` : ''}`,
         ...Object.keys(groups).sort(byLevel).map((g) => el('div', { class: 'cv-sgroup' }, el('span', { class: 'cc-small cc-muted' }, g),
-          chips(groups[g].slice().sort((a, b) => String(a.name).localeCompare(String(b.name))), (x) => `${yes(x.prepared) ? '● ' : ''}${x.name || '?'}`))),
+          el('div', { class: 'cv-chips' }, groups[g].slice().sort((a, b) => String(a.name).localeCompare(String(b.name)))
+            .map((x) => mark(el('span', { class: 'cv-chipx' }, `${yes(x.prepared) ? '● ' : ''}${x.name || '?'}`), spellOff.has(String(x.name || '').toLowerCase())))))),
         spells.length ? el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, '● = prepared') : none()),
-      block('feats', 'Feats'), block('features', 'Features and traits'), block('appearance', 'Appearance'), block('backstory', 'Backstory'), block('notes', 'Notes'),
-      el('details', { class: 'cv-more' }, el('summary', null, `Every field on the sheet (${raw.length})`), el('dl', { class: 'cv-dl' }, raw)),
+      block('feats', 'Feats'), block('features', 'Features and traits'), block('appearance', 'Appearance'), block('backstory', 'Backstory'),
+      opts.cc ? null : block('notes', 'Notes'),
+      opts.cc ? el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, 'Current HP, armor class, items, coins and notes are char-sheet’s own: see the char-sheet sheet tab.') : null,
+      el('details', { class: 'cv-more' }, el('summary', null, `Every field${opts.cc ? ' Character Creator writes' : ' on the sheet'} (${raw.length})`), el('dl', { class: 'cv-dl' }, raw)),
+    ];
+  }
+
+  // The Character Creator tab: cc's copy in the same layout as the char-sheet tab, then what only cc keeps.
+  function ccTab(v) {
+    const c = v.character;
+    if (!c) return [el('p', { class: 'cc-muted', style: 'margin:0' }, 'Character Creator had no copy of this character.')];
+    if (!v.ccSheet) return ccPart(c, v.changes && v.changes.sent);   // a download not confirmed yet: what cc read
+    return [
+      ...sheetPart(v.ccSheet, null, { cc: true, diff: v.diff }),
+      (c.levelLog || []).length ? sub('Level ups (kept in Character Creator)', rows(c.levelLog.slice().reverse().map((l) => ({
+        title: `Level ${l.level}: ${l.class} ${l.classLevel}`,
+        meta: [l.hp ? `+${l.hp.gain} HP${l.hp.method ? ` (${l.hp.method}${l.hp.rolled ? `, rolled ${l.hp.rolled}` : ''})` : ''}` : '', l.subclass, (l.feats || []).join(', ')].filter(Boolean).join(' · '),
+      })))) : null,
+      c.restoredFrom ? el('p', { class: 'cc-msg', style: 'margin:0' }, `Restored here from ${c.restoredFrom.what === 'file' ? 'an uploaded backup file' : `the backup from ${when(c.restoredFrom.at)}`}: the next Send to char-sheet puts that whole sheet and its pictures back.`) : null,
+      el('details', { class: 'cv-more' }, el('summary', null, 'Every value Character Creator keeps (raw data)'), el('pre', { class: 'cv-raw' }, JSON.stringify(c, null, 2))),
     ];
   }
 
@@ -229,8 +272,8 @@
 
     // Tabs: one part at a time keeps a long character readable.
     const parts = {
-      cc: ['Character Creator', () => ccPart(v.character, v.changes && v.changes.sent)],
-      sheet: ['char-sheet sheet', () => sheetPart(v.sheet, v.sheetError)],
+      cc: ['Character Creator', () => ccTab(v)],
+      sheet: ['char-sheet sheet', () => sheetPart(v.sheet, v.sheetError, { diff: v.diff })],
       pics: [`Pictures${v.pictures ? ` (${v.pictures.length})` : ''}`, () => picturesPart(v.pictures)],
     };
     let tab = (() => { try { return sessionStorage.getItem('cv-tab') || 'cc'; } catch { return 'cc'; } })();

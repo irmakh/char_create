@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 14:23
+// Written by Irmak Hakman — 2026-11-20 14:35
 // cc character ⇄ char-sheet sheet. char-sheet stores one flat object of mostly string values keyed by the sheet's
 // data-keys (context/charsheet_api_requests.md). cc writes only the keys it manages and keeps every other key
 // (items, coins, roll history, …) as char-sheet has it.
@@ -306,10 +306,19 @@ const LABEL = {
 for (const a of ABILITIES) { LABEL[a] = ABILITY_FULL[a]; LABEL[`save-${a}`] = `${ABILITY_FULL[a]} save`; LABEL[`save-prof-${a}`] = `${ABILITY_FULL[a]} save proficiency`; }
 SKILLS.forEach(([n], i) => { LABEL[`sk-${i}`] = n; LABEL[`sk-prof-${i}`] = `${n} proficiency`; LABEL[`sk-exp-${i}`] = `${n} expertise`; });
 const BOOL = (k) => /^(save-prof-|sk-prof-|sk-exp-)/.test(k);
-// "+2", "2" and " 2" are the same number; text is compared without outer spaces.
+// What cannot be seen does not count: line endings (\r\n), spaces at line ends, extra blank lines, a typographic
+// minus (−1 = -1), "+2" = "2" = " 2", and list spacing ("Light,Medium" = "Light, Medium").
+const LISTS = new Set(['prof-armor', 'prof-wpn', 'prof-tools', 'languages']);
+const clean = (k, v) => {
+  let t = String(v ?? '').replace(/\r/g, '').split('\n').map((l) => l.replace(/[ \t ]+$/, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  t = t.replace(/^[−–]/, '-');
+  if (k === 'speed' || k === 'speed-base') t = t.replace(/\s*(ft\.?|feet)$/i, '');   // "30 ft" = "30"
+  if (LISTS.has(k)) t = t.split(/\s*[,;]\s*/).filter(Boolean).map((x) => x.toLowerCase()).sort().join(',');
+  return t;
+};
 const same = (k, a, b) => {
   if (BOOL(k)) return isTrue(a) === isTrue(b);
-  const x = String(a ?? '').trim(), y = String(b ?? '').trim();
+  const x = clean(k, a), y = clean(k, b);
   // char-sheet's proficiency field is a number input: "+2" there shows as empty, so it must be the plain "2".
   if (k !== 'profbonus' && /^[+-]?\d+$/.test(x) && /^[+-]?\d+$/.test(y)) return Number(x) === Number(y);
   return x === y;
@@ -336,7 +345,8 @@ export function sheetDiff(ch, sheet) {
   const out = [];
   for (const [k, v] of Object.entries(want)) {
     if (k === 'feats' || k === 'features') continue;
-    if (k === 'speed-base' && s['speed-base'] === undefined) continue;   // older sheets have no base speed field
+    // Base speed: char-sheet leaves it empty unless someone fills it in, so only a filled-in one is compared.
+    if (k === 'speed-base' && !String(s['speed-base'] ?? '').trim()) continue;
     if (!same(k, v, s[k])) out.push({ key: k, label: LABEL[k] || k, cc: shown(k, v), sheet: shown(k, s[k]) });
   }
   SKILLS.forEach(([n], i) => {   // toSheet sets expertise only when there is some
@@ -349,7 +359,7 @@ export function sheetDiff(ch, sheet) {
   const sheetFeats = new Map(featLines(s.feats).filter((f) => f.name).map((f) => [norm(f.name), f.name]));
   for (const [k, n] of ccFeats) if (!sheetFeats.has(k)) out.push({ key: 'feats', label: 'Feat', cc: n, sheet: 'missing' });
   for (const [k, n] of sheetFeats) if (!ccFeats.has(k)) out.push({ key: 'feats', label: 'Feat', cc: 'not in Character Creator', sheet: n });
-  const sheetLines = new Set(String(s.features || '').split('\n').map((l) => l.trim().toLowerCase()).filter(Boolean));
+  const sheetLines = new Set(String(s.features || '').replace(/\r/g, '').split('\n').map((l) => l.trim().toLowerCase()).filter(Boolean));
   for (const l of ccFeatures(ch)) if (!sheetLines.has(l.trim().toLowerCase())) out.push({ key: 'features', label: 'Feature', cc: l, sheet: 'missing' });
   // Spells: the same names, and the same prepared boxes for levelled spells.
   const want2 = ccSpells(ch);
@@ -373,6 +383,10 @@ export function makeSame(sheet, ch, spellObjects = []) {
   for (const d of diff) {
     if (d.key === 'feats' || d.key === 'features' || d.key === '_spells') continue;
     s[d.key] = d.key in want ? want[d.key] : false;
+    // Speed in the sheet's own style: "35 ft" stays "… ft".
+    if ((d.key === 'speed' || d.key === 'speed-base') && /\s*(ft\.?|feet)$/i.test(String((sheet || {})[d.key] ?? '').trim())) {
+      s[d.key] = `${want[d.key]} ${String(sheet[d.key]).trim().match(/(ft\.?|feet)$/i)[1]}`;
+    }
   }
   // Feats: missing ones appended in the sheet's style, ones cc does not have taken off.
   const norm = (x) => featName(x).toLowerCase() || String(x || '').trim().toLowerCase();
@@ -384,7 +398,7 @@ export function makeSame(sheet, ch, spellObjects = []) {
   const missing = (ch.feats || []).filter((f) => !haveF.has(norm(f.name)));
   if (missing.length) s.feats = appendFeatText(s.feats, missing.map((f) => ({ name: f.name, note: f.from })));
   // Features: lines cc has that the sheet lacks go below what is there.
-  const lines = new Set(String(s.features || '').split('\n').map((l) => l.trim().toLowerCase()).filter(Boolean));
+  const lines = new Set(String(s.features || '').replace(/\r/g, '').split('\n').map((l) => l.trim().toLowerCase()).filter(Boolean));
   const add = ccFeatures(ch).filter((l) => !lines.has(l.trim().toLowerCase()));
   if (add.length) s.features = [String(s.features || '').trim(), ...add].filter(Boolean).join('\n');
   // Spells: cc's list; spells already on the sheet stay as char-sheet has them (prepared box set to cc's).

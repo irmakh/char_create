@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 14:23
+// Written by Irmak Hakman — 2026-11-20 14:35
 // char-sheet changes only with the Send to char-sheet button: building, levelling up, restoring and importing change
 // cc's copy alone. Each character records when it was last sent and last downloaded. The character screen reads the
 // whole character (now, or a version) without changing anything.
@@ -6,6 +6,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
 import { fakeFivee } from './fivee.js';
+import { makeSame } from '../server/lib/rules/sheet.js';
 
 let cs;
 beforeAll(async () => { cs = await startFakeCharsheet(); });
@@ -89,6 +90,23 @@ describe('send only with the button', () => {
     ch.data = { ...ch.data, 'sk-0': '+9' };
     db.prepare("UPDATE characters SET synced_sheet_hash = 'x'").run();
     expect((await card(app, dm)).status).toBe('different');
+  });
+
+  it('values that look the same count as the same: "30 ft" = 30, an empty base speed, line breaks, a typographic minus', async () => {
+    const { app, db, dm } = await setup();
+    const ch = cs.state.characters.find((c) => c.id === 'ch1');
+    await request(app).put('/api/characters/ch1/build').set('Cookie', dm).send({ draft });
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    expect((await card(app, dm)).status).toBe('synced');
+    const s = ch.data;
+    ch.data = { ...s, speed: '30 ft', 'speed-base': '', features: String(s.features).replace(/\n/g, '\r\n') + '  ', 'save-str': String(s['save-str']).replace('-', '−') };
+    const c = await card(app, dm);
+    expect(c).toMatchObject({ status: 'synced', differences: 0 });
+    // A real difference in speed is written in the sheet's own style ("… ft").
+    const cc = JSON.parse(db.prepare("SELECT data_json FROM characters WHERE charsheet_id = 'ch1'").get().data_json);
+    const out = makeSame({ ...ch.data, speed: '35 ft' }, cc);
+    expect(out.sheet.speed).toBe('30 ft');
+    expect(out.changes).toEqual(['Speed: 35 ft → 30']);
   });
 
   it('records the last download, by button or automatically when char-sheet changed', async () => {

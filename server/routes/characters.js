@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 14:20
+// Written by Irmak Hakman — 2026-11-20 14:35
 // Characters: the campaign's char-sheet characters joined with cc's own copies. A DM sees every character and can
 // add empty slots; a player sees only the character they signed in to.
 
@@ -267,6 +267,7 @@ export function characterRoutes({ charsheet, db, live }) {
       name: (row && JSON.parse(row.data_json).name) || (got && got.name) || '',
       character: row ? JSON.parse(row.data_json) : null, status: cmp ? cmp.status : 'empty', ...(now ? transfers(now) : {}),
       changes: row ? unsentChanges(req, now, sheet, cmp) : null,
+      ...(row ? sheetView(JSON.parse(now.data_json), sheet) : {}),
       sheet: got ? got.data || {} : null, sheetError: got ? null : 'char-sheet could not be reached: the sheet is not shown.',
       pictures: Array.isArray(media) ? media.map((m) => ({ name: m.name || 'picture', isPortrait: !!m.isPortrait, url: `/api/characters/${q}/pictures/${encodeURIComponent(m.id)}` })) : null,
       sync: syncNote(sync),
@@ -472,17 +473,30 @@ export function characterRoutes({ charsheet, db, live }) {
 
   // What a send would write: { sheet, changes } | { nothing } | { error, code }. Never recalculates values already
   // on a sheet: a sheet with stats only gets what changed since cc's copy last matched it (prev).
+  // 5etools objects of cc's spells that the sheet `base` does not have yet (a Send adds them).
+  function missingSpellObjects(ch, base) {
+    const all = [...(ch.spells.cantrips || []), ...(ch.spells.prepared || []), ...(ch.spells.known || []), ...(ch.spells.granted || [])];
+    let have = [];
+    try { have = JSON.parse((base && base._spells) || '[]').filter(Boolean).map((x) => String(x.name || '').toLowerCase()); } catch { have = []; }
+    return spellObjectsFor(db, all.filter((s) => !have.includes(s.name.toLowerCase())));
+  }
+
+  // For the character screen: cc's copy in the char-sheet sheet's own shape (the values a Send writes, only the keys
+  // cc holds), so both tabs can be drawn the same way, and the keys that differ (marked on both tabs).
+  const SHEET_ONLY = ['hpcur', 'hptemp', 'ac', '_items', 'pp2', 'gp', 'ep', 'sp', 'cp', 'notes'];
+  function sheetView(ch, sheet) {
+    if (!ch || ch.importedFromSheet) return { ccSheet: null, diff: [] };
+    const base = sheet || {};
+    const made = makeSame(base, ch, missingSpellObjects(ch, base)).sheet;
+    for (const k of SHEET_ONLY) delete made[k];
+    return { ccSheet: made, diff: sheet ? sheetDiff(ch, sheet).map((d) => ({ key: d.key, cc: d.cc, sheet: d.sheet })) : [] };
+  }
+
   // A Send makes char-sheet hold exactly what cc has (makeSame): every value cc keeps is written as cc has it, so
   // afterwards the two are the same; char-sheet's own values (current HP, items, coins, notes…) stay.
   // (prev and inSync are no longer needed: kept so callers do not change.)
   function planSend(sheet, prev, ch, inSync, campaignId, csId) {
-    const all = [...(ch.spells.cantrips || []), ...(ch.spells.prepared || []), ...(ch.spells.known || []), ...(ch.spells.granted || [])];
-    // 5etools objects only for spells the sheet does not have yet.
-    const objsFor = (base) => {
-      let have = [];
-      try { have = JSON.parse((base && base._spells) || '[]').filter(Boolean).map((x) => String(x.name || '').toLowerCase()); } catch { have = []; }
-      return spellObjectsFor(db, all.filter((s) => !have.includes(s.name.toLowerCase())));
-    };
+    const objsFor = (base) => missingSpellObjects(ch, base);
     // A copy restored from a backup: the whole sheet of that moment goes back, then made the same as cc's copy.
     if (ch.restoredFrom && campaignId) {
       const v = versions.get(campaignId, csId, ch.restoredFrom.versionId);
@@ -634,9 +648,11 @@ export function characterRoutes({ charsheet, db, live }) {
     const v = versions.get(req.session.user.campaignId, req.params.id, req.params.vid);
     if (!v) return res.status(404).json({ error: 'No such version' });
     const base = `/api/characters/${encodeURIComponent(req.params.id)}/versions/${v.id}/pictures/`;
+    const character = v.cc_json ? JSON.parse(v.cc_json) : null;
+    const sheet = v.sheet_json ? JSON.parse(v.sheet_json) : null;
     res.json({
       id: v.id, at: v.created_at, reason: v.reason, actor: v.actor, complete: !!v.complete, name: v.cs_name,
-      character: v.cc_json ? JSON.parse(v.cc_json) : null, sheet: v.sheet_json ? JSON.parse(v.sheet_json) : null,
+      character, sheet, ...sheetView(character, sheet),
       pictures: v.complete ? JSON.parse(v.media_json || '[]').map((m, i) => ({ name: m.name, isPortrait: !!m.isPortrait, missing: !!m.missing, ...(m.missing ? {} : { url: base + i }) })) : null,
     });
   });
