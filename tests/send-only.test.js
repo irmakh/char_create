@@ -1,0 +1,108 @@
+// Written by Irmak Hakman — 2026-11-20 12:29
+// char-sheet changes only with the Send to char-sheet button: building, levelling up, restoring and importing change
+// cc's copy alone. Each character records when it was last sent and last downloaded. The character screen reads the
+// whole character (now, or a version) without changing anything.
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import request from 'supertest';
+import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
+import { fakeFivee } from './fivee.js';
+
+let cs;
+beforeAll(async () => { cs = await startFakeCharsheet(); });
+afterAll(async () => { await cs.close(); });
+beforeEach(() => {
+  cs.state.characters.find((c) => c.id === 'ch1').data = {};
+  cs.state.mediaDown = false;
+  cs.state.files = { '/uploads/c1/characters/p1': { mime: 'image/png', data: Buffer.from('png') }, '/uploads/c1/characters/x1': { mime: 'text/html', data: Buffer.from('<script>alert(1)</script>') } };
+  cs.state.media = { ch1: [
+    { id: 'p1', name: 'portrait.png', mimeType: 'image/png', dataUrl: '/uploads/c1/characters/p1', isPortrait: true },
+    { id: 'x1', name: 'page.html', mimeType: 'text/html', dataUrl: '/uploads/c1/characters/x1', isPortrait: false },
+  ] };
+});
+
+const draft = {
+  class: { name: 'Wizard', source: 'XPHB' }, background: { name: 'Sage', source: 'XPHB' },
+  species: { name: 'Elf', source: 'XPHB' }, speciesVersion: 'Wood Lineage', speciesSkills: ['Perception'],
+  abilities: { method: 'standardArray', base: { int: 15, con: 14, dex: 13, wis: 12, cha: 10, str: 8 }, bonus: { int: 2, con: 1 } },
+  skills: ['Investigation', 'Insight'], equipment: 'A', spells: { cantrips: [], prepared: [] }, name: 'Arwil',
+};
+const W = { name: 'Wizard', source: 'XPHB' };
+
+async function setup() {
+  const { app, db } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
+  const dm = await signIn(request, app);
+  await request(app).post('/api/books/XPHB/import').set('Cookie', dm);
+  return { app, db, dm };
+}
+const card = async (app, dm) => (await request(app).get('/api/characters').set('Cookie', dm)).body.find((c) => c.charsheetId === 'ch1');
+
+describe('send only with the button', () => {
+  it('building and levelling up change cc alone; Send writes char-sheet and records when', async () => {
+    const { app, dm } = await setup();
+    const ch = cs.state.characters.find((c) => c.id === 'ch1');
+    await request(app).put('/api/characters/ch1/build').set('Cookie', dm).send({ draft });
+    expect(ch.data).toEqual({});
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    expect(ch.data.level).toBe('1');
+    const sent = await card(app, dm);
+    expect(sent.status).toBe('synced');
+    expect(sent.cc.sentAt).toBeTruthy();
+
+    const pv = await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W, preview: true, withSend: true });
+    expect(pv.body.sheet).toBeUndefined();     // a level up never plans a char-sheet write
+    await request(app).post('/api/characters/ch1/levelup').set('Cookie', dm).send({ class: W });
+    expect(ch.data.level).toBe('1');
+    const after = await card(app, dm);
+    expect(after.status).toBe('changed');
+    expect(after.cc.sentAt).toBe(sent.cc.sentAt);
+  });
+
+  it('records the last download, by button or automatically when char-sheet changed', async () => {
+    const { app, dm } = await setup();
+    const ch = cs.state.characters.find((c) => c.id === 'ch1');
+    ch.data = { name: 'Arwil', class: 'Wizard', level: '3', species: 'Elf', hpmax: '14', int: '16' };
+    await request(app).post('/api/characters/ch1/download').set('Cookie', dm);
+    const first = await card(app, dm);
+    expect(first.cc).toMatchObject({ downloadedHow: 'button', sentAt: null });
+    expect(first.cc.downloadedAt).toBeTruthy();
+    // Confirm the details, then char-sheet changes HP: cc's copy follows on its own.
+    const adopt = (await request(app).get('/api/characters/ch1/adopt').set('Cookie', dm)).body;
+    await request(app).post('/api/characters/ch1/adopt').set('Cookie', dm).send({ classes: adopt.proposal.classes.map((c) => ({ ...c.match, level: c.level })), scores: adopt.proposal.scores, hpMax: 14 });
+    ch.data = { ...ch.data, hpmax: '20' };
+    const auto = await card(app, dm);
+    expect(auto.sync.pulled.length).toBeGreaterThan(0);
+    expect(auto.cc.downloadedHow).toBe('auto');
+  });
+});
+
+describe('the character screen', () => {
+  it('shows the whole character now: cc copy, every sheet field and the pictures', async () => {
+    const { app, dm } = await setup();
+    await request(app).put('/api/characters/ch1/build').set('Cookie', dm).send({ draft });
+    cs.state.characters.find((c) => c.id === 'ch1').data = { name: 'Arwil', gp: '7', notes: 'hello' };
+    const v = (await request(app).get('/api/characters/ch1/view').set('Cookie', dm)).body;
+    expect(v).toMatchObject({ name: 'Arwil', status: 'changed', sheet: { gp: '7', notes: 'hello' }, sentAt: null });
+    expect(v.character.classes[0].name).toBe('Wizard');
+    expect(v.pictures.map((p) => [p.name, p.isPortrait, p.url])).toEqual([
+      ['portrait.png', true, '/api/characters/ch1/pictures/p1'], ['page.html', false, '/api/characters/ch1/pictures/x1']]);
+    const img = await request(app).get(v.pictures[0].url).set('Cookie', dm);
+    expect(img.status).toBe(200);
+    expect(img.headers['content-type']).toMatch(/^image\/png/);
+    expect(img.headers['x-content-type-options']).toBe('nosniff');
+    // A file that is not a picture is never served as a page on cc's site.
+    const html = await request(app).get(v.pictures[1].url).set('Cookie', dm);
+    expect(html.headers['content-type']).toMatch(/^application\/octet-stream/);
+    expect(html.headers['content-disposition']).toBe('attachment');
+  });
+
+  it('a player sees their own character now, but not another’s and not History', async () => {
+    const { app, dm } = await setup();
+    const v = (await request(app).post('/api/characters/ch1/versions').set('Cookie', dm)).body;
+    const player = await signIn(request, app, { type: 'character', characterId: 'ch1', password: 'pw1' });
+    expect((await request(app).get('/api/characters/ch1/view').set('Cookie', player)).status).toBe(200);
+    expect((await request(app).get('/api/characters/ch1/pictures/p1').set('Cookie', player)).status).toBe(200);
+    expect((await request(app).get('/api/characters/ch3/view').set('Cookie', player)).status).toBe(403);
+    expect((await request(app).get('/api/characters/ch3/pictures/p1').set('Cookie', player)).status).toBe(403);
+    expect((await request(app).get(`/api/characters/ch1/versions/${v.id}/pictures/0`).set('Cookie', player)).status).toBe(403);
+  });
+});

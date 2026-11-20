@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 09:57
+// Written by Irmak Hakman — 2026-11-20 12:29
 // History page: a character's versions (newest first), what each holds, and restore (here, or here and in
 // char-sheet). The DM can delete versions.
 
@@ -44,18 +44,16 @@
     load();
   }
 
-  async function restore(v, toCharsheet) {
-    const text = toCharsheet
-      ? `Restore everything to ${when(v.at)}?\n\nBoth the Character Creator copy and the char-sheet sheet go back to that moment: current and max HP, items, coins, notes, stats and pictures. Changes made since are undone. The current state is saved as a version first, so this can be undone.`
-      : `Restore only the Character Creator copy to ${when(v.at)}?\n\nThe char-sheet sheet does NOT change: current HP, items, coins and notes stay as they are now. Sending to char-sheet later writes stats and max HP, but not current HP. To put everything back, use "Restore everything" instead.`;
+  async function restore(v) {
+    const text = v.complete && v.hasSheet
+      ? `Restore ${when(v.at)} in Character Creator?\n\nchar-sheet does NOT change now. When you press Send to char-sheet, the whole char-sheet record of that moment goes back too: current and max HP, items, coins, notes, stats and pictures.\n\nThe current state is saved as a version first, so this can be undone.`
+      : `Restore the Character Creator copy of ${when(v.at)}?\n\nThis version is incomplete (saved before complete backups), so only the Character Creator copy comes back; Send to char-sheet afterwards adds only its changes. char-sheet does NOT change now.\n\nThe current state is saved as a version first, so this can be undone.`;
     if (!confirm(text)) return;
     try {
-      const out = await api('POST', `/api/characters/${encodeURIComponent(id)}/versions/${v.id}/restore`, { charsheet: toCharsheet });
-      if (toCharsheet && out.mismatches && out.mismatches.length) {
-        showMsg($('msg'), `Restored, but char-sheet now shows something different for: ${out.mismatches.map((m) => `${m.key} (backup ${m.backup || '–'}, now ${m.now || '–'})`).join(', ')}. An open sheet or the DM table may have saved over it; restore again once they are closed.`, 'err');
-      } else {
-        showMsg($('msg'), toCharsheet ? 'Everything restored: Character Creator and char-sheet match the backup (checked).' : 'Character Creator copy restored. char-sheet was not changed.', 'ok');
-      }
+      const out = await api('POST', `/api/characters/${encodeURIComponent(id)}/versions/${v.id}/restore`, {});
+      showMsg($('msg'), out.restored.sheetOnSend
+        ? 'Restored in Character Creator. char-sheet has not changed: press Send to char-sheet on the Characters page to put the whole sheet and pictures back there.'
+        : 'Character Creator copy restored. char-sheet has not changed.', 'ok');
       load();
     } catch (err) { showMsg($('msg'), err.message, 'err'); }
   }
@@ -109,8 +107,8 @@
               : el('span', { class: 'cc-chip', style: 'border-color:var(--blood);color:var(--blood)', title: 'Saved before complete backups: the char-sheet sheet or its pictures are missing' }, 'Incomplete'))),
         el('div', { class: 'cc-actions' },
           el('button', { type: 'button', class: 'lt-btn-quiet', 'aria-expanded': String(open.has(v.id)), onclick: () => toggle(v) }, open.has(v.id) ? 'Hide' : 'Show'),
-          v.complete && v.hasSheet ? el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => restore(v, true) }, 'Restore everything') : null,
-          v.hasCc ? el('button', { type: 'button', class: 'lt-btn', onclick: () => restore(v, false) }, 'Restore only the Character Creator copy') : null,
+          el('a', { class: 'lt-btn', href: `/character?id=${encodeURIComponent(id)}&version=${v.id}` }, 'View whole character'),
+          v.hasCc ? el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => restore(v) }, 'Restore in Character Creator') : null,
           user.role === 'dm' ? el('button', { type: 'button', class: 'lt-btn lt-btn-danger', onclick: () => remove(v) }, 'Delete') : null),
         open.has(v.id) && cache[v.id] ? detail(cache[v.id]) : null)));
     } catch (err) { showMsg($('msg'), err.message, 'err'); }

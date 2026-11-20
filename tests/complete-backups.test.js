@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 09:57
+// Written by Irmak Hakman — 2026-11-20 12:29
 // Complete backups: every version holds cc's copy and the whole char-sheet record (name, sheet, pictures). When
 // char-sheet cannot be read completely the change is refused; versions from before are kept and marked Incomplete.
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
@@ -46,7 +46,12 @@ describe('complete backups', () => {
     expect(list[0]).toMatchObject({ reason: 'Before level up to 2', complete: true, hasCc: true, hasSheet: true, pictures: 2 });
     const full = (await request(app).get(`/api/characters/ch1/versions/${list[0].id}`).set('Cookie', dm)).body;
     expect(full).toMatchObject({ complete: true, name: 'Arwil', sheet: { name: 'Arwil', gp: '50', notes: 'secret door' } });
-    expect(full.pictures).toEqual([{ name: 'portrait.png', isPortrait: true, missing: false }, { name: 'map.jpg', isPortrait: false, missing: false }]);
+    expect(full.pictures).toEqual([
+      { name: 'portrait.png', isPortrait: true, missing: false, url: `/api/characters/ch1/versions/${list[0].id}/pictures/0` },
+      { name: 'map.jpg', isPortrait: false, missing: false, url: `/api/characters/ch1/versions/${list[0].id}/pictures/1` }]);
+    const pic = await request(app).get(full.pictures[1].url).set('Cookie', dm);
+    expect(pic.headers['content-type']).toMatch(/^image\/jpeg/);
+    expect(pic.body.toString()).toBe('fake-jpg-bytes');
     // Picture bytes are stored once, however many versions have them.
     expect((await request(app).post('/api/characters/ch1/versions').set('Cookie', dm)).status).toBe(201);
     expect(db.prepare('SELECT COUNT(*) AS n FROM version_media').get().n).toBe(2);
@@ -75,7 +80,7 @@ describe('complete backups', () => {
     expect(full.pictures[1]).toEqual({ name: 'map.jpg', isPortrait: false, missing: true });
   });
 
-  it('Restore everything puts the sheet and the pictures back (portrait included)', async () => {
+  it('Restore, then Send, puts the sheet and the pictures back (portrait included)', async () => {
     const { app, dm } = await setup();
     const ch = cs.state.characters.find((c) => c.id === 'ch1');
     ch.data = { name: 'Arwil', gp: '50' };
@@ -86,10 +91,12 @@ describe('complete backups', () => {
     cs.state.files['/uploads/c1/characters/n1'] = { mime: 'image/png', data: Buffer.from('new') };
     cs.state.media.ch1.push({ id: 'n1', name: 'new.png', mimeType: 'image/png', dataUrl: '/uploads/c1/characters/n1', isPortrait: true });
 
-    const res = await request(app).post(`/api/characters/ch1/versions/${v.id}/restore`).set('Cookie', dm).send({ charsheet: true });
+    const res = await request(app).post(`/api/characters/ch1/versions/${v.id}/restore`).set('Cookie', dm).send({});
     expect(res.status).toBe(200);
-    expect(res.body.restored.pictures).toEqual({ added: 1, removed: 1 });
-    expect(ch.data).toEqual({ name: 'Arwil', gp: '50' });
+    expect(ch.data.gp).toBe('1');                 // restoring alone does not touch char-sheet
+    expect(cs.state.media.ch1.map((m) => m.name)).toEqual(['map.jpg', 'new.png']);
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);   // the Send button puts it all back
+    expect(ch.data).toEqual({ name: 'Arwil', gp: '50', profbonus: '2' });   // a missing proficiency bonus is always filled in
     const pics = cs.state.media.ch1.map((m) => ({ name: m.name, isPortrait: m.isPortrait, bytes: cs.state.files[m.dataUrl].data.toString() }));
     expect(pics).toEqual([{ name: 'map.jpg', isPortrait: false, bytes: 'fake-jpg-bytes' }, { name: 'portrait.png', isPortrait: true, bytes: 'fake-png-bytes' }]);
   });
@@ -100,12 +107,10 @@ describe('complete backups', () => {
       VALUES ('c1', 'ch1', '2026-11-19T10:00:00.000Z', 'Before level up to 2', 1, '', (SELECT data_json FROM characters WHERE charsheet_id = 'ch1'), '{"name":"Arwil"}', 0)`).run().lastInsertRowid;
     const v = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body.find((x) => x.id === Number(old));
     expect(v).toMatchObject({ complete: false, pictures: null });
-    const full = await request(app).post(`/api/characters/ch1/versions/${old}/restore`).set('Cookie', dm).send({ charsheet: true });
-    expect(full.status).toBe(400);
-    expect(full.body.code).toBe('INCOMPLETE');
-    // cc's copy alone can still come back, without a "send the whole old sheet" afterwards.
+    // cc's copy alone comes back, without a "send the whole old sheet" afterwards.
     const ccOnly = await request(app).post(`/api/characters/ch1/versions/${old}/restore`).set('Cookie', dm).send({});
     expect(ccOnly.status).toBe(200);
+    expect(ccOnly.body.restored).toEqual({ cc: true, sheetOnSend: false });
     expect((await request(app).get('/api/characters/ch1').set('Cookie', dm)).body.character.restoredFrom).toBeUndefined();
   });
 
@@ -121,6 +126,8 @@ describe('complete backups', () => {
     const pv = await request(app).post('/api/characters/ch1/import').set('Cookie', dm).send({ file, preview: true });
     expect(pv.body.pictures).toMatch(/^2 picture/);
     await request(app).post('/api/characters/ch1/import').set('Cookie', dm).send({ file });
+    expect(cs.state.media.ch1).toEqual([]);      // nothing on char-sheet until Send
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
     expect(cs.state.media.ch1.map((m) => [m.name, m.isPortrait])).toEqual([['portrait.png', true], ['map.jpg', false]]);
   });
 });

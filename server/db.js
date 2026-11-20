@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 09:57
+// Written by Irmak Hakman — 2026-11-20 12:29
 // The app database (SQLite via better-sqlite3). Schema changes are numbered migrations: append a new entry to
 // MIGRATIONS, never edit one that has shipped. user_version records how far a database has been migrated.
 
@@ -119,6 +119,22 @@ const MIGRATIONS = [
     mime TEXT NOT NULL,
     data BLOB NOT NULL
   );
+  `,
+  // 7: when cc's copy was last sent to char-sheet (the Send button) and last downloaded from it (the Download button,
+  // downloaded_how 'button', or an automatic update when char-sheet changed, 'auto'). Filled for existing characters
+  // from the versions saved right before those actions.
+  `
+  ALTER TABLE characters ADD COLUMN sent_at TEXT;
+  ALTER TABLE characters ADD COLUMN downloaded_at TEXT;
+  ALTER TABLE characters ADD COLUMN downloaded_how TEXT;
+  UPDATE characters SET sent_at = (SELECT MAX(v.created_at) FROM character_versions v
+    WHERE v.campaign_id = characters.campaign_id AND v.charsheet_id = characters.charsheet_id AND v.reason = 'Before sending to char-sheet');
+  UPDATE characters SET
+    downloaded_at = (SELECT v.created_at FROM character_versions v WHERE v.campaign_id = characters.campaign_id AND v.charsheet_id = characters.charsheet_id
+      AND v.reason IN ('Before downloading from char-sheet', 'Before syncing from char-sheet') ORDER BY v.id DESC LIMIT 1),
+    downloaded_how = (SELECT CASE v.reason WHEN 'Before syncing from char-sheet' THEN 'auto' ELSE 'button' END FROM character_versions v
+      WHERE v.campaign_id = characters.campaign_id AND v.charsheet_id = characters.charsheet_id
+      AND v.reason IN ('Before downloading from char-sheet', 'Before syncing from char-sheet') ORDER BY v.id DESC LIMIT 1);
   `,
 ];
 

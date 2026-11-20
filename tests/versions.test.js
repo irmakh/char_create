@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 22:20
+// Written by Irmak Hakman — 2026-11-20 12:29
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
@@ -52,9 +52,20 @@ describe('character versions', () => {
     const full = (await request(app).get(`/api/characters/ch1/versions/${v.id}`).set('Cookie', dm)).body;
     expect(full.sheet).toEqual({ name: 'Arwil', gp: '50', hpcur: '3' });
 
-    const back = await request(app).post(`/api/characters/ch1/versions/${v.id}/restore`).set('Cookie', dm).send({ charsheet: true });
-    expect(ch.data).toEqual({ name: 'Arwil', gp: '50', hpcur: '3' });
-    expect(back.body.mismatches).toEqual([]); // read back and checked
+    // Restoring changes only cc; the Send button then puts the whole sheet of that moment back.
+    const back = await request(app).post(`/api/characters/ch1/versions/${v.id}/restore`).set('Cookie', dm).send({});
+    expect(back.body.restored).toEqual({ cc: true, sheetOnSend: true });
+    expect(ch.data.class).toBe('Wizard');
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    expect(ch.data).toEqual({ name: 'Arwil', gp: '50', hpcur: '3', profbonus: '2' });   // a missing proficiency bonus is always filled in
+  });
+
+  it('restoring never writes to char-sheet itself', async () => {
+    const { app, dm } = await setup();
+    const v = (await request(app).post('/api/characters/ch1/versions').set('Cookie', dm)).body;
+    const res = await request(app).post(`/api/characters/ch1/versions/${v.id}/restore`).set('Cookie', dm).send({ charsheet: true });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('SEND_ONLY');
   });
 
   it('a send preview lists what would be written and changes nothing', async () => {

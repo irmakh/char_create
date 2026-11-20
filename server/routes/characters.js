@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 09:57
+// Written by Irmak Hakman — 2026-11-20 12:29
 // Characters: the campaign's char-sheet characters joined with cc's own copies. A DM sees every character and can
 // add empty slots; a player sees only the character they signed in to.
 
@@ -44,6 +44,16 @@ export function characterRoutes({ charsheet, db, live }) {
   const byCampaign = db.prepare('SELECT * FROM characters WHERE campaign_id = ?');
   const versions = createVersionStore(db);
 
+  // When cc's copy last went to char-sheet (Send) and came from it (Download, or an automatic update), and what the
+  // next Send puts back when a version or a file was restored here (restoredFrom).
+  function transfers(row) {
+    const data = JSON.parse(row.data_json);
+    return {
+      sentAt: row.sent_at || null, downloadedAt: row.downloaded_at || null, downloadedHow: row.downloaded_how || null,
+      pendingRestore: data.restoredFrom ? { at: data.restoredFrom.at, what: data.restoredFrom.what || null } : null,
+    };
+  }
+
   // status: synced / changed (cc has it), charsheet-only (char-sheet has stats, cc does not), empty (a bare slot).
   function card(cs, row, sheetHasStats) {
     const data = row ? JSON.parse(row.data_json) : null;
@@ -58,6 +68,7 @@ export function characterRoutes({ charsheet, db, live }) {
       cc: row ? {
         id: row.id, level: levelOf(data), summary: summaryOf(data), updatedAt: row.updated_at,
         fromSheet: !!(data.importedFromSheet || data.adopted), needsConfirm: !!data.importedFromSheet,
+        ...transfers(row),
       } : null,
     };
   }
@@ -143,17 +154,21 @@ export function characterRoutes({ charsheet, db, live }) {
       });
     } catch { return { pulled: [] }; }
     const json = JSON.stringify(out.character);
-    db.prepare('UPDATE characters SET name = ?, data_json = ?, synced_hash = ?, synced_json = ?, synced_sheet_hash = ?, updated_at = ? WHERE id = ?')
-      .run(out.character.name, json, hashData(json), json, sh, new Date().toISOString(), row.id);
+    const now = new Date().toISOString();
+    db.prepare("UPDATE characters SET name = ?, data_json = ?, synced_hash = ?, synced_json = ?, synced_sheet_hash = ?, updated_at = ?, downloaded_at = ?, downloaded_how = 'auto' WHERE id = ?")
+      .run(out.character.name, json, hashData(json), json, sh, now, now, row.id);
     return { pulled: out.changes, needsConfirm: !!out.needsConfirm };
   }
   // char-sheet announced a change over its websocket (lib/live.js): the same sync, as the signed-in person it found.
   if (live) live.setSyncer((session, csId) => syncFromSheet({ session, params: { id: csId } }, csId));
   const syncNote = (s) =>(s.pulled.length || s.conflict ? s : undefined);
-  // After cc wrote a whole sheet (restore, import): remember what char-sheet stored now.
-  async function recordSheetHash(req, csId = req.params.id) {
-    const got = await charsheet.getCharacter(csAuth(req.session), csId).catch(() => null);
-    if (got) db.prepare('UPDATE characters SET synced_sheet_hash = ? WHERE campaign_id = ? AND charsheet_id = ?').run(sheetHash(got.data), String(req.session.user.campaignId), String(csId));
+  // A picture from char-sheet or a version, sent so that it can only ever show as a picture: an uploaded file of
+  // another type (an SVG with script, an HTML page) is not run on cc's site.
+  function sendPicture(res, mime, data, maxAge) {
+    const image = /^image\/(png|jpeg|gif|webp|avif|bmp|svg\+xml)$/i.test(String(mime || ''));
+    res.set({ 'Cache-Control': `private, max-age=${maxAge}`, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" });
+    if (!image) res.set('Content-Disposition', 'attachment');
+    res.type(image ? mime : 'application/octet-stream').send(data);
   }
 
   // A complete version before any change: cc's copy and the whole char-sheet record (name, sheet, pictures) as they
@@ -202,6 +217,35 @@ export function characterRoutes({ charsheet, db, live }) {
     const sync = await syncFromSheet(req);
     const row = rowFor(req.session.user.campaignId, req.params.id);
     res.json({ charsheetId: String(req.params.id), character: row ? JSON.parse(row.data_json) : null, status: row ? statusOf(row) : 'empty', sync: syncNote(sync) });
+  });
+
+  // The whole character as it is now, for the character screen: cc's copy, the char-sheet sheet and its pictures.
+  r.get('/:id/view', requireSignIn, async (req, res) => {
+    if (!guard(req, res)) return;
+    const auth = csAuth(req.session);
+    const sync = await syncFromSheet(req);
+    const row = rowFor(req.session.user.campaignId, req.params.id);
+    const got = await charsheet.getCharacter(auth, req.params.id).catch(() => null);
+    const media = got ? await charsheet.listMedia(auth, req.params.id).catch(() => null) : null;
+    const q = encodeURIComponent(req.params.id);
+    res.json({
+      charsheetId: String(req.params.id), at: new Date().toISOString(),
+      name: (row && JSON.parse(row.data_json).name) || (got && got.name) || '',
+      character: row ? JSON.parse(row.data_json) : null, status: row ? statusOf(row) : 'empty', ...(row ? transfers(row) : {}),
+      sheet: got ? got.data || {} : null, sheetError: got ? null : 'char-sheet could not be reached: the sheet is not shown.',
+      pictures: Array.isArray(media) ? media.map((m) => ({ name: m.name || 'picture', isPortrait: !!m.isPortrait, url: `/api/characters/${q}/pictures/${encodeURIComponent(m.id)}` })) : null,
+      sync: syncNote(sync),
+    });
+  });
+
+  // One picture of the character, read from char-sheet (cc's pages never call char-sheet themselves).
+  r.get('/:id/pictures/:mid', requireSignIn, async (req, res) => {
+    if (!guard(req, res)) return;
+    const auth = csAuth(req.session);
+    const m = ((await charsheet.listMedia(auth, req.params.id)) || []).find((x) => String(x.id) === String(req.params.mid));
+    const file = m ? await charsheet.fetchFile(m.dataUrl) : null;
+    if (!file) return res.status(404).json({ error: 'No such picture' });
+    sendPicture(res, file.mime, file.data, 300);
   });
 
   // Save a finished level-1 build (checked on the server).
@@ -289,14 +333,8 @@ export function characterRoutes({ charsheet, db, live }) {
       // Nothing is saved: the confirmation window shows these first.
       const changes = describeChanges(ch, out.character);
       if (out.rollLater) changes.unshift({ label: 'Max HP', before: String(ch.derived.hpMax), after: `+ d${out.hpDie.faces}${out.hpDie.conMod ? ` ${out.hpDie.conMod > 0 ? '+' : '−'} ${Math.abs(out.hpDie.conMod)}` : ''} (rolled when you confirm)` });
-      let sheetPlan = null;
-      if (req.body.withSend) {
-        const got = await charsheet.getCharacter(csAuth(req.session), req.params.id).catch(() => null);
-        const baseline = row.synced_json || (row.synced_hash === hashData(row.data_json) ? row.data_json : null);
-        sheetPlan = planSend((got && got.data) || {}, baseline ? JSON.parse(baseline) : null, out.character, false);
-        if (out.rollLater && sheetPlan.changes) sheetPlan.changes = sheetPlan.changes.map((x) => (x.startsWith('max HP') ? 'max HP + the rolled amount' : x));
-      }
-      return res.json({ preview: true, changes, sheet: sheetPlan, sync: syncNote(sync) });
+      // A level up changes only cc's copy; char-sheet changes only with the Send to char-sheet button.
+      return res.json({ preview: true, changes, sync: syncNote(sync) });
     }
     await snapshot(req, `Before level up to ${out.character.derived.level}`);
     // Characters that were in sync before cc kept a "last matched" copy get one now, so a send adds only this.
@@ -348,8 +386,8 @@ export function characterRoutes({ charsheet, db, live }) {
     const stored = await charsheet.getCharacter(auth, req.params.id).catch(() => null);
     delete ch.restoredFrom;   // the snapshot is on the sheet now; the next send is a normal one
     const json = JSON.stringify(ch);
-    db.prepare('UPDATE characters SET data_json = ?, synced_hash = ?, synced_json = ?, synced_sheet_hash = ? WHERE id = ?')
-      .run(json, hashData(json), json, sheetHash(stored ? stored.data : plan.sheet), row.id);
+    db.prepare('UPDATE characters SET data_json = ?, synced_hash = ?, synced_json = ?, synced_sheet_hash = ?, sent_at = ? WHERE id = ?')
+      .run(json, hashData(json), json, sheetHash(stored ? stored.data : plan.sheet), new Date().toISOString(), row.id);
     res.json({ ok: true, status: 'synced', changes: plan.changes });
   });
 
@@ -412,9 +450,10 @@ export function characterRoutes({ charsheet, db, live }) {
         const verCc = JSON.parse(v.cc_json);
         const { restoredFrom, ...cur } = ch; // eslint-disable-line no-unused-vars
         const since = levelUpDelta(snap, verCc, cur, spellObjectsFor(db, newSpellRefs(verCc, cur)));
+        const what = ch.restoredFrom.what === 'file' ? `from the imported file (version saved ${at} UTC)` : `as it was on ${at} UTC`;
         return {
           sheet: since.sheet,
-          changes: [`the whole char-sheet sheet as it was on ${at} UTC (HP, items, coins, spells, notes, pictures, everything)`, ...since.changes.map((x) => `then: ${x}`)],
+          changes: [`the whole char-sheet sheet ${what} (HP, items, coins, spells, notes, pictures, everything)`, ...since.changes.map((x) => `then: ${x}`)],
           restored: true, version: v,
         };
       }
@@ -445,7 +484,8 @@ export function characterRoutes({ charsheet, db, live }) {
     if (!ch.name) ch.name = (got && got.name) || 'Unnamed';
     const json = JSON.stringify(ch);
     saveRow(user, req.params.id, ch, hashData(json));
-    db.prepare('UPDATE characters SET synced_json = ?, synced_sheet_hash = ? WHERE campaign_id = ? AND charsheet_id = ?').run(json, sheetHash(got && got.data), String(user.campaignId), String(req.params.id));
+    db.prepare("UPDATE characters SET synced_json = ?, synced_sheet_hash = ?, downloaded_at = ?, downloaded_how = 'button' WHERE campaign_id = ? AND charsheet_id = ?")
+      .run(json, sheetHash(got && got.data), new Date().toISOString(), String(user.campaignId), String(req.params.id));
     res.json({ character: ch, status: 'synced' });
   });
 
@@ -514,23 +554,29 @@ export function characterRoutes({ charsheet, db, live }) {
         preview: true, name: f.name, exportedAt: f.exportedAt, fromCampaign: f.campaign && f.campaign.name,
         otherCharacter: String(f.charsheetId) !== String(req.params.id) || (f.campaign && String(f.campaign.id) !== String(user.campaignId)),
         cc: ccRows, sheet: sheetRows,
-        pictures: sheet ? (pictures ? `${pictures.length} picture(s) from the file replace the sheet's pictures` : 'not in this file: the sheet keeps its pictures') : null,
+        pictures: sheet ? (pictures ? `${pictures.length} picture(s) from the file replace the sheet's pictures when you send` : 'not in this file: the sheet keeps its pictures') : null,
       });
     }
 
+    if (!character && !row) return res.status(400).json({ error: 'This file has no Character Creator copy and this character is not in Character Creator yet, so there is nothing to import into. Download it from char-sheet first.', code: 'NOTHING_TO_IMPORT' });
+    // Only cc's copy changes. The file's sheet and pictures are kept as a version, and the next Send to char-sheet
+    // puts them on char-sheet (the same way a restored version does).
     const before = await snapshot(req, `Before importing a file (${String(f.exportedAt || '').slice(0, 10)})`);
-    if (live) live.ownWrite(user.campaignId, req.params.id);
-    if (sheet) await charsheet.putCharacter(csAuth(req.session), req.params.id, sheet);
-    // A complete file brings its pictures back too; an older file without pictures leaves them as they are.
-    if (sheet && pictures) await restorePictures(csAuth(req.session), req.params.id, pictures, before);
-    if (character) {
-      const json = JSON.stringify(character);
-      saveRow(user, req.params.id, character, sheet ? hashData(json) : undefined);
-      db.prepare('UPDATE characters SET synced_json = ?, synced_hash = ? WHERE campaign_id = ? AND charsheet_id = ?')
-        .run(sheet ? json : null, sheet ? hashData(json) : null, String(user.campaignId), String(req.params.id));
-      if (sheet) await recordSheetHash(req);
+    const ch = character ? { ...character } : JSON.parse(row.data_json);
+    delete ch.restoredFrom;
+    if (sheet) {
+      // An older file without pictures keeps the pictures char-sheet has now.
+      const media = pictures ? pictures.map((p) => ({ name: p.name, mimeType: p.mime, isPortrait: p.isPortrait, file: { mime: p.mime, data: p.data } })) : before.media;
+      const record = { name: f.name || before.name, data: sheet, media };
+      const vid = versions.save({ campaignId: user.campaignId, charsheetId: req.params.id, reason: `Imported file (exported ${String(f.exportedAt || '').slice(0, 10)})`,
+        actor: user.role === 'dm' ? 'DM' : (user.characterName || 'Player'), row: { data_json: JSON.stringify(ch) }, record })
+        || versions.list(user.campaignId, req.params.id)[0].id;   // the same as the version just saved
+      const v = versions.get(user.campaignId, req.params.id, vid);
+      ch.restoredFrom = { versionId: v.id, at: v.created_at, what: 'file' };
     }
-    res.json({ ok: true, imported: { cc: !!character, charsheet: !!sheet } });
+    saveRow(user, req.params.id, ch);
+    db.prepare('UPDATE characters SET synced_hash = NULL WHERE campaign_id = ? AND charsheet_id = ?').run(String(user.campaignId), String(req.params.id));
+    res.json({ ok: true, imported: { cc: !!character, sheetOnSend: !!sheet } });
   });
 
   // ── Versions (DM only; they are still saved before every change, players' changes included) ──
@@ -550,60 +596,42 @@ export function characterRoutes({ charsheet, db, live }) {
     if (!guard(req, res)) return;
     const v = versions.get(req.session.user.campaignId, req.params.id, req.params.vid);
     if (!v) return res.status(404).json({ error: 'No such version' });
+    const base = `/api/characters/${encodeURIComponent(req.params.id)}/versions/${v.id}/pictures/`;
     res.json({
-      id: v.id, at: v.created_at, reason: v.reason, complete: !!v.complete, name: v.cs_name,
+      id: v.id, at: v.created_at, reason: v.reason, actor: v.actor, complete: !!v.complete, name: v.cs_name,
       character: v.cc_json ? JSON.parse(v.cc_json) : null, sheet: v.sheet_json ? JSON.parse(v.sheet_json) : null,
-      pictures: v.complete ? JSON.parse(v.media_json || '[]').map((m) => ({ name: m.name, isPortrait: !!m.isPortrait, missing: !!m.missing })) : null,
+      pictures: v.complete ? JSON.parse(v.media_json || '[]').map((m, i) => ({ name: m.name, isPortrait: !!m.isPortrait, missing: !!m.missing, ...(m.missing ? {} : { url: base + i }) })) : null,
     });
   });
 
-  // Restore a version: cc's copy always; the char-sheet sheet too when asked (charsheet: true).
+  // A picture as a version saved it (the bytes are kept in cc).
+  r.get('/:id/versions/:vid/pictures/:n', requireDm, (req, res) => {
+    if (!guard(req, res)) return;
+    const v = versions.get(req.session.user.campaignId, req.params.id, req.params.vid);
+    const p = v ? versions.pictures(v)[Number(req.params.n)] : null;
+    if (!p || !p.data) return res.status(404).json({ error: 'No such picture' });
+    sendPicture(res, p.mime, p.data, 86400);
+  });
+
+  // Restore a version into cc's copy. char-sheet does not change here: for a complete version, the next Send to
+  // char-sheet puts back the whole char-sheet record of that moment (sheet and pictures), plus any level ups since.
   // The current state is saved as a version first, so a restore can be undone.
   r.post('/:id/versions/:vid/restore', requireDm, async (req, res) => {
     if (!guard(req, res)) return;
     const user = req.session.user;
     const v = versions.get(user.campaignId, req.params.id, req.params.vid);
     if (!v) return res.status(404).json({ error: 'No such version' });
-    const toCharsheet = !!(req.body && req.body.charsheet);
-    // Only a complete version can put char-sheet back: an Incomplete one (saved before complete backups) lacks the
-    // sheet or its pictures.
-    if (toCharsheet && !(v.complete && v.sheet_json)) return res.status(400).json({ error: 'This version is incomplete (saved before complete backups), so it cannot restore char-sheet. Restore only the Character Creator copy, or pick a complete version.', code: 'INCOMPLETE' });
-    const before = await snapshot(req, `Before restoring the version of ${v.created_at.slice(0, 16).replace('T', ' ')}`);
-    let pics = null;
-    if (toCharsheet) {
-      if (live) live.ownWrite(user.campaignId, req.params.id);
-      await charsheet.putCharacter(csAuth(req.session), req.params.id, JSON.parse(v.sheet_json));
-      pics = await restorePictures(csAuth(req.session), req.params.id, versions.pictures(v), before);
-    }
-    const row = rowFor(user.campaignId, req.params.id);
-    if (v.cc_json) {
-      const ch = JSON.parse(v.cc_json);
-      // Only cc's copy came back: the next send puts back the whole char-sheet record of that moment too (the user
-      // wants a send to be the entire snapshot of the character at that time). Complete versions only.
-      if (!toCharsheet && v.complete && v.sheet_json) ch.restoredFrom = { versionId: v.id, at: v.created_at };
-      else delete ch.restoredFrom;
-      // In sync again only when both halves of a version that was in sync came back.
-      saveRow(user, req.params.id, ch, toCharsheet && v.synced ? hashData(v.cc_json) : undefined);
-      if (toCharsheet && v.synced) {
-        db.prepare('UPDATE characters SET synced_json = ? WHERE campaign_id = ? AND charsheet_id = ?').run(v.cc_json, String(user.campaignId), String(req.params.id));
-        await recordSheetHash(req);
-      } else {
-        db.prepare('UPDATE characters SET synced_hash = NULL WHERE campaign_id = ? AND charsheet_id = ?').run(String(user.campaignId), String(req.params.id));
-      }
-    } else if (row) {
-      db.prepare('DELETE FROM characters WHERE id = ?').run(row.id); // cc did not have the character back then
-    }
-    // After a full restore, read the sheet back and check the values people look at first.
-    let mismatches = [];
-    if (toCharsheet) {
-      const want = JSON.parse(v.sheet_json);
-      const got = await charsheet.getCharacter(csAuth(req.session), req.params.id).catch(() => null);
-      const have = (got && got.data) || {};
-      mismatches = ['name', 'level', 'class', 'hpcur', 'hpmax', 'hptemp']
-        .filter((k) => String(want[k] ?? '') !== String(have[k] ?? ''))
-        .map((k) => ({ key: k, backup: want[k] ?? '', now: have[k] ?? '' }));
-    }
-    res.json({ ok: true, restored: { cc: true, charsheet: toCharsheet, pictures: pics }, mismatches });
+    if (req.body && req.body.charsheet) return res.status(400).json({ error: 'Restoring changes only Character Creator. Use Send to char-sheet afterwards to put it on char-sheet.', code: 'SEND_ONLY' });
+    if (!v.cc_json) return res.status(400).json({ error: 'Character Creator had no copy of this character in that version, so there is nothing to restore here.', code: 'NO_CC_COPY' });
+    await snapshot(req, `Before restoring the version of ${v.created_at.slice(0, 16).replace('T', ' ')}`);
+    const ch = JSON.parse(v.cc_json);
+    // Only a complete version can put char-sheet back on Send: an Incomplete one (saved before complete backups)
+    // lacks the sheet or its pictures.
+    if (v.complete && v.sheet_json) ch.restoredFrom = { versionId: v.id, at: v.created_at };
+    else delete ch.restoredFrom;
+    saveRow(user, req.params.id, ch);
+    db.prepare('UPDATE characters SET synced_hash = NULL WHERE campaign_id = ? AND charsheet_id = ?').run(String(user.campaignId), String(req.params.id));
+    res.json({ ok: true, restored: { cc: true, sheetOnSend: !!ch.restoredFrom } });
   });
 
   r.delete('/:id/versions/:vid', requireDm, (req, res) => {

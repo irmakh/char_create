@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 09:57
+// Written by Irmak Hakman — 2026-11-20 12:29
 // Characters page: cards for the campaign's characters (all of them for the DM, the player's own otherwise), the
 // sync status with char-sheet, and the DM's "Add character slot".
 
@@ -31,6 +31,7 @@
         ? [act('Download from char-sheet', 'download', true)]
         : [el('a', { class: 'lt-btn lt-btn-primary', href: `/wizard?id=${q}` }, 'Build character')];
     const more = el('div', { class: 'cc-actions', style: 'width:100%;gap:var(--s1)' },
+      c.status !== 'empty' ? el('a', { class: 'lt-btn lt-btn-quiet', href: `/character?id=${q}` }, 'View') : null,
       user.role === 'dm' ? el('a', { class: 'lt-btn lt-btn-quiet', href: `/history?id=${q}` }, 'History') : null,
       c.status !== 'empty' ? el('a', { class: 'lt-btn lt-btn-quiet', href: `/api/characters/${q}/export`, download: '' }, 'Export') : null,
       el('button', { type: 'button', class: 'lt-btn-quiet', onclick: () => importInto(c, user) }, 'Import'),
@@ -44,7 +45,18 @@
           el('div', { class: 'cc-muted' }, built ? c.cc.summary : 'Not built yet'),
           user.role === 'dm' && !c.hasPassword ? el('div', { class: 'cc-muted cc-small' }, 'No password yet: the player chooses one on first sign-in') : null)),
       el('span', { class: 'cc-chip ' + kind }, label),
+      built ? transfers(c.cc) : null,
       el('div', { class: 'cc-card-foot' }, actions));
+  }
+
+  // When this copy last went to char-sheet and came from it.
+  const when = (iso) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  function transfers(cc) {
+    return el('div', { class: 'cc-small cc-muted', style: 'display:flex;flex-direction:column;gap:2px' },
+      el('span', null, 'Last sent to char-sheet: ', el('strong', { style: 'color:var(--bone)' }, cc.sentAt ? when(cc.sentAt) : 'never')),
+      el('span', null, 'Last downloaded from char-sheet: ', el('strong', { style: 'color:var(--bone)' }, cc.downloadedAt ? when(cc.downloadedAt) : 'never'),
+        cc.downloadedAt && cc.downloadedHow === 'auto' ? ' (automatic update: char-sheet changed)' : ''),
+      cc.pendingRestore ? el('span', { style: 'color:var(--arc)' }, `Send to char-sheet puts back the whole sheet and pictures ${cc.pendingRestore.what === 'file' ? 'from the imported file' : `of ${when(cc.pendingRestore.at)}`}.`) : null);
   }
 
   // Import a character file into this card's character: read it, show the comparison, change only on Confirm.
@@ -64,7 +76,7 @@
           sections: [
             pv.otherCharacter ? { heading: 'Different character', note: 'This file was exported from a different character or campaign. Importing replaces this character with it.', warn: true } : null,
             pv.cc.length ? { heading: 'Character Creator copy', rows: pv.cc } : null,
-            pv.sheet.length ? { heading: 'char-sheet sheet (replaced as a whole)', rows: pv.sheet, note: 'The whole sheet goes back to the file: HP, items, coins, notes and spells.' } : null,
+            pv.sheet.length ? { heading: 'char-sheet sheet: on the next Send', rows: pv.sheet, note: 'char-sheet does not change now. When you press Send to char-sheet, the whole sheet goes back to the file: HP, items, coins, notes and spells.' } : null,
             pv.pictures ? { heading: 'Pictures', note: pv.pictures } : null,
             { heading: 'Undo', note: 'The current state is saved in History first, so this import can be undone.' },
           ],
@@ -72,7 +84,7 @@
         });
         if (!ok) { showMsg($('msg'), 'Not imported. Nothing was changed.', ''); return; }
         await api('POST', `/api/characters/${encodeURIComponent(c.charsheetId)}/import`, { file });
-        showMsg($('msg'), `${pv.name || 'Character'} imported.`, 'ok');
+        showMsg($('msg'), `${pv.name || 'Character'} imported into Character Creator. char-sheet has not changed: press Send to char-sheet when you want it there.`, 'ok');
         load(user);
       } catch (err) { showMsg($('msg'), err.message, 'err'); }
     });

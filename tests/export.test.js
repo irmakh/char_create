@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 23:30
+// Written by Irmak Hakman — 2026-11-20 12:29
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
@@ -45,7 +45,7 @@ describe('export', () => {
 });
 
 describe('import', () => {
-  it('previews without changing anything, then restores both parts and saves a version first', async () => {
+  it('previews without changing anything, then imports into cc only; the next Send puts the file’s sheet on char-sheet', async () => {
     const { app, dm } = await setup();
     const file = JSON.parse((await request(app).get('/api/characters/ch1/export').set('Cookie', dm)).text);
     // Change things after the export.
@@ -59,12 +59,18 @@ describe('import', () => {
     expect(ch.data.gp).toBe('999'); // nothing changed by the preview
 
     const ok = await request(app).post('/api/characters/ch1/import').set('Cookie', dm).send({ file });
-    expect(ok.body.imported).toEqual({ cc: true, charsheet: true });
-    expect(ch.data.gp).toBeUndefined();
+    expect(ok.body.imported).toEqual({ cc: true, sheetOnSend: true });
+    expect(ch.data.gp).toBe('999');   // char-sheet does not change on import
     expect((await request(app).get('/api/characters/ch1').set('Cookie', dm)).body.character.derived.level).toBe(1);
-    const v = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body[0];
-    expect(v.reason).toMatch(/^Before importing a file/);
-    expect(v.level).toBe(2);
+    const [fileV, beforeV] = (await request(app).get('/api/characters/ch1/versions').set('Cookie', dm)).body;
+    expect(fileV.reason).toMatch(/^Imported file/);
+    expect(beforeV.reason).toMatch(/^Before importing a file/);
+    expect(beforeV.level).toBe(2);
+    const pv2 = await request(app).post('/api/characters/ch1/push').set('Cookie', dm).send({ preview: true });
+    expect(pv2.body.changes[0]).toMatch(/from the imported file/);
+    await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
+    expect(ch.data.gp).toBeUndefined();
+    expect(ch.data.hpcur).toBe(file.sheet.hpcur);
   });
 
   it('refuses files that are not character files', async () => {

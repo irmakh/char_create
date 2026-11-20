@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 02:57
+// Written by Irmak Hakman — 2026-11-20 12:29
 // Level up page: which class gains the level, hit points by the campaign rule, subclass, Ability Score Improvement
 // or a feat (book or homemade), and new spells. The server checks and applies it.
 
@@ -220,36 +220,28 @@
 
     parts.push(el('div', { class: 'cc-actions', style: 'justify-content:flex-end' },
       el('a', { class: 'lt-btn', href: '/' }, 'Cancel'),
-      el('button', { type: 'button', class: 'lt-btn', disabled: o ? null : true, onclick: () => apply(false) }, 'Apply level up'),
-      el('button', { type: 'button', class: 'lt-btn lt-btn-primary', disabled: o ? null : true, onclick: () => apply(true) }, 'Apply and update char-sheet')));
+      el('span', { class: 'cc-muted cc-small' }, 'Changes only Character Creator; char-sheet changes when you press Send to char-sheet.'),
+      el('button', { type: 'button', class: 'lt-btn lt-btn-primary', disabled: o ? null : true, onclick: apply }, 'Apply level up')));
     $('body').replaceChildren(...parts.filter(Boolean));
   }
 
-  async function apply(send) {
+  async function apply() {
     showMsg($('msg'), 'Working out the changes…');
     try {
       // First the preview (nothing saved), shown in a separate window; only "Confirm" applies it.
-      const pv = await api('POST', `/api/characters/${encodeURIComponent(id)}/levelup`, { ...choice, preview: true, withSend: send });
+      const pv = await api('POST', `/api/characters/${encodeURIComponent(id)}/levelup`, { ...choice, preview: true });
       showMsg($('msg'), '');
-      const sheetSec = !send ? null
-        : pv.sheet && pv.sheet.error ? { heading: 'char-sheet', note: `Will not be sent: ${pv.sheet.error}`, warn: true }
-          : { heading: 'Added to the char-sheet sheet', lines: (pv.sheet && pv.sheet.changes) || [], note: 'Only these are written; everything else on the sheet stays as it is.' };
       const ok = await window.CC.confirmChanges({
         title: `Level up ${data.character.name}?`,
         intro: 'Nothing has been changed yet. Check the changes, then confirm.',
-        sections: [{ heading: 'In Character Creator', rows: pv.changes }, sheetSec],
-        confirmText: send ? 'Confirm and update char-sheet' : 'Confirm level up',
+        sections: [{ heading: 'In Character Creator', rows: pv.changes },
+          { heading: 'char-sheet', note: 'Not changed. Send to char-sheet on the Characters page adds the level up there when you want it.' }],
+        confirmText: 'Confirm level up',
       });
       if (!ok) { showMsg($('msg'), 'Level up cancelled. Nothing was changed.', ''); return; }
-      if (send && pv.sheet && pv.sheet.error) send = false;
       showMsg($('msg'), 'Applying…');
       const out = await api('POST', `/api/characters/${encodeURIComponent(id)}/levelup`, choice);
-      let sent = '';
-      if (send) {
-        const p = await api('POST', `/api/characters/${encodeURIComponent(id)}/push`);
-        sent = p.changes && p.changes.length ? ` Added to char-sheet: ${p.changes.join('; ')}.` : '';
-      }
-      location.href = `/?saved=${encodeURIComponent(`${out.character.name} is now level ${out.character.derived.level}${out.rolled ? ` (rolled ${out.rolled}, +${out.gain} HP)` : ''}.${sent}`)}`;
+      location.href = `/?saved=${encodeURIComponent(`${out.character.name} is now level ${out.character.derived.level}${out.rolled ? ` (rolled ${out.rolled}, +${out.gain} HP)` : ''} in Character Creator. Not sent to char-sheet yet.`)}`;
     } catch (err) {
       showMsg($('msg'), err.message, 'err');
     }

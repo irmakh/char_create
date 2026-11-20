@@ -1,0 +1,57 @@
+<!doctype html>
+<!-- Written by Irmak Hakman — 2026-11-20 12:29 -->
+<html lang="en" class="lamplit" data-keep-template>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Character · Character Creator</title>
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/templates.css">
+<link rel="stylesheet" href="/css/app.css">
+<script src="/js/lib/template.js"></script>
+<style>
+.cv-head{display:flex; flex-wrap:wrap; gap:var(--s4); align-items:flex-start}
+.cv-portrait{width:calc(112px*var(--fs,1)); height:calc(112px*var(--fs,1)); object-fit:cover; border-radius:var(--r-md); border:1px solid var(--rule); background:var(--sunken)}
+.cv-head-text{flex:1 1 280px; min-width:0; display:flex; flex-direction:column; gap:var(--s2)}
+.cv-head-text h1{margin:0}
+.cv-when{display:flex; flex-wrap:wrap; gap:var(--s2) var(--s3); align-items:center}
+.cv-pick{display:flex; flex-wrap:wrap; gap:var(--s2); align-items:center}
+.cv-pick select{max-width:100%}
+.cv-tabs{display:flex; flex-wrap:wrap; gap:var(--s1); border-bottom:1px solid var(--rule)}
+.cv-tabs button{font:inherit; font-weight:600; padding:var(--s2) var(--s3); min-height:40px; border:0; border-bottom:3px solid transparent; background:none; color:var(--ash); cursor:pointer}
+.cv-tabs button[aria-selected="true"]{color:var(--bone); border-bottom-color:var(--arc)}
+.cv-kv{display:grid; grid-template-columns:repeat(auto-fill,minmax(calc(190px*var(--fs,1)),1fr)); gap:var(--s2)}
+.cv-kv div{display:flex; flex-direction:column; padding:var(--s2) var(--s3); background:var(--sunken); border:1px solid var(--rule); border-radius:var(--r-sm); min-width:0}
+.cv-kv span{font-size:var(--t-sm); color:var(--ash); font-weight:600}
+.cv-kv strong{overflow-wrap:anywhere}
+.cv-table{width:100%; border-collapse:collapse}
+.cv-table th{text-align:left; font-size:var(--t-sm); color:var(--ash); padding:var(--s1) var(--s2); border-bottom:1px solid var(--rule)}
+.cv-table td{padding:var(--s1) var(--s2); border-bottom:1px solid var(--rule); vertical-align:top; overflow-wrap:anywhere}
+.cv-table td{font-variant-numeric:tabular-nums}
+section.cv-sec{padding:var(--s4)}
+section.cv-sec h2{margin:0}
+.cv-scroll{overflow-x:auto; border:1px solid var(--rule); border-radius:var(--r-md)}
+.cv-list{margin:0; padding-left:1.2em; display:flex; flex-direction:column; gap:2px}
+.cv-text{white-space:pre-line; margin:0}
+.cv-raw{white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--t-sm); margin:0; padding:var(--s3); background:var(--sunken); border:1px solid var(--rule); border-radius:var(--r-md); max-height:70vh; overflow:auto}
+.cv-pics{display:grid; grid-template-columns:repeat(auto-fill,minmax(calc(180px*var(--fs,1)),1fr)); gap:var(--s3)}
+.cv-pics figure{margin:0; display:flex; flex-direction:column; gap:var(--s1)}
+.cv-pics img{width:100%; aspect-ratio:1; object-fit:cover; border-radius:var(--r-md); border:1px solid var(--rule); background:var(--sunken)}
+.cv-sec{display:flex; flex-direction:column; gap:var(--s3)}
+.cv-sec h3{margin:0; font-size:var(--t-md)}
+details.cv-more summary{cursor:pointer; font-weight:600; min-height:40px; display:flex; align-items:center}
+</style>
+</head>
+<body>
+<main class="cc-main" style="max-width:1100px">
+  <a href="/" class="cc-small" style="text-decoration:none;font-weight:600">Back to characters</a>
+  <div id="head" class="cv-head"><h1>Character</h1></div>
+  <div id="msg" class="cc-msg" role="status"></div>
+  <div id="body" class="cv-sec" aria-live="polite"><p class="cc-muted">Loading…</p></div>
+</main>
+<script src="/js/shell.js"></script>
+<script src="/js/character.js"></script>
+</body>
+</html>
