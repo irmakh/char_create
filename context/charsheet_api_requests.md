@@ -67,7 +67,7 @@ Checked 2026-11-19: char-sheet's port-80 server already serves Let's Encrypt cha
 needed. The Caddy plan (`context/caddy_plan.md`) uses `TRUST_PROXY=1`; it also lets cc forward each user's address,
 which solves request 1 without a char-sheet code change.
 
-### 3. Worked-out AC and speed are shown but never saved, so table tokens show an old AC — [needed] (2026-11-20)
+### 3. Worked-out AC and speed are shown but never saved, so table tokens show an old AC — [done in char-sheet, 2026-11-21] (asked 2026-11-20)
 
 The sheet page works out AC (equipped armor + DEX + item AC bonuses + `ac-bonus`) and speed (`speed-base` + item
 and manual bonuses) in `recalcAll()` (`Application/public/js/index/index-calc.js`). `applyData()`
