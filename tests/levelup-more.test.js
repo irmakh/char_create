@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-21 15:45
+// Written by Irmak Hakman — 2026-11-21 17:45
 // Level up: spells through a subclass (Eldritch Knight), spells a subclass grants (Life Domain), skills from
 // multiclassing and feats, expertise from features (Rogue) and feats (Skill Expert).
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
@@ -125,7 +125,7 @@ describe('skills you already have', () => {
   it('Boon of Skill style fixed skills are read as a grant, not a choice', async () => {
     const { featSkills } = await import('../server/lib/rules/levelup.js');
     const out = featSkills({ skillProficiencies: [{ athletics: true, stealth: true }], entries: [] });
-    expect(out).toEqual({ skills: null, expertise: null, fixed: ['Athletics', 'Stealth'] });
+    expect(out).toEqual({ skills: null, expertise: null, fixed: ['Athletics', 'Stealth'], expertiseFixed: [] });
   });
 });
 
@@ -160,7 +160,7 @@ describe('skills and expertise', () => {
     const { up, opts } = await setup(WIZ);
     await up({ class: W }); await up({ class: W, subclass: { name: 'Evoker', source: 'XPHB' } });
     const o4 = await opts('Wizard');
-    expect(o4.featOptions.find((f) => f.name === 'Skilled').skills).toEqual({ skills: { count: 3, from: null, orTools: true }, expertise: null, fixed: [] });
+    expect(o4.featOptions.find((f) => f.name === 'Skilled').skills).toEqual({ skills: { count: 3, from: null, orTools: true }, expertise: null, fixed: [], expertiseFixed: [] });
     const se = { mode: 'feat', feat: { name: 'Skill Expert', source: 'XPHB' }, featAbility: 'int' };
     expect((await up({ class: W, asi: se })).body.errors.join(' ')).toMatch(/choose 1 skill/);
     const ok = await up({ class: W, asi: se, featSkills: ['Stealth'], expertise: ['Arcana'] });

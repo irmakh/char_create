@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 18:05
+// Written by Irmak Hakman — 2026-11-21 17:15
 // Campaign settings: the character-building rules of the signed-in campaign. Everyone in the campaign reads them;
 // only its DM changes them. allowedBooks null = every imported book.
 
@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   abilityMethods: { standardArray: true, pointBuy: true, rolled: false },
   multiclass: true,
   feats: true,                           // other feats instead of Ability Score Improvement at level up
+  rareLanguages: false,                  // rare languages may be chosen at creation too (the rules: standard only)
   allowedBooks: null,                    // null = all imported books; else a list of imported book codes
 });
 
@@ -51,7 +52,7 @@ export function settingsRoutes({ db }) {
       else allowedBooks = [...new Set(b.allowedBooks)];
     }
     if (errors.length) return res.status(400).json({ error: `Invalid settings: ${errors.join(', ')}`, code: 'BAD_SETTINGS' });
-    const s = { hpMethod: b.hpMethod, abilityMethods: methods, multiclass: !!b.multiclass, feats: !!b.feats, allowedBooks };
+    const s = { hpMethod: b.hpMethod, abilityMethods: methods, multiclass: !!b.multiclass, feats: !!b.feats, rareLanguages: !!b.rareLanguages, allowedBooks };
     db.prepare(`INSERT INTO campaign_settings (campaign_id, settings_json, updated_at, updated_by) VALUES (?, ?, ?, ?)
       ON CONFLICT(campaign_id) DO UPDATE SET settings_json = excluded.settings_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
       .run(String(req.session.user.campaignId), JSON.stringify(s), new Date().toISOString(), 'dm');

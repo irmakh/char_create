@@ -2,6 +2,24 @@
 
 All releases, newest first. Each entry is dated and numbered by `version` in `args/app.yaml`.
 
+## 0.4.0 (2026-11-21)
+
+- Languages are now chosen, not typed:
+  - **Creation:** Common plus two standard languages. A new campaign setting, "Rare languages at creation" (off by default), lets players pick rare ones too.
+  - **Classes:** Rogues learn Thieves' Cant plus one language of their choice. Druids learn Druidic. Rangers choose two languages at level 2. Both also apply when multiclassing into the class.
+  - **Feats:** Cult of the Dragon Initiate gives Draconic, or another language if you know it already. Harper Agent gives Thieves' Cant.
+  - Every language choice is required.
+- Confirm screen for characters downloaded from char-sheet: a new Languages panel shows the sheet's languages matched to the books. Languages the books don't have stay as written. You can remove or add languages before confirming.
+- Feats that change numbers on the sheet now apply:
+  - **Armor and weapon training:** Lightly, Moderately and Heavily Armored add armor training, and the feats that need it are then offered. Martial Weapon Training adds Martial weapons and Tavern Brawler adds improvised weapons.
+  - **Speed:** Speedy +10 ft, Boon of Speed +30 ft, Transmuted Anatomy +5 ft.
+  - **Hit points:** Boon of Fortitude +40.
+  - **Weapon Master:** asks for one more kind of weapon to master, from the weapons you are proficient with.
+  - **Boon of Terror:** proficiency and Expertise in Intimidation.
+  - **Adept feats (Abjuration, Evocation, Illusion Adept…):** their spells are always prepared once you have spell slots of that level. Later level ups add the rest.
+- The level-up preview also lists new languages, armor training and weapon proficiencies.
+- Choice chips on the level-up page now have spacing between them.
+
 ## 0.3.0 (2026-11-21)
 
 - Level up: every choice is now required, new cantrips and spells included. Apply level up stays off until all of them are made. If the class list has fewer spells left than the level gives, choosing those is enough.

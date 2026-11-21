@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-21 16:05
+// Written by Irmak Hakman — 2026-11-21 18:20
 // Level up page: which class gains the level, hit points by the campaign rule, subclass, Ability Score Improvement
 // or a feat (book or homemade), and new spells. The server checks and applies it.
 
@@ -43,7 +43,7 @@
 
     parts.push(panel('1. Which class gains the level?',
       el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(min(100%, calc(240px*var(--fs,1))), 1fr))' }, data.paths.map((p) => {
-        const b = opt(same(p, choice.class), () => { if (!p.ok) return; choice = { ...choice, class: { name: p.name, source: p.source }, subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] }, mcSkills: [], featSkills: [], expertise: [], fightingStyle: null, mastery: [], swap: {} }; for (const k in pickers) delete pickers[k]; render(); },
+        const b = opt(same(p, choice.class), () => { if (!p.ok) return; choice = { ...choice, class: { name: p.name, source: p.source }, subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] }, mcSkills: [], featSkills: [], expertise: [], fightingStyle: null, mastery: [], swap: {}, languages: {}, featMastery: [] }; for (const k in pickers) delete pickers[k]; render(); },
           el('strong', null, p.multiclass ? `${p.name} 1 (multiclass)` : `${p.name} ${p.newClassLevel}`),
           el('small', null, p.ok ? (p.multiclass ? 'Take level 1 of a new class.' : 'Keep going in your class.') : p.why));
         if (!p.ok) b.disabled = true;
@@ -141,6 +141,16 @@
       if (skillRows.length) parts.push(panel('Skills', ...skillRows));
       else { choice.mcSkills = []; choice.featSkills = []; choice.expertise = []; }
 
+      // Languages: a class feature of this level (Rogue 1, Druid 1, Ranger 2) and the chosen feat (Harper Agent…).
+      const langGrants = [o.languages, featPick && featPick.grants && featPick.grants.languages].filter(Boolean);
+      if (!choice.languages || typeof choice.languages !== 'object') choice.languages = {};
+      for (const k of Object.keys(choice.languages)) if (!langGrants.some((g) => g.key === k)) delete choice.languages[k];
+      if (langGrants.length) {
+        const lp = window.CCLangPicks({ grants: langGrants, picks: choice.languages, list: data.languages || [], known: () => data.knownLanguages || [], onChange: render });
+        const node = lp.el();
+        if (node) parts.push(panel('Languages', node, el('p', { class: 'cc-muted cc-small', style: 'margin:0' }, `You know: ${(data.knownLanguages || []).join(', ') || 'no languages from the books yet'}.`)));
+      }
+
       // Fighting Style feat (Fighter 1, Paladin and Ranger 2).
       if (o.fightingStyle) {
         const picked = o.fightingStyle.options.find((f) => same(f, choice.fightingStyle));
@@ -216,12 +226,12 @@
           const sel = el('select', null, el('option', { value: '' }, 'Choose a feat'),
             el('optgroup', { label: 'From allowed books' }, ...o.featOptions.filter((f) => !f.homemade).map((f) => el('option', { value: `${f.name}|${f.source}`, selected: choice.asi.feat && same(f, choice.asi.feat) ? true : null }, `${f.name}${f.prerequisite ? ` (${f.prerequisite})` : ''}`))),
             el('optgroup', { label: 'Homemade by your DM' }, ...o.featOptions.filter((f) => f.homemade).map((f) => el('option', { value: `${f.name}|${f.source}`, selected: choice.asi.feat && same(f, choice.asi.feat) ? true : null }, `${f.name}${f.prerequisite ? ` (${f.prerequisite})` : ''}`))));
-          sel.addEventListener('change', () => { const [name, source] = sel.value.split('|'); choice.asi = { mode: 'feat', feat: sel.value ? { name, source } : null, featAbility: null }; render(); });
+          sel.addEventListener('change', () => { const [name, source] = sel.value.split('|'); choice.asi = { mode: 'feat', feat: sel.value ? { name, source } : null, featAbility: null }; choice.languages = {}; choice.featMastery = []; render(); });
           items.push(el('label', { class: 'cc-field', style: 'max-width:480px' }, o.boon ? 'Epic Boon' : 'Feat', sel));
           // The feat's own ability increase (most 2024 feats give +1): fixed, or chosen here.
           const picked = choice.asi.feat && o.featOptions.find((f) => same(f, choice.asi.feat));
           if (picked) items.push(window.CCFeatPicks.describe(picked));
-          items.push(window.CCFeatPicks.browse(o.featOptions, choice.asi.feat, (f) => { choice.asi = { mode: 'feat', feat: { name: f.name, source: f.source }, featAbility: null }; render(); }, o.boon ? 'Epic Boons' : 'feats'));
+          items.push(window.CCFeatPicks.browse(o.featOptions, choice.asi.feat, (f) => { choice.asi = { mode: 'feat', feat: { name: f.name, source: f.source }, featAbility: null }; choice.languages = {}; choice.featMastery = []; render(); }, o.boon ? 'Epic Boons' : 'feats'));
           const ab = picked && picked.ability;
           if (ab && ab.fixed) {
             items.push(el('p', { style: 'margin:0' }, `${picked.name} raises ${Object.entries(ab.fixed).map(([k, v]) => `${ABN[k]} by ${v} (${data.character.abilities.scores[k]} → ${data.character.abilities.scores[k] + v})`).join(', ')}.`));
@@ -235,8 +245,26 @@
           } else if (picked) {
             items.push(el('p', { class: 'cc-muted cc-small', style: 'margin:0' }, `${picked.name} does not raise an ability score.`));
           }
+          // Armor and weapon training, fixed Expertise (Boon of Terror) and Weapon Master's weapon.
+          if (picked && picked.training) {
+            const t = picked.training;
+            items.push(el('p', { style: 'margin:0' }, `${picked.name} gives ${[...t.armor.map((a) => (a === 'shield' ? 'Shield training' : `${a} armor training`)), ...t.weapons.map((w) => `${w} weapon proficiency`)].join(', ')}.`));
+          }
+          if (picked && picked.skills && picked.skills.expertiseFixed && picked.skills.expertiseFixed.length) {
+            items.push(el('p', { style: 'margin:0' }, `${picked.name} gives proficiency and Expertise in ${picked.skills.expertiseFixed.join(', ')}.`));
+          }
+          if (picked && picked.grants && picked.grants.mastery) {
+            const pool = (o.featMastery || []).filter((w) => !(choice.mastery || []).some((m) => m.name === w.name));
+            choice.featMastery = (choice.featMastery || []).filter((m) => pool.some((w) => w.name === m.name)).slice(0, 1);
+            items.push(el('div', { class: 'cc-field' }, `${picked.name}: choose a kind of weapon you are proficient with for its mastery (${choice.featMastery.length} of 1)`,
+              pool.length ? el('div', { class: 'lu-chips' }, pool.map((w) => el('button', {
+                type: 'button', 'aria-pressed': String(choice.featMastery.some((m) => m.name === w.name)),
+                onclick: () => { choice.featMastery = choice.featMastery.some((m) => m.name === w.name) ? [] : [{ name: w.name, source: w.source }]; render(); },
+              }, `${w.name} (${w.mastery})`))) : el('span', { class: 'cc-muted cc-small' }, 'You have the mastery of every weapon you are proficient with; nothing to choose.')));
+          } else choice.featMastery = [];
           // Tools and spells the feat gives (Chef: Cook's Utensils; Fey-Touched: Misty Step plus a chosen spell…).
-          if (picked && picked.grants) {
+          const g0 = picked && picked.grants;
+          if (g0 && (g0.tools.fixed.length || g0.tools.choose || g0.skillsOrTools || g0.spells)) {
             const key = `${picked.name}|${picked.source}`;
             if (!featUi || featUi.key !== key || featUi.picks !== choice.featPicks) {
               choice.featPicks = {};
@@ -375,6 +403,8 @@
     let hpMax = p.hpMax;
     let speciesVersion = p.species.version || '';
     let speed = p.species.speed;
+    // Languages: the sheet's, matched to the books (what no book has stays as written unless removed).
+    const langs = p.languages ? [...p.languages.known, ...p.languages.unknown] : null;
     const key = (x) => (x && x.name ? `${x.name}|${x.source}` : '');
 
     function draw() {
@@ -422,6 +452,11 @@
         el('div', { class: 'cc-form-grid' },
           lin ? el('label', { class: 'cc-field' }, `${sp.match.name} lineage`, lin) : null,
           el('label', { class: 'cc-field' }, 'Speed (ft)', spd))) : null;
+
+      const langPanel = langs ? panel('Languages',
+        el('p', { class: 'cc-muted', style: 'margin:0' }, p.languages.sheet ? `The sheet says "${p.languages.sheet}".` : 'The sheet lists no languages.'),
+        p.languages.unknown.length ? el('p', { class: 'cc-small', style: 'margin:0' }, `Not in the imported books: ${p.languages.unknown.join(', ')}. They stay as written unless you remove them.`) : null,
+        window.CCLangPicks.edit({ list: p.languages.options, chosen: langs, unknown: p.languages.unknown, onChange: draw })) : null;
 
       // Sheet value → what it matched, one row each.
       const status = (ok, text) => el('span', { class: 'cc-chip ' + (ok === true ? 'ok' : ok === false ? 'gold' : '') }, text);
@@ -473,6 +508,7 @@
       $('body').replaceChildren(
         panel('Classes', ...rows),
         speciesPanel,
+        langPanel,
         panel('Ability scores and hit points', abil, el('label', { class: 'cc-field', style: 'max-width:200px' }, 'Max HP', hp)),
         panel('What the sheet says, and what it matched', table([...sheetRows, ...featRows, ...spellRows]),
           el('p', { class: 'cc-muted cc-small', style: 'margin:0' }, 'Nothing on the char-sheet sheet changes here. Send to char-sheet (on the character’s View screen) later makes the sheet the same as Character Creator; char-sheet’s own things (current HP, items, coins, notes, pictures) stay.')),
@@ -494,7 +530,7 @@
       };
       if (ticked.length && !confirm(`Add to Homemade as hidden drafts: ${ticked.map(([, c]) => c.name.trim()).join(', ')}?`)) { showMsg($('msg'), ''); return; }
       try {
-        const res = await api('POST', `/api/characters/${encodeURIComponent(id)}/adopt`, { classes: pick, scores, hpMax, addHomebrew, speciesVersion, speed });
+        const res = await api('POST', `/api/characters/${encodeURIComponent(id)}/adopt`, { classes: pick, scores, hpMax, addHomebrew, speciesVersion, speed, ...(langs ? { languages: langs } : {}) });
         const made = [...res.created.feats, ...res.created.backgrounds];
         showMsg($('msg'), made.length ? `Confirmed. Added to Homemade as drafts: ${made.join(', ')}.` : 'Confirmed.', 'ok');
         await load();

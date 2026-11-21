@@ -1,6 +1,6 @@
-// Written by Irmak Hakman — 2026-11-20 18:50
+// Written by Irmak Hakman — 2026-11-21 17:18
 // 2024 class, species and feat effects cc works out itself (no I/O): extra hit points per level (Tough, Dwarven
-// Toughness, Draconic Sorcery), Alert's initiative, Monk and Barbarian speed, feat prerequisites, Fighting Style
+// Toughness, Draconic Sorcery), Alert's initiative, Monk, Barbarian and feat speed (Speedy, Boon of Speed), Boon of Fortitude, feat prerequisites, Fighting Style
 // feat choices and Weapon Mastery counts. The class data's own tables are used where it has them (featProgression,
 // itemMasteriesProgression); the few numbers the data does not carry are written here, each with its rule.
 
@@ -17,6 +17,7 @@ export function extraHitPoints(ch) {
   const total = level(ch);
   let hp = 0;
   if (hasFeat(ch, 'Tough')) hp += 2 * total;
+  if (hasFeat(ch, 'Boon of Fortitude')) hp += 40;   // Epic Boon: Hit Point maximum +40
   const traits = ((ch.derived && ch.derived.traits) || []).map(norm);
   if (traits.includes('dwarven toughness') || (!traits.length && norm(ch.species && ch.species.name) === 'dwarf')) hp += total;
   for (const c of ch.classes || []) {
@@ -37,7 +38,9 @@ export function speedBonus(ch) {
   const monk = classLevel(ch, 'Monk');
   const barb = classLevel(ch, 'Barbarian');
   const monkFt = monk >= 18 ? 30 : monk >= 14 ? 25 : monk >= 10 ? 20 : monk >= 6 ? 15 : monk >= 2 ? 10 : 0;
-  return monkFt + (barb >= 5 ? 10 : 0);
+  // Feats: Speedy +10 ft, Boon of Speed +30 ft (Epic Boon), Transmuted Anatomy +5 ft.
+  const feats = (hasFeat(ch, 'Speedy') ? 10 : 0) + (hasFeat(ch, 'Boon of Speed') ? 30 : 0) + (hasFeat(ch, 'Transmuted Anatomy') ? 5 : 0);
+  return monkFt + (barb >= 5 ? 10 : 0) + feats;
 }
 
 // A species' lineage or legacy (5etools _versions, "Elf; Wood Elf Lineage") that a version text means: the wizard's
@@ -119,4 +122,23 @@ export function featQualifies(f, who) {
     why.push(miss.join(', '));
   }
   return { ok: false, why: `Needs ${why.join('; or ')}` };
+}
+
+// The highest level of spell slot a character has (2024 multiclass rule): caster levels added up (full = class level,
+// half = half rounded up, third = a third rounded down), and Pact Magic's slot level on its own.
+// entries: [{ progression: 'full' | 'half' | 'artificer' | '1/3' | 'pact', level }]. A single class uses its own table.
+export function spellSlotLevel(entries) {
+  const casters = entries.filter((e) => e.progression && e.progression !== 'pact' && e.level > 0);
+  let slot = 0;
+  if (casters.length === 1) {
+    const e = casters[0];
+    slot = e.progression === 'full' ? Math.min(9, Math.ceil(e.level / 2))
+      : e.progression === 'half' || e.progression === 'artificer' ? Math.min(5, Math.ceil(e.level / 4))
+        : e.progression === '1/3' ? (e.level < 3 ? 0 : Math.min(4, Math.floor((e.level + 5) / 6))) : 0;
+  } else if (casters.length > 1) {
+    const cl = casters.reduce((n, e) => n + (e.progression === 'full' ? e.level : e.progression === '1/3' ? Math.floor(e.level / 3) : Math.ceil(e.level / 2)), 0);
+    slot = cl ? Math.min(9, Math.ceil(cl / 2)) : 0;
+  }
+  const pact = entries.filter((e) => e.progression === 'pact').reduce((n, e) => n + e.level, 0);
+  return Math.max(slot, pact ? Math.min(5, Math.ceil(pact / 2)) : 0);
 }

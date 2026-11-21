@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 18:53
+// Written by Irmak Hakman — 2026-11-21 18:05
 // Adopting a character downloaded from char-sheet: match the sheet's text (class, subclass, species, background,
 // feats, spells) to the imported books so it can be levelled up without a rebuild. Feats and backgrounds that are
 // not found become hidden homemade drafts for the DM to complete.
@@ -8,6 +8,7 @@ import { readSettings, allowedBookCodes } from '../../routes/settings.js';
 import { parseFeatText } from '../../../public/js/lib/feattext.js';
 import { lineageOf, versionShort, speciesSpeed } from './features.js';
 import { speciesVersions } from './build.js';
+import { languageList, matchLanguages, joinLanguages } from './languages.js';
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').trim();
 
@@ -148,6 +149,12 @@ export function proposeAdoption(db, campaignId, ch) {
     })(),
     background: { sheet: ch.background.name, match: background ? { name: background.name, source: background.source } : homeBg ? { name: homeBg.name, source: 'Homemade' } : null },
     feats: featRows,
+    // Languages: the sheet's text matched to the allowed books' languages; what no book has stays as written.
+    languages: (() => {
+      const options = languageList(db, [...allowed]);
+      const m = matchLanguages(ch.details && ch.details.languages, options);
+      return { sheet: (ch.details && ch.details.languages) || '', known: m.known, unknown: m.unknown, options };
+    })(),
     spells: { list: spellRows, matched: spellRows.filter((s) => s.match).length, unmatched: spellRows.filter((s) => !s.match).map((s) => s.name) },
     scores: ch.abilities.scores,
     hpMax: ch.derived.hpMax,
@@ -218,6 +225,20 @@ export function applyAdoption(db, campaignId, ch, choice, now = new Date().toISO
   }
   const speed = choice && choice.speed !== undefined && choice.speed !== '' ? Number(choice.speed) : ps.speed;
   if (!Number.isInteger(speed) || speed < 0 || speed > 200) errors.push('Speed must be a whole number of feet (0 to 200).');
+  // Languages as confirmed: book languages, or the sheet's own entries no book has (kept as written).
+  let languages = null;
+  if (choice && Array.isArray(choice.languages)) {
+    const pl = proposal.languages;
+    const out = [];
+    for (const raw of choice.languages.map((x) => String(x).trim()).filter(Boolean)) {
+      const book = pl.options.find((l) => norm(l.name) === norm(raw));
+      const own = pl.unknown.find((u) => norm(u) === norm(raw));
+      if (!book && !own) { errors.push(`${raw} is not a language in the allowed books or on the sheet.`); continue; }
+      const name = book ? book.name : own;
+      if (!out.some((x) => norm(x) === norm(name))) out.push(name);
+    }
+    languages = joinLanguages(out);
+  }
   if (errors.length) return { errors };
 
   // Homemade drafts only for what the user ticked (choice.addHomebrew), under the names they gave; nothing is
@@ -259,6 +280,7 @@ export function applyAdoption(db, campaignId, ch, choice, now = new Date().toISO
   next.background = { ...(background || next.background), homemade: background ? background.source === 'Homemade' : false };
   next.abilities = { ...next.abilities, method: 'adopted', scores };
   next.feats = feats;
+  if (languages !== null) next.details = { ...(next.details || {}), languages };
   next.spells = { ...next.spells, cantrips: matchSpell(next.spells.cantrips || []), prepared: matchSpell(next.spells.prepared || []), known: matchSpell(next.spells.known || []) };
   // Initiative keeps the sheet's bonus over the Dexterity modifier (Alert and the like).
   const initBonus = (Number.isFinite(Number(ch.derived.initiative)) ? Number(ch.derived.initiative) : mod(ch.abilities.scores.dex)) - mod(ch.abilities.scores.dex);

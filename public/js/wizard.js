@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 18:34
+// Written by Irmak Hakman — 2026-11-21 18:15
 // Creation wizard (level 1, 2024 rules). Each step offers only what the earlier choices, the campaign settings and
 // the allowed books permit; the server checks the finished draft again on save.
 
@@ -34,6 +34,18 @@
   const grantsOf = (k) => (k === 'background' ? bg() && bg().featGrants : speciesFeat() && speciesFeat().grants) || null;
   const allOwnedTools = () => [...((bg() && bg().tools && bg().tools.fixed) || []), ...((d.bgPicks && d.bgPicks.tools) || []),
     ...Object.entries(d.featPicks || {}).flatMap(([k, p]) => [...((p && p.tools) || []), ...((grantsOf(k) && grantsOf(k).tools.fixed) || [])])];
+  // Languages: Common and two standard ones, the class's (Rogue, Druid) and the origin feats' (Harper Agent…).
+  const langGrants = () => [o.startLanguages, cls() && cls().languages, bg() && bg().featLanguages ? { ...bg().featLanguages, key: 'background' } : null,
+    speciesFeat() && speciesFeat().languages ? { ...speciesFeat().languages, key: 'species' } : null].filter(Boolean);
+  const langPicker = () => {
+    if (!d.languages || typeof d.languages !== 'object' || Array.isArray(d.languages)) d.languages = {};
+    return window.CCLangPicks({ grants: langGrants(), picks: d.languages, list: o.languages || [], known: () => [], onChange: render });
+  };
+  const allLanguages = () => {
+    const out = [];
+    for (const g of langGrants()) for (const n of [...g.fixed, ...((d.languages && d.languages[g.key]) || [])]) if (!out.includes(n)) out.push(n);
+    return out;
+  };
   const featSpellNames = () => Object.values(d.featPicks || {}).flatMap((p) => Object.values((p && p.spells) || {}).flat().map((x) => x.name));
 
   function scores() {
@@ -296,8 +308,8 @@
     const text = (key, label, attrs) => { const i = el('input', { type: 'text', value: d[key] || '', ...attrs }); i.addEventListener('input', () => { d[key] = i.value; sofar(); }); return el('label', { class: 'cc-field' }, label, i); };
     const area = (key, label) => { const t = el('textarea', { rows: '4' }); t.value = d[key] || ''; t.addEventListener('input', () => { d[key] = t.value; }); return el('label', { class: 'cc-field' }, label, t); };
     return [el('div', { class: 'cc-form-grid' }, text('name', 'Character name', { maxlength: '100' }),
-      select('Alignment', ALIGN.map((a) => [a, a]), d.alignment, (v) => { d.alignment = v; }),
-      text('languages', 'Languages', { placeholder: 'Common and two more of your choice' })),
+      select('Alignment', ALIGN.map((a) => [a, a]), d.alignment, (v) => { d.alignment = v; })),
+    el('section', { class: 'cc-bar', style: 'display:grid;gap:var(--s2)' }, el('strong', null, 'Languages'), langPicker().el()),
     area('appearance', 'Appearance'), area('backstory', 'Backstory')];
   }
 
@@ -313,6 +325,7 @@
       ['Skills', allOwnedSkills().join(', ') || '–'],
       ['Expertise', (d.expertise || []).join(', ') || '–'],
       ['Tools', allOwnedTools().join(', ') || '–'],
+      ['Languages', allLanguages().join(', ') || '–'],
       ['Spells', [...d.spells.cantrips, ...d.spells.prepared].map((x) => x.name).join(', ') || '–'],
       ['Feat spells', featSpellNames().join(', ') || '–'],
     ];

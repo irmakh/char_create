@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 07:10
+// Written by Irmak Hakman — 2026-11-21 17:22
 // What a feat (or a background) grants beyond ability scores and plain skills: tool proficiencies (fixed or chosen),
 // "skills or tools" picks (Skilled) and spells (Magic Initiate, Fey-Touched, Telekinetic…). Used by the creation
 // wizard and by level up; both check the player's picks with checkFeatPicks.
@@ -81,8 +81,9 @@ function filterLabel(f) {
 }
 
 // One additionalSpells entry → { label, ability, fixed: [{ref, uses}], choose: [{key, filter, count, label, uses}] }.
-// Only what a character has from the start ("_" or level-keyed up to charLevel) is read; "s1"-style keys are skipped.
-function spellOption(a, idx, charLevel) {
+// Only what a character has from the start ("_" or level-keyed up to charLevel) is read; "s1"-style keys (spell slot
+// levels) up to slotLevel.
+function spellOption(a, idx, charLevel, slotLevel = 0) {
   const fixed = [];
   const choose = [];
   const add = (item, uses) => {
@@ -101,7 +102,9 @@ function spellOption(a, idx, charLevel) {
   };
   for (const kind of ['known', 'prepared', 'innate']) {
     for (const [lv, node] of Object.entries(a[kind] || {})) {
-      if (lv !== '_' && !(Number(lv) >= 1 && Number(lv) <= charLevel)) continue;
+      // "s3": once you have spell slots of level 3 (the Adept feats); a number: from that character level.
+      const slot = /^s(\d)$/.exec(lv);
+      if (slot ? Number(slot[1]) > slotLevel : lv !== '_' && !(Number(lv) >= 1 && Number(lv) <= charLevel)) continue;
       walk(node, 0);
     }
   }
@@ -112,7 +115,7 @@ function spellOption(a, idx, charLevel) {
 
 // A feat (5etools data) as the wizard / level up offer it. refName: the name the background or choice used
 // ("Magic Initiate; Wizard" picks that version's spell list).
-export function featGrants(f, refName, lists, charLevel = 1) {
+export function featGrants(f, refName, lists, charLevel = 1, slotLevel = 0) {
   if (!f) return null;
   const tools = toolGrants(f.toolProficiencies, lists);
   // Skilled: "three skills or tools".
@@ -125,7 +128,7 @@ export function featGrants(f, refName, lists, charLevel = 1) {
   let add = f.additionalSpells;
   const ver = refName && (f._versions || []).find((v) => v && v.name && v.name.toLowerCase() === String(refName).toLowerCase() && v.additionalSpells);
   if (ver) add = ver.additionalSpells;
-  const options = (add || []).map((a, i) => spellOption(a, i, charLevel)).filter((o) => o.fixed.length || o.choose.length);
+  const options = (add || []).map((a, i) => spellOption(a, i, charLevel, slotLevel)).filter((o) => o.fixed.length || o.choose.length);
   // "Magic Initiate; Wizard" → "Magic Initiate (Wizard)" as the spells' source on the sheet.
   const spells = options.length ? { options, from: ver ? ver.name.replace(/;\s*(.+)$/, ' ($1)') : f.name } : null;
   if (!tools.fixed.length && !tools.choose && !skillsOrTools && !spells) return null;

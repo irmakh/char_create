@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 15:58
+// Written by Irmak Hakman — 2026-11-21 17:45
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn, importBook } from './helpers.js';
@@ -8,7 +8,7 @@ let cs;
 beforeAll(async () => { cs = await startFakeCharsheet(); });
 afterAll(async () => { await cs.close(); });
 
-const valid = { hpMethod: 'roll', abilityMethods: { standardArray: true, pointBuy: false, rolled: true }, multiclass: false, feats: true, allowedBooks: ['XPHB'] };
+const valid = { hpMethod: 'roll', abilityMethods: { standardArray: true, pointBuy: false, rolled: true }, multiclass: false, feats: true, rareLanguages: false, allowedBooks: ['XPHB'] };
 
 describe('campaign settings', () => {
   it('starts with the defaults: average HP, all imported books', async () => {

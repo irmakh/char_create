@@ -1,12 +1,13 @@
-// Written by Irmak Hakman — 2026-11-21 15:27
+// Written by Irmak Hakman — 2026-11-21 17:30
 // Level up (2024 rules): what the next level offers for a character in a campaign, and applying the chosen options.
 
 import crypto from 'node:crypto';
-import { extraHitPoints, alertBonus, speedBonus, featChoicesAt, hasFightingStyle, masteryCount, featQualifies } from './features.js';
+import { extraHitPoints, alertBonus, speedBonus, featChoicesAt, hasFightingStyle, masteryCount, featQualifies, spellSlotLevel } from './features.js';
 import { ABILITIES, ABILITY_NAMES, mod, proficiencyBonus, averageHitDie, levelUpHp, entriesText, skillName, plain } from './core.js';
 import { readSettings, allowedBookCodes } from '../../routes/settings.js';
 import { shownHomebrew } from '../../routes/homebrew.js';
 import { toolLists, featGrants, checkFeatPicks, splitTools } from './featgrants.js';
+import { languageList, matchLanguages, splitLanguages, joinLanguages, featLanguageGrant, classLanguageGrant, checkLanguageGrants } from './languages.js';
 
 function rows(db, type, codes, where = '', args = []) {
   if (!codes.length) return [];
@@ -204,7 +205,42 @@ export function featSkills(f) {
   const fixed = first && !first.choose && !first.any ? Object.keys(first).filter((k) => first[k] === true).map(skillName).filter(Boolean) : [];
   const exp = (f.expertise || [])[0];
   const expertise = exp && exp.anyProficientSkill ? { count: exp.anyProficientSkill, from: null } : null;
-  return skills || expertise || fixed.length ? { skills, expertise, fixed } : null;
+  // Fixed Expertise (Boon of Terror: Intimidation).
+  const expertiseFixed = exp && !exp.anyProficientSkill ? Object.keys(exp).filter((k) => exp[k] === true).map(skillName).filter(Boolean) : [];
+  return skills || expertise || fixed.length || expertiseFixed.length ? { skills, expertise, fixed, expertiseFixed } : null;
+}
+
+// Armor and weapon training a feat gives (Lightly / Moderately / Heavily Armored, Martial Weapon Training, Tavern
+// Brawler), in the words the class data uses ('light', 'shield', 'martial', 'improvised').
+export function featTraining(f) {
+  const keys = (list) => Object.entries((list || [])[0] || {}).filter(([, v]) => v === true).map(([k]) => k);
+  const armor = keys(f && f.armorProficiencies);
+  const weapons = keys(f && f.weaponProficiencies);
+  return armor.length || weapons.length ? { armor, weapons } : null;
+}
+// Adds training to a list unless it is there in any wording ("Light armor" covers 'light').
+export function addTraining(list, keys) {
+  const out = [...(list || [])];
+  for (const k of keys) if (!out.some((x) => String(x).trim().toLowerCase().startsWith(k.toLowerCase()))) out.push(k);
+  return out;
+}
+
+// Weapon Master (2024): the mastery property of one more kind of Simple or Martial weapon you are proficient with.
+const isWeaponMaster = (f) => /^weapon master$/i.test((f && f.name) || '');
+function proficientWith(weaponsTraining, w) {
+  const t = (weaponsTraining || []).map((x) => String(x).toLowerCase());
+  const cat = String(w.category || '').toLowerCase();
+  // 'martial' / 'Martial weapons' count; "Martial weapons that have the Light property" (Monk, Rogue) does not.
+  return t.some((x) => x === cat || x === `${cat} weapons`) || t.some((x) => x === w.name.toLowerCase() || x === `${w.name.toLowerCase()}s`);
+}
+
+// The highest spell slot level of a character (for the Adept feats' spells).
+function slotLevelOf(ch, classes, subclasses) {
+  return spellSlotLevel((ch.classes || []).map((k) => {
+    const d = classes.find((c) => c.name === k.name && c.source === k.source) || {};
+    const s = k.subclass && subclasses.find((x) => x.className === k.name && x.name === k.subclass.name && x.source === k.subclass.source);
+    return { progression: d.casterProgression || (s && s.casterProgression) || null, level: Number(k.level) || 0 };
+  }));
 }
 
 const ALL_SKILLS = ['Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception', 'History', 'Insight', 'Intimidation', 'Investigation', 'Medicine', 'Nature', 'Perception', 'Performance', 'Persuasion', 'Religion', 'Sleight of Hand', 'Stealth', 'Survival'];
@@ -226,10 +262,17 @@ export function levelUpOptions(db, campaignId, ch) {
     .sort((a, b) => a.name.localeCompare(b.name));
   const ownedMastery = new Set((ch.weaponMastery || []).map((w) => w.name.toLowerCase()));
   // Tools, spells (and, for feats without a skill rule of their own, skills-or-tools) a feat gives.
-  const grantsOf = (f, lvl) => {
-    const g = featGrants(f, f.name, lists, lvl);
-    if (g && featSkills(f) && featSkills(f).skills) g.skillsOrTools = null;
-    return g && (g.tools.fixed.length || g.tools.choose || g.skillsOrTools || g.spells) ? g : null;
+  const langList = languageList(db, codes);
+  const knownLanguages = matchLanguages(ch.details && ch.details.languages, langList).known;
+  const allSubs = rows(db, 'subclass', codes);
+  // Tools, spells (and, for feats without a skill rule of their own, skills-or-tools), languages and a weapon mastery
+  // a feat gives. slot: the spell slot level after this level up (the Adept feats' spells).
+  const grantsOf = (f, lvl, slot) => {
+    const g = featGrants(f, f.name, lists, lvl, slot) || { tools: { fixed: [], choose: null }, skillsOrTools: null, spells: null };
+    if (featSkills(f) && featSkills(f).skills) g.skillsOrTools = null;
+    g.languages = featLanguageGrant(f, langList);
+    g.mastery = isWeaponMaster(f) ? { count: 1 } : null;
+    return g.tools.fixed.length || g.tools.choose || g.skillsOrTools || g.spells || g.languages || g.mastery ? g : null;
   };
 
   const paths = [];
@@ -288,6 +331,9 @@ export function levelUpOptions(db, campaignId, ch) {
     const prepBefore = lvl > 1 ? (data.preparedSpellsProgression || [])[lvl - 2] || 0 : 0;
     const faces = (data.hd && data.hd.faces) || 8;
     const featLevel = total + 1;
+    // The character after this level (class level + 1), for the Adept feats' spells by spell slot level.
+    const after = { classes: own ? ch.classes.map((k) => (k === own ? { ...k, level: lvl } : k)) : [...ch.classes, { name: data.name, source: data.source, level: 1 }] };
+    const slotAfter = slotLevelOf(after, classes, allSubs);
     // Who the character is after this level, for feat prerequisites (2024): level, scores, spellcasting, armor and
     // weapon training, a Fighting Style.
     const fightingStyleNow = hasFightingStyle(data, lvl) || ch.classes.some((k) => hasFightingStyle(classes.find((x) => x.name === k.name && x.source === k.source), k.level));
@@ -304,7 +350,7 @@ export function levelUpOptions(db, campaignId, ch) {
     // "Ability Score Improvement" is itself a feat in the 2024 data; it is the main option, not an "other feat".
     const featOptions = !asi && !boon ? [] : [
       ...featsAll.filter((f) => cats.includes(f.category) && !/^ability score improvement$/i.test(f.name) && (f.repeatable || !taken.has(f.name)) && featQualifies(f, who).ok)
-        .map((f) => ({ name: f.name, source: f.source, homemade: false, category: f.category, prerequisite: prereqText(f), text: entriesText(f.entries).join('\n'), ability: featAbility(f.ability), skills: featSkills(f), grants: grantsOf(f, featLevel) })),
+        .map((f) => ({ name: f.name, source: f.source, homemade: false, category: f.category, prerequisite: prereqText(f), text: entriesText(f.entries).join('\n'), ability: featAbility(f.ability), skills: featSkills(f), grants: grantsOf(f, featLevel, slotAfter), training: featTraining(f) })),
       ...homeFeats.filter((f) => (boon ? f.category === 'EB' : f.category === 'G') && f.minLevel <= featLevel && (f.repeatable || !taken.has(f.name)))
         .map((f) => ({ name: f.name, source: 'Homemade', homemade: true, prerequisite: f.prerequisite, text: f.benefits || '', ability: homeFeatAbility(f, boon) })),
     ];
@@ -349,10 +395,14 @@ export function levelUpOptions(db, campaignId, ch) {
         weapons: (((data.multiclassing || {}).proficienciesGained || {}).weapons || []).map((a) => plain(typeof a === 'string' ? a : a.proficiency || '')).filter(Boolean),
       } : null,
       expertise: classExpertise,
+      // Languages a class feature of this level gives (Rogue 1, Druid 1, Ranger 2).
+      languages: classLanguageGrant([...feats, ...ownSubFeats], data.name, langList),
+      // Weapon Master: a kind of weapon you are proficient with (after this level's training) and have no mastery of.
+      featMastery: weapons.filter((w) => !ownedMastery.has(w.name.toLowerCase()) && proficientWith([...((ch.derived && ch.derived.weapons) || []), ...(p.multiclass ? ((((data.multiclassing || {}).proficienciesGained || {}).weapons) || []).map((a) => plain(typeof a === 'string' ? a : a.proficiency || '')) : [])], w)),
       proficientSkills: [...proficient], expertSkills: [...expert],
     };
   });
-  return { settings, total, newTotal: total + 1, proficiencyBonus: proficiencyBonus(total + 1), paths, options: detail, tools: lists, ownedTools: splitTools(ch.derived && ch.derived.tool) };
+  return { settings, total, newTotal: total + 1, proficiencyBonus: proficiencyBonus(total + 1), paths, options: detail, tools: lists, ownedTools: splitTools(ch.derived && ch.derived.tool), languages: langList, knownLanguages };
 }
 
 // What a level up changes, for the confirmation window: [{ label, before, after }].
@@ -391,6 +441,13 @@ export function describeChanges(prev, next) {
   for (const t of splitTools(next.derived.tool).filter((x) => !hadT.includes(x.toLowerCase()))) out.push({ label: 'Tool', before: '', after: t });
   const hadE = new Set(prev.expertise || []);
   for (const s of (next.expertise || []).filter((x) => !hadE.has(x))) out.push({ label: 'Expertise', before: '', after: s });
+  const lower = (l) => (l || []).map((x) => String(x).toLowerCase());
+  const hadL = lower(splitLanguages(prev.details && prev.details.languages));
+  for (const l of splitLanguages(next.details && next.details.languages).filter((x) => !hadL.includes(x.toLowerCase()))) out.push({ label: 'Language', before: '', after: l });
+  const hadA = lower(prev.derived.armor);
+  for (const a of (next.derived.armor || []).filter((x) => !hadA.includes(String(x).toLowerCase()))) out.push({ label: 'Armor training', before: '', after: a });
+  const hadWp = lower(prev.derived.weapons);
+  for (const w of (next.derived.weapons || []).filter((x) => !hadWp.includes(String(x).toLowerCase()))) out.push({ label: 'Weapon proficiency', before: '', after: w });
   return out;
 }
 
@@ -436,6 +493,42 @@ function prereqText(f) {
   if (p.ability) parts.push(p.ability.map((a) => Object.entries(a).map(([k, v]) => `${ABILITY_NAMES[k]} ${v}+`).join(' or ')).join(', '));
   if (p.spellcasting || p.spellcasting2020) parts.push('Spellcasting');
   return parts.join('; ');
+}
+
+// Spells that feats with spell-slot-keyed spells (the Adept feats: "When you have spell slots of a level…") give
+// once the new slot level is reached: feats the character had before this level up, compared at the old and the new
+// slot level (a feat taken now gets its spells through its picks). → granted spell entries to add.
+function slotSpellsGained(db, opts, before, next, newFeats) {
+  const codes = allowedBookCodes(db, opts.settings);
+  const featsAll = rows(db, 'feat', codes);
+  const classes = rows(db, 'class', codes);
+  const subs = rows(db, 'subclass', codes);
+  const spellIndex = rows(db, 'spell', codes);
+  const slotBefore = slotLevelOf(before, classes, subs);
+  const slotNow = slotLevelOf(next, classes, subs);
+  if (slotNow <= slotBefore) return [];
+  const lists = { artisan: [], instrument: [], gaming: [], other: [] };
+  const have = new Set([...(next.spells.cantrips || []), ...(next.spells.prepared || []), ...(next.spells.known || []), ...(next.spells.granted || [])].map((s) => s.name.toLowerCase()));
+  const out = [];
+  const isNew = (f) => newFeats.some((n) => n.name === f.name && n.source === f.source);
+  for (const owned of (before.feats || []).filter((f) => !isNew(f))) {
+    const f = featsAll.find((x) => x.name === owned.name && x.source === owned.source);
+    if (!f || !/"s\d"/.test(JSON.stringify(f.additionalSpells || []))) continue;
+    const refs = (lvl) => {
+      const g = featGrants(f, f.name, lists, before.derived.level, lvl);
+      return g && g.spells ? g.spells.options.flatMap((o) => o.fixed.map((x) => x.ref)) : [];
+    };
+    const old = new Set(refs(slotBefore));
+    for (const ref of refs(slotNow).filter((r) => !old.has(r))) {
+      const [n, src] = ref.split('|');
+      const s = spellIndex.find((x) => x.name.toLowerCase() === n.toLowerCase() && (!src || x.source.toLowerCase() === src.toLowerCase()));
+      const name = s ? s.name : n.replace(/\b\w/g, (ch) => ch.toUpperCase());
+      if (have.has(name.toLowerCase())) continue;
+      have.add(name.toLowerCase());
+      out.push({ name, source: s ? s.source : (src || '').toUpperCase(), level: s ? s.level || 0 : 0, from: f.name, kind: 'feat', uses: 0, ability: null });
+    }
+  }
+  return out;
 }
 
 // Applies chosen options; returns { errors } or { character } (a new object).
@@ -620,6 +713,24 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
     masteryPicks = picked.map((m) => o.mastery.options.find((w) => w.name === (m && m.name) && w.source === (m && m.source))).filter(Boolean);
     if (new Set(masteryPicks.map((w) => w.name)).size !== o.mastery.count || masteryPicks.length !== o.mastery.count) errors.push(`Choose ${o.mastery.count} kind${o.mastery.count === 1 ? '' : 's'} of weapon for Weapon Mastery.`);
   }
+  // Weapon Master: one more kind of weapon you are proficient with (not one this level's Weapon Mastery takes).
+  let featMastery = [];
+  if (chosenFeat && chosenFeat.grants && chosenFeat.grants.mastery) {
+    const pool = (o.featMastery || []).filter((w) => !masteryPicks.some((m) => m.name === w.name));
+    const picked = Array.isArray(c.featMastery) ? c.featMastery : [];
+    featMastery = picked.map((m) => pool.find((w) => w.name === (m && m.name) && w.source === (m && m.source))).filter(Boolean);
+    const need = Math.min(chosenFeat.grants.mastery.count, pool.length);
+    if (featMastery.length !== need || new Set(featMastery.map((w) => w.name)).size !== featMastery.length) errors.push(`${chosenFeat.name}: choose ${need} kind of weapon you are proficient with for its mastery.`);
+  } else if (Array.isArray(c.featMastery) && c.featMastery.length) errors.push('That feat gives no weapon mastery.');
+  // Fixed Expertise from the feat (Boon of Terror: Intimidation), once you are proficient.
+  for (const s of (featGrants && featGrants.expertiseFixed) || []) {
+    if (!expertBefore.has(s) && !autoExpertise.includes(s) && !expPicks.includes(s)) autoExpertise.push(s);
+  }
+  // Languages: from a class feature of this level (Rogue 1, Druid 1, Ranger 2) and from the chosen feat.
+  const langList = opts.languages;
+  const langGrants = [o.languages, chosenFeat && chosenFeat.grants && chosenFeat.grants.languages].filter(Boolean);
+  const langOut = checkLanguageGrants(langGrants, c.languages, { list: langList, known: opts.knownLanguages });
+  errors.push(...langOut.errors);
   if (errors.length) return { errors };
 
   const next = JSON.parse(JSON.stringify(ch));
@@ -675,7 +786,23 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
     next.derived.armor = add(next.derived.armor || [], o.gains.armor);
     next.derived.weapons = add(next.derived.weapons || [], o.gains.weapons);
   }
-  if (masteryPicks.length) next.weaponMastery = [...(next.weaponMastery || []), ...masteryPicks.map((w) => ({ name: w.name, source: w.source, mastery: w.mastery }))];
+  // Armor and weapon training from the chosen feat (Moderately Armored, Martial Weapon Training…).
+  if (chosenFeat && chosenFeat.training) {
+    next.derived.armor = addTraining(next.derived.armor, chosenFeat.training.armor);
+    next.derived.weapons = addTraining(next.derived.weapons, chosenFeat.training.weapons);
+  }
+  if (masteryPicks.length || featMastery.length) {
+    next.weaponMastery = [...(next.weaponMastery || []), ...masteryPicks.map((w) => ({ name: w.name, source: w.source, mastery: w.mastery })),
+      ...featMastery.map((w) => ({ name: w.name, source: w.source, mastery: w.mastery, from: chosenFeat.name }))];
+  }
+  // Languages learned now, added to the sheet's list (whatever else it says stays as written).
+  if (langOut.added.length) {
+    const have = splitLanguages(next.details && next.details.languages);
+    next.details = { ...(next.details || {}), languages: joinLanguages([...have, ...langOut.added.filter((n) => !have.some((h) => h.toLowerCase() === n.toLowerCase()))]) };
+  }
+  // Feats with spells by spell slot level (the Adept feats): those the new slot level brings.
+  const moreSpells = slotSpellsGained(db, opts, ch, next, newFeats);
+  if (moreSpells.length) next.spells.granted = [...(next.spells.granted || []), ...moreSpells];
   next.levelLog = [...(next.levelLog || []), { level: total, class: o.name, classLevel: own.level, hp: { method, rolled, gain }, subclass: subclass ? subclass.name : null, feats: newFeats.map((f) => f.name), at: new Date().toISOString() }];
   return { errors: [], character: next, gain, rolled, rollLater, hpDie: { faces: o.hp.faces, conMod: o.hp.conMod } };
 }

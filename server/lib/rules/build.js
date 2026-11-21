@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 18:50
+// Written by Irmak Hakman — 2026-11-21 17:55
 // Character building (2024 rules, level 1): the options a campaign offers (from its allowed books, its settings and
 // its shown homemade content) and the check of a finished draft. The client walks the steps; the server decides.
 
@@ -8,8 +8,9 @@ import {
 } from './core.js';
 import { readSettings, allowedBookCodes } from '../../routes/settings.js';
 import { shownHomebrew } from '../../routes/homebrew.js';
-import { classFeaturesAt, expertiseFrom } from './levelup.js';
-import { extraHitPoints, alertBonus, featChoicesAt, masteryCount, speciesSpeed } from './features.js';
+import { classFeaturesAt, expertiseFrom, featTraining, addTraining } from './levelup.js';
+import { languageList, featLanguageGrant, classLanguageGrant, checkLanguageGrants, joinLanguages } from './languages.js';
+import { extraHitPoints, alertBonus, speedBonus, featChoicesAt, masteryCount, speciesSpeed } from './features.js';
 import { toolLists, toolGrants, featGrants, checkFeatPicks, parseFilter, matchesFilter } from './featgrants.js';
 
 function entities(db, type, codes) {
@@ -65,7 +66,7 @@ function priorityOf(c) {
   return [...new Set([...primary, 'con', 'dex', 'wis', 'int', 'cha', 'str'])];
 }
 
-function backgroundOption(b, feats, lists) {
+function backgroundOption(b, feats, lists, langList) {
   const w = b.ability && b.ability[0] && b.ability[0].choose && b.ability[0].choose.weighted;
   const sk = Object.keys((b.skillProficiencies || [])[0] || {}).map(skillName).filter(Boolean);
   const featKey = Object.keys((b.feats || [])[0] || {})[0];
@@ -75,6 +76,9 @@ function backgroundOption(b, feats, lists) {
     name: b.name, source: b.source, homemade: false,
     abilities: w ? w.from : [], skills: sk, feat,
     featGrants: feat ? featGrants(featData(feats, feat), feat.name, lists) : null,
+    // Languages and armor / weapon training the background's feat gives (Harper Agent: Thieves' Cant; Tavern Brawler).
+    featLanguages: feat ? featLanguageGrant(featData(feats, feat), langList, 'background', feat.name) : null,
+    featTraining: feat ? featTraining(featData(feats, feat)) : null,
     tool: [...tools.fixed, ...(tools.choose ? [`${tools.choose.count} ${tools.choose.label} of your choice`] : [])].join(', '),
     tools,
     equipment: (b.startingEquipment || []).length ? 'Background gear, or gold instead' : '',
@@ -120,24 +124,30 @@ export function buildContext(db, campaignId) {
   const featsAll = entities(db, 'feat', codes);
   const homeFeats = shownHomebrew(db, campaignId, 'feat');
   const lists = toolLists(db, codes);
+  const langList = languageList(db, codes);
   const originFeats = [
-    ...featsAll.filter((f) => f.category === 'O').map((f) => ({ name: f.name, source: f.source, homemade: false, text: entriesText(f.entries).join('\n'), grants: featGrants(f, f.name, lists) })),
+    ...featsAll.filter((f) => f.category === 'O').map((f) => ({ name: f.name, source: f.source, homemade: false, text: entriesText(f.entries).join('\n'), grants: featGrants(f, f.name, lists), languages: featLanguageGrant(f, langList, 'species'), training: featTraining(f) })),
     ...homeFeats.filter((f) => f.category === 'O').map((f) => ({ name: f.name, source: 'Homemade', homemade: true, prerequisite: f.prerequisite, text: f.benefits || '' })),
   ];
   const backgrounds = [
-    ...entities(db, 'background', codes).filter((b) => b.ability).map((b) => backgroundOption(b, featsAll, lists)),
+    ...entities(db, 'background', codes).filter((b) => b.ability).map((b) => backgroundOption(b, featsAll, lists, langList)),
     ...shownHomebrew(db, campaignId, 'background').map((h) => ({
       name: h.name, source: 'Homemade', homemade: true, abilities: h.abilities, skills: h.skills, feat: h.feat,
-      tool: h.tool, tools: { fixed: h.tool ? [h.tool] : [], choose: null }, featGrants: null,
+      tool: h.tool, tools: { fixed: h.tool ? [h.tool] : [], choose: null }, featGrants: null, featLanguages: null, featTraining: null,
       equipment: h.equipment ? 'Background gear, or 50 GP' : '', description: h.description,
     })),
   ];
   return {
     settings, books: codes, tools: lists,
+    // Languages players can learn (standard and rare), and the creation rule: Common plus two standard ones (rare too
+    // when the DM allows them).
+    languages: langList,
+    startLanguages: { key: 'start', label: 'Starting languages', fixed: ['Common'], choose: 2, rare: !!settings.rareLanguages, ifKnownChoose: 0 },
     // Level-1 class features that grant Expertise (Rogue: two of your skill proficiencies).
     classes: entities(db, 'class', codes).map((c) => {
       const fs = featChoicesAt(c, 1).find((x) => x.categories.some((k) => /^FS/.test(k)));
-      return { ...classOption(c), expertise: expertiseFrom(classFeaturesAt(db, codes, c, 1)),
+      const f1 = classFeaturesAt(db, codes, c, 1);
+      return { ...classOption(c), expertise: expertiseFrom(f1), languages: classLanguageGrant(f1, c.name, langList),
         fightingStyle: fs ? { count: fs.count, categories: fs.categories } : null, mastery: masteryCount(c, 1) || 0 };
     }),
     // Fighting Style feats (Fighter 1) and weapons with a mastery (Weapon Mastery at level 1).
@@ -285,6 +295,17 @@ export function checkDraft(ctx, draft, spellsOf, extra = {}) {
     for (const s of r.spells) if (!featSpells.some((x) => x.name === s.name)) featSpells.push(s);
   }
 
+  // Languages: Common and two standard ones (rare too when the DM allows), the class's (Rogue: Thieves' Cant and one
+  // more; Druid: Druidic) and the origin feats' (Harper Agent, Cult of the Dragon Initiate). All of them chosen.
+  const langGrants = [
+    ctx.startLanguages || { key: 'start', label: 'Starting languages', fixed: ['Common'], choose: 2, rare: false, ifKnownChoose: 0 },
+    cls && cls.languages,
+    bg && bg.featLanguages ? { ...bg.featLanguages, key: 'background' } : null,
+    speciesFeatOpt && speciesFeatOpt.languages ? { ...speciesFeatOpt.languages, key: 'species' } : null,
+  ].filter(Boolean);
+  const langOut = checkLanguageGrants(langGrants, d.languages, { list: ctx.languages || [{ name: 'Common', type: 'standard' }], known: [] });
+  errors.push(...langOut.errors);
+
   // Expertise a level-1 class feature gives (Rogue): skills the character is proficient in.
   const expPicks = Array.isArray(d.expertise) ? d.expertise : [];
   if (cls && cls.expertise) {
@@ -348,7 +369,7 @@ export function checkDraft(ctx, draft, spellsOf, extra = {}) {
     spells: { cantrips, prepared, ability: cls.spellAbility, granted: featSpells },
     details: {
       alignment: String(d.alignment || '').slice(0, 40),
-      languages: String(d.languages || '').slice(0, 300),
+      languages: joinLanguages(langOut.added).slice(0, 300),
       appearance: String(d.appearance || '').slice(0, 4000),
       backstory: String(d.backstory || '').slice(0, 8000),
     },
@@ -362,5 +383,11 @@ export function checkDraft(ctx, draft, spellsOf, extra = {}) {
   // Tough and Dwarven Toughness add hit points from level 1; Alert adds the proficiency bonus to initiative.
   character.derived.hpMax += extraHitPoints(character);
   character.derived.initiative += alertBonus(character);
+  // Origin feats' speed (Transmuted Anatomy) and armor / weapon training (Tavern Brawler: improvised weapons).
+  character.derived.speed += speedBonus(character);
+  for (const t of [bg.featTraining, speciesFeatOpt && speciesFeatOpt.training].filter(Boolean)) {
+    character.derived.armor = addTraining(character.derived.armor, t.armor);
+    character.derived.weapons = addTraining(character.derived.weapons, t.weapons);
+  }
   return { errors: [], character };
 }

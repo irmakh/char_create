@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 18:34
+// Written by Irmak Hakman — 2026-11-21 17:16
 // Campaign settings page (DM): HP method, ability score methods, multiclassing, feats, allowed books. One-of-many
 // settings are radios, on/off settings are switches; a Save bar appears at the bottom only when something changed.
 
@@ -27,6 +27,7 @@
     for (const k of ['standardArray', 'pointBuy', 'rolled']) if (!!s.abilityMethods[k] !== !!saved.abilityMethods[k]) n++;
     if (!!s.multiclass !== !!saved.multiclass) n++;
     if (!!s.feats !== !!saved.feats) n++;
+    if (!!s.rareLanguages !== !!saved.rareLanguages) n++;
     const a = new Set(allowedOf(s)), b = new Set(allowedOf(saved));
     for (const x of books) if (a.has(x.code) !== b.has(x.code)) n++;
     return n;
@@ -50,7 +51,8 @@
 
     $('toggles').replaceChildren(
       toggle(!!s.multiclass, 'Multiclassing', 'A level in a second class, when the ability requirements are met.', () => { s.multiclass = !s.multiclass; render(); }),
-      toggle(!!s.feats, 'Feats at level up', 'A feat instead of an Ability Score Improvement. Origin feats always apply.', () => { s.feats = !s.feats; render(); }));
+      toggle(!!s.feats, 'Feats at level up', 'A feat instead of an Ability Score Improvement. Origin feats always apply.', () => { s.feats = !s.feats; render(); }),
+      toggle(!!s.rareLanguages, 'Rare languages at creation', 'The rules give Common and two standard languages. On: rare ones (Abyssal, Celestial, Sylvan…) may be chosen too.', () => { s.rareLanguages = !s.rareLanguages; render(); }));
 
     const allowed = allowedOf(s);
     $('books').replaceChildren(...(books.length ? books.map((b) => toggle(allowed.includes(b.code), b.name, b.code, () => {
