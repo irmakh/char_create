@@ -2,6 +2,11 @@
 
 All releases, newest first. Each entry is dated and numbered by `version` in `args/app.yaml`.
 
+## 0.5.0 (2026-11-21)
+
+- Character Creator can now be installed as an app from the browser. On Android and desktop Chrome or Edge, use "Install app"; on iPhone and iPad, Safari's Share → Add to Home Screen. It opens in its own window with the Character Creator icon (the die from the header). Nothing is kept on the device: it needs a connection, as in the browser.
+- Browser tabs now show the same die icon.
+
 ## 0.4.0 (2026-11-21)
 
 - Languages are now chosen, not typed:
