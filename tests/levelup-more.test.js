@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 15:58
+// Written by Irmak Hakman — 2026-11-21 15:45
 // Level up: spells through a subclass (Eldritch Knight), spells a subclass grants (Life Domain), skills from
 // multiclassing and feats, expertise from features (Rogue) and feats (Skill Expert).
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
@@ -64,7 +64,7 @@ describe('spells a subclass grants', () => {
   it('Life Domain spells come always prepared at level 3 and go to char-sheet prepared', async () => {
     const { app, dm, up, opts } = await setup(CLERIC);
     await request(app).post('/api/characters/ch1/push').set('Cookie', dm);
-    await up({ class: { name: 'Cleric', source: 'XPHB' } });
+    await up({ class: { name: 'Cleric', source: 'XPHB' }, spells: { cantrips: [], prepared: [{ name: 'Guiding Bolt', source: 'XPHB' }] } });
     const o3 = await opts('Cleric');
     expect(o3.bySubclass['Life Domain|XPHB'].granted.map((s) => s.name)).toEqual(['Bless', 'Cure Wounds']);
     const pv = await up({ class: { name: 'Cleric', source: 'XPHB' }, subclass: { name: 'Life Domain', source: 'XPHB' }, preview: true });

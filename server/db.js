@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 15:44
+// Written by Irmak Hakman — 2026-11-21 15:55
 // The app database (SQLite via better-sqlite3). Schema changes are numbered migrations: append a new entry to
 // MIGRATIONS, never edit one that has shipped. user_version records how far a database has been migrated.
 
@@ -143,6 +143,23 @@ const MIGRATIONS = [
     closed INTEGER NOT NULL DEFAULT 0,
     changed_at TEXT
   );
+  `,
+  // 9: undo for level ups: cc's copy as it was before each level up. An undo puts it back while cc's copy is still
+  // exactly what that level up made (not sent to char-sheet, not changed since).
+  `
+  CREATE TABLE level_undo (
+    id           INTEGER PRIMARY KEY,
+    campaign_id  TEXT NOT NULL,
+    charsheet_id TEXT NOT NULL,
+    level        INTEGER NOT NULL,          -- the level the level up reached
+    class_name   TEXT,
+    before_json  TEXT NOT NULL,             -- cc's copy before the level up
+    before_synced_hash TEXT,                -- characters.synced_hash before it ("in sync" comes back with an undo)
+    after_hash   TEXT NOT NULL,             -- hash of cc's copy right after it
+    after_synced_hash TEXT,                 -- characters.synced_hash right after it (a Send changes it)
+    created_at   TEXT NOT NULL
+  );
+  CREATE INDEX level_undo_char ON level_undo(campaign_id, charsheet_id, id);
   `,
 ];
 

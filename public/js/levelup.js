@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 18:53
+// Written by Irmak Hakman — 2026-11-21 16:05
 // Level up page: which class gains the level, hit points by the campaign rule, subclass, Ability Score Improvement
 // or a feat (book or homemade), and new spells. The server checks and applies it.
 
@@ -180,7 +180,7 @@
           const candidates = (list || []).filter((x) => test(x.level) && !own.has(x.name));
           const inSel = el('select', { 'aria-label': `New ${label}`, disabled: cur.out ? null : true }, el('option', { value: '' }, list ? `Choose the new ${label}` : 'Loading…'),
             ...candidates.map((x) => el('option', { value: `${x.name}|${x.source}`, selected: cur.in && cur.in.name === x.name && cur.in.source === x.source ? true : null }, `${x.name}${x.level ? ` (level ${x.level})` : ''}`)));
-          inSel.addEventListener('change', () => { const [name, source] = inSel.value.split('|'); choice.swap[kind] = { out: cur.out, in: inSel.value ? { name, source } : null }; });
+          inSel.addEventListener('change', () => { const [name, source] = inSel.value.split('|'); choice.swap[kind] = { out: cur.out, in: inSel.value ? { name, source } : null }; checkSoon(); });
           return mine.length ? el('div', { class: 'cc-form-grid' }, el('label', { class: 'cc-field' }, `Replace a ${label}`, outSel), el('label', { class: 'cc-field' }, 'with', inSel)) : null;
         };
         parts.push(panel('Replace a spell (optional)',
@@ -354,7 +354,7 @@
       showMsg($('msg'), 'Applying…');
       const out = await api('POST', `/api/characters/${encodeURIComponent(id)}/levelup`, { ...choice, from });
       applying = false;
-      location.href = `/?saved=${encodeURIComponent(`${out.character.name} is now level ${out.character.derived.level}${out.rolled ? ` (rolled ${out.rolled}, +${out.gain} HP)` : ''} in Character Creator. Not sent to char-sheet yet: open View to send it.`)}`;
+      location.href = `/?saved=${encodeURIComponent(`${out.character.name} is now level ${out.character.derived.level}${out.rolled ? ` (rolled ${out.rolled}, +${out.gain} HP)` : ''} in Character Creator. Not sent to char-sheet yet: open View to send it.`)}${out.undo ? `&undo=${encodeURIComponent(id)}` : ''}`;
       return;
     } catch (err) {
       showMsg($('msg'), err.message, 'err');

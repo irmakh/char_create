@@ -2,6 +2,12 @@
 
 All releases, newest first. Each entry is dated and numbered by `version` in `args/app.yaml`.
 
+## 0.3.0 (2026-11-21)
+
+- Level up: every choice is now required, new cantrips and spells included. Apply level up stays off until all of them are made. If the class list has fewer spells left than the level gives, choosing those is enough.
+- Spell picker: with no level filter, spells are listed under a heading for each level, highest level first and cantrips last.
+- Undo level up: the last level up can be undone. This works while it is not sent to char-sheet and the character has not changed since. The button is in the message after the level up and on the character screen, and it can go back one level at a time. char-sheet is not touched.
+
 ## 0.2.3 (2026-11-20)
 
 - Fixed: a blank spell row on a char-sheet sheet (a spell with no name yet) broke things. Character Creator read it as a spell with no name, so level up showed an empty spell, Send failed, and the changes listed "Spell: undefined → not in Character Creator". Blank rows are now left to char-sheet: never read, compared or removed by a Send. Copies that already hold such a spell are cleaned at the next sync.

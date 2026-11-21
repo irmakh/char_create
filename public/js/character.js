@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 18:56
+// Written by Irmak Hakman — 2026-11-21 16:02
 // Character screen: the whole character, now or as a backup saved it, in tabs (Character Creator's copy, the
 // char-sheet sheet, Backups with backup files, and the pictures shown from char-sheet). Send to char-sheet is the
 // changes panel's button and the button at the end of the sticky tab bar; both open the same confirmation window.
@@ -281,6 +281,17 @@
           summary ? el('p', { class: 'cc-muted', style: 'margin:0' }, summary) : null,
           el('div', { class: 'cv-when' }, ...meta))),
       transfers,
+      // The last level up, while it is not sent yet: one tap takes it back.
+      !versionId && v.undo ? el('div', { class: 'cc-actions cv-head-actions' },
+        el('span', { class: 'cc-small cc-muted' }, `Levelled up to ${v.undo.level} on ${when(v.undo.at)}, not sent yet.`),
+        el('button', { type: 'button', class: 'lt-btn', onclick: (e) => window.CC.busy(e.currentTarget, async () => {
+          try {
+            const out = await window.CC.undoLevelUp(id, name, v.undo);
+            if (!out) return;
+            window.CC.toast(`${name} is back to level ${out.character.derived.level}.`);
+            await load(user);
+          } catch (err) { showMsg($('msg'), err.message, 'err'); }
+        }) }, `Undo level up (back to ${v.undo.toLevel})`)) : null,
       versionId ? el('p', { class: 'cc-msg', style: 'margin:0' }, 'You are looking at a backup, not the character as it is now. Nothing changes unless you press Restore this backup.') : null,
       versionId ? el('div', { class: 'cc-actions cv-head-actions' },
         el('a', { class: 'lt-btn', href: `/character?id=${q}` }, 'Back to now'),

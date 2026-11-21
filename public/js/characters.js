@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 18:34
+// Written by Irmak Hakman — 2026-11-21 16:04
 // Characters page: cards for the campaign's characters (all of them for the DM, the player's own otherwise), chips
 // that count what needs attention (a filter too), one main button per card with rare actions under ⋯, and the DM's
 // "Add character slot".
@@ -180,6 +180,23 @@
     }
     const saved = new URLSearchParams(location.search).get('saved');
     if (saved !== null) showMsg($('msg'), saved.endsWith('.') ? saved : `${saved || 'Character'} saved.`, 'ok');
+    // Just levelled up: the message has an Undo button while that level up can still be taken back.
+    const undoId = new URLSearchParams(location.search).get('undo');
+    if (saved !== null && undoId) {
+      api('GET', `/api/characters/${encodeURIComponent(undoId)}/view`).then((v) => {
+        if (!v.undo || !$('msg').textContent) return;
+        const name = v.name || 'the character';
+        $('msg').append(' ', el('button', { type: 'button', class: 'lt-btn', onclick: (e) => window.CC.busy(e.currentTarget, async () => {
+          try {
+            const out = await window.CC.undoLevelUp(undoId, name, v.undo);
+            if (!out) return;
+            history.replaceState(null, '', location.pathname);
+            showMsg($('msg'), `Level up undone: ${name} is back to level ${out.character.derived.level}.`, 'ok');
+            load(user);
+          } catch (err) { showMsg($('msg'), err.message, 'err'); }
+        }) }, 'Undo level up'));
+      }).catch(() => {});
+    }
     load(user);
   });
 })();

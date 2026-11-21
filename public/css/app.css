@@ -1,4 +1,4 @@
-/* Written by Irmak Hakman — 2026-11-20 18:34 */
+/* Written by Irmak Hakman — 2026-11-21 16:10 */
 /* app.css - Character Creator's own components, built on char-sheet's tokens (tokens.css) so every template in
    templates.css recolours them. Load order: tokens.css, fonts.css, base.css, templates.css, app.css. */
 
@@ -184,6 +184,7 @@ html.lamplit .cc-more-list > *:hover{background:var(--slate-hi)}
 .sp-list{max-height:min(560px, 70vh); overflow-y:auto; border:1px solid var(--rule); border-radius:var(--r-md)}
 .sp-row{border-bottom:1px solid var(--rule)}
 .sp-row.on{background:var(--arc-fill)}
+.sp-level-head{position:sticky; top:0; z-index:1; margin:0; padding:var(--s2) var(--s3); font-size:var(--t-sm); letter-spacing:.04em; text-transform:uppercase; color:var(--ash); background:var(--slate); border-bottom:1px solid var(--rule)}
 .sp-head{display:flex; align-items:flex-start; gap:var(--s3); padding:var(--s2) var(--s3)}
 .sp-head input{width:20px; height:20px; margin-top:3px; flex:none; accent-color:var(--arc)}
 .sp-name{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px}

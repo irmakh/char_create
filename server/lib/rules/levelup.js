@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 16:16
+// Written by Irmak Hakman — 2026-11-21 15:27
 // Level up (2024 rules): what the next level offers for a character in a campaign, and applying the chosen options.
 
 import crypto from 'node:crypto';
@@ -513,11 +513,19 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
   // Spells: new cantrips / prepared spells, from the class (or subclass) list up to the highest level it can prepare.
   const addC = (c.spells && c.spells.cantrips) || [];
   const addP = (c.spells && c.spells.prepared) || [];
-  if (addC.length > sp.cantrips) errors.push(`Choose at most ${sp.cantrips} new cantrips.`);
-  if (addP.length > sp.prepared) errors.push(`Choose at most ${sp.prepared} new spells.`);
-  if (addC.length || addP.length) {
+  if (sp.cantrips || sp.prepared || addC.length || addP.length) {
     const codes = allowedBookCodes(db, opts.settings);
     const list = rows(db, 'spell', codes).filter((s) => (s._classes || []).some((k) => k.name === sp.listClass));
+    // Every new cantrip and spell must be chosen; only when the list has fewer left than that are those enough.
+    const own = new Set([...(ch.spells.cantrips || []), ...(ch.spells.prepared || []), ...(ch.spells.known || []), ...(ch.spells.granted || []), ...granted]
+      .filter((s) => s && s.name).map((s) => `${s.name}|${s.source}`.toLowerCase()));
+    const left = (lvlOk) => list.filter((x) => lvlOk(x.level) && !own.has(`${x.name}|${x.source}`.toLowerCase())).length;
+    const needC = Math.min(sp.cantrips || 0, left((l) => l === 0));
+    const needP = Math.min(sp.prepared || 0, left((l) => l >= 1 && l <= sp.maxLevel));
+    if (addC.length > (sp.cantrips || 0)) errors.push(`Choose at most ${sp.cantrips || 0} new cantrips.`);
+    else if (addC.length < needC) errors.push(`Choose ${needC} new cantrip${needC === 1 ? '' : 's'} (${addC.length} chosen).`);
+    if (addP.length > (sp.prepared || 0)) errors.push(`Choose at most ${sp.prepared || 0} new spells.`);
+    else if (addP.length < needP) errors.push(`Choose ${needP} new spell${needP === 1 ? '' : 's'} (${addP.length} chosen).`);
     const ok = (s, lvlOk) => list.some((x) => x.name === s.name && x.source === s.source && lvlOk(x.level));
     if (addC.some((s) => !ok(s, (l) => l === 0))) errors.push(`New cantrips must be from the ${sp.listClass} list.`);
     if (addP.some((s) => !ok(s, (l) => l >= 1 && l <= sp.maxLevel))) errors.push(`New spells must be from the ${sp.listClass} list, level ${sp.maxLevel} or lower.`);

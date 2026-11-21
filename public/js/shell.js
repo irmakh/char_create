@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 18:34
+// Written by Irmak Hakman — 2026-11-21 16:00
 // Shared page code: the API helper, the signed-in user, and the header (brand, menu by role, theme button slot,
 // who is signed in). Each page calls CC.page({ active }) and gets the user back, or is sent to the sign-in page.
 
@@ -218,5 +218,19 @@
     }
   }
 
-  window.CC = { api, el, page, showMsg, ICON, confirmChanges, busy, toast };
+  // Undo the last level up (cc's copy only), after a confirmation. undo: { level, toLevel, className, at } from the
+  // server. Resolves the server's answer, or null when cancelled.
+  async function undoLevelUp(csId, name, undo) {
+    const ok = await confirmChanges({
+      title: `Undo the level up of ${name}?`,
+      intro: `${name} goes back from level ${undo.level} to level ${undo.toLevel}, exactly as before that level up (${undo.className || 'the class'} level, hit points, choices and spells).`,
+      sections: [{ heading: 'In Character Creator', note: `Back to level ${undo.toLevel}.` },
+        { heading: 'char-sheet', note: 'Not changed: the level up was not sent there.' }],
+      confirmText: 'Undo level up',
+    });
+    if (!ok) return null;
+    return api('POST', `/api/characters/${encodeURIComponent(csId)}/levelup/undo`, { level: undo.level });
+  }
+
+  window.CC = { api, el, page, showMsg, ICON, confirmChanges, busy, toast, undoLevelUp };
 })();

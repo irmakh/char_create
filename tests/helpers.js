@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 16:06
+// Written by Irmak Hakman — 2026-11-21 15:40
 // Test helpers: an app with an in-memory database, and a fake char-sheet server that behaves like the real API
 // for the routes cc uses (context/charsheet_api_requests.md). The real char-sheet is never called from tests.
 
@@ -8,6 +8,8 @@ import { loadConfig } from '../server/config.js';
 import { openDb } from '../server/db.js';
 import { createApp } from '../server/app.js';
 import { createCharsheetClient } from '../server/lib/charsheet.js';
+import { levelUpOptions } from '../server/lib/rules/levelup.js';
+import { classSpells } from '../server/lib/rules/build.js';
 
 export async function startFakeCharsheet() {
   const app = express();
@@ -208,11 +210,52 @@ export async function startFakeCharsheet() {
   return { url, state, close: () => new Promise((r) => server.close(r)) };
 }
 
-export function makeApp({ charsheetUrl = 'http://127.0.0.1:9', fivee } = {}) { // fivee: fake 5etools source (tests/fivee.js)
+// autoSpells: a level up that leaves new cantrips or spells unchosen gets them topped up from the class list
+// (alphabetically), so tests about other things need not pick spells. Every choice is mandatory in the app; the
+// tests of that rule pass autoSpells: false.
+export function makeApp({ charsheetUrl = 'http://127.0.0.1:9', fivee, autoSpells = true } = {}) { // fivee: fake 5etools source (tests/fivee.js)
   const config = loadConfig({ CC_DB_PATH: ':memory:', CHARSHEET_URL: charsheetUrl });
   const db = openDb(':memory:');
   const charsheet = createCharsheetClient({ baseUrl: config.charsheetUrl });
-  return { app: createApp({ db, config, charsheet, fivee }), db };
+  const app = createApp({ db, config, charsheet, fivee });
+  if (!autoSpells) return { app, db };
+  const outer = express();
+  for (const [k, v] of Object.entries(app.settings)) if (!(k in outer.settings)) outer.set(k, v);   // app.get('access') and the like
+  outer.use(express.json({ limit: '30mb' }));
+  outer.post('/api/characters/:id/levelup', (req, res, next) => { try { topUpSpells(db, req); } catch { /* the app answers */ } next(); });
+  outer.use(app);
+  return { app: outer, db };
+}
+
+function topUpSpells(db, req) {
+  const b = req.body;
+  if (!b || !b.class) return;
+  const row = db.prepare('SELECT * FROM characters WHERE charsheet_id = ?').get(String(req.params.id));
+  if (!row) return;
+  const ch = JSON.parse(row.data_json);
+  if (ch.importedFromSheet) return;
+  const opts = levelUpOptions(db, row.campaign_id, ch);
+  const o = (opts.options || []).find((x) => x.name === b.class.name && x.source === b.class.source);
+  if (!o) return;
+  const picked = b.subclass && o.bySubclass && o.bySubclass[`${b.subclass.name}|${b.subclass.source}`];
+  const sp = picked && !o.spells.caster ? picked.spells : o.spells;
+  if (!sp || !(sp.cantrips || sp.prepared)) return;
+  const key = (s) => `${s.name}|${s.source}`.toLowerCase();
+  const s0 = ch.spells || {};
+  const swapIn = Object.values(b.swap || {}).filter((w) => w && w.in).map((w) => w.in);
+  const taken = new Set([...(s0.cantrips || []), ...(s0.prepared || []), ...(s0.known || []), ...(s0.granted || []), ...(o.granted || []),
+    ...((picked && picked.granted) || []), ...swapIn].filter((s) => s && s.name).map(key));
+  const swapNames = new Set(swapIn.map((s) => s.name));
+  const list = classSpells(db, row.campaign_id, sp.listClass, sp.maxLevel).sort((x, y) => x.name.localeCompare(y.name));
+  const spells = { cantrips: [...((b.spells && b.spells.cantrips) || [])], prepared: [...((b.spells && b.spells.prepared) || [])] };
+  for (const s of [...spells.cantrips, ...spells.prepared]) taken.add(key(s));
+  for (const [k, n, ok] of [['cantrips', sp.cantrips || 0, (l) => l === 0], ['prepared', sp.prepared || 0, (l) => l >= 1]]) {
+    for (const s of list) {
+      if (spells[k].length >= n) break;
+      if (ok(s.level) && !taken.has(key(s)) && !swapNames.has(s.name)) { spells[k].push({ name: s.name, source: s.source }); taken.add(key(s)); }
+    }
+  }
+  b.spells = spells;
 }
 
 // Imports a book the way the admin does (books are admin-only). Returns the import answer.

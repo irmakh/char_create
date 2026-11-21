@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 19:08
+// Written by Irmak Hakman — 2026-11-21 15:55
 // Characters: the campaign's char-sheet characters joined with cc's own copies. A DM sees every character and can
 // add empty slots; a player sees only the character they signed in to.
 
@@ -303,6 +303,7 @@ export function characterRoutes({ charsheet, db, live, charsheetPublicUrl = '' }
       ...(row ? sheetView(JSON.parse(now.data_json), sheet) : {}),
       sheet: got ? got.data || {} : null, sheetError: got ? null : 'char-sheet could not be reached: the sheet is not shown.',
       // Pictures are shown straight from char-sheet (cc keeps no copies).
+      undo: row ? undoFor(req.session.user.campaignId, req.params.id) : null,
       pictures: Array.isArray(media) ? media.map((m) => ({ name: m.name || 'picture', isPortrait: !!m.isPortrait, url: pictureUrl(m.dataUrl) })) : null,
       sync: syncNote(sync),
     });
@@ -403,7 +404,45 @@ export function characterRoutes({ charsheet, db, live, charsheetPublicUrl = '' }
       db.prepare('UPDATE characters SET synced_json = ? WHERE id = ?').run(row.data_json, row.id);
     }
     const saved = saveRow(user, req.params.id, out.character);
-    res.json({ character: out.character, gain: out.gain, rolled: out.rolled, status: statusOf(saved) });
+    // What an undo puts back (the newest few per character are kept).
+    db.prepare('INSERT INTO level_undo (campaign_id, charsheet_id, level, class_name, before_json, before_synced_hash, after_hash, after_synced_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(String(user.campaignId), String(req.params.id), out.character.derived.level, req.body.class.name, row.data_json, row.synced_hash, hashData(saved.data_json), saved.synced_hash, new Date().toISOString());
+    db.prepare('DELETE FROM level_undo WHERE campaign_id = ? AND charsheet_id = ? AND id NOT IN (SELECT id FROM level_undo WHERE campaign_id = ? AND charsheet_id = ? ORDER BY id DESC LIMIT 20)')
+      .run(String(user.campaignId), String(req.params.id), String(user.campaignId), String(req.params.id));
+    res.json({ character: out.character, gain: out.gain, rolled: out.rolled, status: statusOf(saved), undo: undoFor(user.campaignId, req.params.id) });
+  }));
+
+  // The level up that can be undone now: the newest one, while cc's copy is still exactly what it made (not sent to
+  // char-sheet, not synced or changed since). null when there is none.
+  function undoRow(campaignId, csId) {
+    const u = db.prepare('SELECT * FROM level_undo WHERE campaign_id = ? AND charsheet_id = ? ORDER BY id DESC LIMIT 1').get(String(campaignId), String(csId));
+    const row = rowFor(campaignId, csId);
+    if (!u || !row) return null;
+    if (u.after_hash !== hashData(row.data_json) || (u.after_synced_hash || null) !== (row.synced_hash || null)) return null;
+    return u;
+  }
+  function undoFor(campaignId, csId) {
+    const u = undoRow(campaignId, csId);
+    if (!u) return null;
+    const before = JSON.parse(u.before_json);
+    return { level: u.level, toLevel: before.derived.level, className: u.class_name, at: u.created_at };
+  }
+
+  // Undo the last level up: cc's copy goes back to what it was before it (char-sheet is not touched).
+  r.post('/:id/levelup/undo', requireSignIn, locked(async (req, res) => {
+    if (!guard(req, res)) return;
+    const user = req.session.user;
+    const u = undoRow(user.campaignId, req.params.id);
+    if (!u) return res.status(409).json({ error: 'There is no level up to undo: it was sent to char-sheet or the character changed since. A backup (on the Backups tab) can still take it back.', code: 'NO_UNDO' });
+    if (req.body && req.body.level !== undefined && Number(req.body.level) !== u.level) {
+      return res.status(409).json({ error: `The last level up is now the one to level ${u.level}. Reload to see it.`, code: 'UNDO_CHANGED' });
+    }
+    const before = JSON.parse(u.before_json);
+    const row = rowFor(user.campaignId, req.params.id);
+    db.prepare('UPDATE characters SET name = ?, data_json = ?, synced_hash = ?, updated_at = ? WHERE id = ?')
+      .run(before.name, u.before_json, u.before_synced_hash, new Date().toISOString(), row.id);
+    db.prepare('DELETE FROM level_undo WHERE id = ?').run(u.id);
+    res.json({ character: before, status: statusOf(rowFor(user.campaignId, req.params.id)), undone: u.level, undo: undoFor(user.campaignId, req.params.id) });
   }));
 
   // Send cc's copy to char-sheet: cc's keys over the sheet char-sheet has.

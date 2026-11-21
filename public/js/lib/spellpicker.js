@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 02:10
+// Written by Irmak Hakman — 2026-11-21 16:08
 // Spell picker for level up and the creation wizard: search, level / school / ritual / concentration filters, a
 // "chosen only" view, chips for the chosen spells, and a Details panel per spell. It keeps its own DOM, so typing in
 // the search box never loses focus when the page around it redraws.
@@ -30,7 +30,7 @@
       return b;
     };
     const summary = el('div', { class: 'sp-summary' });
-    const list = el('div', { class: 'sp-list', role: 'list' });
+    const list = el('div', { class: 'sp-list' });
     root.append(
       summary,
       el('div', { class: 'sp-tools' }, search, school),
@@ -82,9 +82,10 @@
         if (state.onlyChosen && !isChosen(s)) return false;
         if (state.q && !(`${s.name}\n${s.text}`.toLowerCase().includes(state.q))) return false;
         return true;
-      }).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+      // Highest level first (the newest spells you can choose), then down to cantrips; by name within a level.
+      }).sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
       if (!shown.length) { list.replaceChildren(el('p', { class: 'cc-muted', style: 'padding:var(--s3);margin:0' }, 'No spells match these filters.')); return; }
-      list.replaceChildren(...shown.map((s) => {
+      const rows = shown.map((s) => {
         const g = groupOf(s);
         const on = isChosen(s);
         const full = g && !on && chosen[g.key].length >= g.max;
@@ -103,7 +104,13 @@
                 full ? el('span', { class: 'cc-muted cc-small' }, `${g.label} full`) : null)),
             more),
           state.open.has(key) ? details(s) : null);
-      }));
+      });
+      // One section per spell level, each under its heading.
+      const byLevel = [];
+      shown.forEach((s, i) => { const last = byLevel[byLevel.length - 1]; if (last && last.level === s.level) last.rows.push(rows[i]); else byLevel.push({ level: s.level, rows: [rows[i]] }); });
+      list.replaceChildren(...byLevel.map((g) => el('section', { class: 'sp-level' },
+        el('h3', { class: 'sp-level-head' }, `${g.level === 0 ? 'Cantrips' : `Level ${g.level}`} (${g.rows.length})`),
+        el('div', { role: 'list' }, g.rows))));
     }
 
     function changed() { drawSummary(); drawList(); if (onChange) onChange(); }
