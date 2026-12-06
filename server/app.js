@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 16:06
+// Written by Irmak Hakman — 2026-12-06 17:20
 // Builds the Express app. Kept separate from server.js so tests can create an app with an in-memory database and
 // fake char-sheet / 5etools clients.
 
@@ -21,7 +21,7 @@ import { createAccess } from './lib/access.js';
 
 export function createApp({ db, config, charsheet, sessions, fivee, live }) {
   charsheet = charsheet || createCharsheetClient({ baseUrl: config.charsheetUrl });
-  fivee = fivee || createFiveeSource({ dataUrl: config.fiveeDataUrl });
+  fivee = fivee || createFiveeSource({ dataUrl: config.fiveeDataUrl, uaUrl: config.fiveeUaUrl });
   sessions = sessions || createSessionStore(db);
   // Live sync with char-sheet (lib/live.js); server.js starts it. Tests pass their own hub or use this one unstarted.
   // isClosed: a closed campaign's sessions (everyone but the admin) are never used for the live link.

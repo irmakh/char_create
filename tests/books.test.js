@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 15:58
+// Written by Irmak Hakman — 2026-12-06 17:20
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { startFakeCharsheet, makeApp, signIn } from './helpers.js';
@@ -14,7 +14,7 @@ describe('2024 book list', () => {
   it('keeps sources published on or after the 2024 PHB and drops Universes Beyond', async () => {
     const out = await list2024Books(fakeFivee());
     expect(out.threshold).toBe('2024-09-17');
-    expect(out.books.map((b) => b.code)).toEqual(['XPHB', 'NA', 'NSB']);
+    expect(out.books.map((b) => b.code)).toEqual(['XPHB', 'NA', 'NSB', 'XUATEST']);
     expect(out.excluded).toEqual(['XO']);
   });
 
@@ -108,6 +108,38 @@ describe('book import', () => {
     const cookie = await signIn(request, app, { type: 'admin', password: 'adminpw' });
     await request(app).post('/api/books/XPHB/import').set('Cookie', cookie);
     const res = await request(app).get('/api/books/available').set('Cookie', cookie);
-    expect(res.body.books.map((b) => [b.code, b.imported])).toEqual([['XPHB', true], ['NA', false], ['NSB', false]]);
+    expect(res.body.books.map((b) => [b.code, b.imported])).toEqual([['XPHB', true], ['NA', false], ['NSB', false], ['XUATEST', false]]);
+  });
+});
+
+describe('Unearthed Arcana', () => {
+  it('lists 2024-rules playtest documents published since the 2024 PHB; books still list when UA cannot be read', async () => {
+    const out = await list2024Books(fakeFivee());
+    const ua = out.books.filter((b) => b.kind === 'ua');
+    expect(ua.map((b) => [b.code, b.name, b.published])).toEqual([['XUATEST', 'UA Test: Dark Options', '2026-06-18']]); // not XUAOLD (too old) or XUA14 (2014 rules)
+    expect(out.uaKnown).toBe(true);
+    const f = fakeFivee();
+    f.ua = async () => { throw new Error('down'); };
+    const down = await list2024Books(f);
+    expect(down.uaKnown).toBe(false);
+    expect(down.books.map((b) => b.code)).toEqual(['XPHB', 'NA', 'NSB']);
+  });
+
+  it('imports a document: subclasses, features, feats (copies from books resolved) and spells with their classes', async () => {
+    const { app, db } = makeApp({ charsheetUrl: cs.url, fivee: fakeFivee() });
+    const cookie = await signIn(request, app, { type: 'admin', password: 'adminpw' });
+    const res = await request(app).post('/api/books/XUATEST/import').set('Cookie', cookie);
+    expect(res.status).toBe(200);
+    expect(res.body.name).toBe('UA Test: Dark Options');
+    const rows = db.prepare("SELECT type, key FROM entities WHERE source = 'XUATEST' ORDER BY type, key").all();
+    expect(rows).toEqual([
+      { type: 'feat', key: 'Alert Plus' }, { type: 'feat', key: 'Gloom Touched' },
+      { type: 'spell', key: 'Night Lance' },
+      { type: 'subclass', key: 'Shadow Tradition|Wizard|XPHB' },
+      { type: 'subclassFeature', key: 'Shadow Step|Wizard|XPHB|Shadow|XUATEST|3' },
+    ]);
+    expect(JSON.parse(db.prepare("SELECT data_json FROM entities WHERE name='Alert Plus'").get().data_json).category).toBe('O');
+    expect(JSON.parse(db.prepare("SELECT data_json FROM entities WHERE name='Night Lance'").get().data_json)._classes).toEqual([{ name: 'Wizard', source: 'XPHB' }]);
+    expect((await request(app).get('/api/books').set('Cookie', cookie)).body.find((b) => b.code === 'XUATEST').published).toBe('2026-06-18');
   });
 });

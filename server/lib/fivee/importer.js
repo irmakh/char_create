@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-19 17:30
+// Written by Irmak Hakman — 2026-12-06 17:20
 // Imports one 5etools book into the database: fetches the character-building files in memory, keeps the entities
 // whose source is that book, resolves _copy, and replaces the book's rows in one transaction.
 
@@ -35,7 +35,9 @@ function collect(fileJson, keys, into) {
   }
 }
 
-export async function fetchBookEntities(source, code) {
+// book.kind 'ua' = an Unearthed Arcana document: one file in the UA repository (book.file) holding every data type
+// in 5etools' homebrew shape. The main repository's files are still read so its _copy bases are found.
+export async function fetchBookEntities(source, code, book = {}) {
   const all = [];
   const flat = await Promise.all(FLAT_FILES.map(([file]) => source.json(file)));
   flat.forEach((json, i) => collect(json, FLAT_FILES[i][1], all));
@@ -43,6 +45,17 @@ export async function fetchBookEntities(source, code) {
   const classIndex = await source.json('class/index.json');
   const classFiles = await Promise.all(Object.values(classIndex).map((f) => source.json(`class/${f}`)));
   for (const json of classFiles) collect(json, CLASS_KEYS, all);
+
+  if (book.kind === 'ua') {
+    const doc = await source.ua(book.file);
+    for (const [, keys] of FLAT_FILES) collect(doc, keys, all);
+    collect(doc, CLASS_KEYS, all);
+    // A homebrew spell names its classes itself (classes.fromClassList); cc's spells carry them as _classes.
+    for (const s of doc.spell || []) {
+      const cls = (s.classes && s.classes.fromClassList) || [];
+      all.push({ type: 'spell', e: cls.length ? { ...s, _classes: cls, _classVariants: (s.classes && s.classes.fromClassListVariant) || [] } : s });
+    }
+  }
 
   const spellIndex = await source.json('spells/index.json');
   if (spellIndex[code]) {

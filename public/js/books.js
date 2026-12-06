@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 18:34
+// Written by Irmak Hakman — 2026-12-06 17:20
 // Books: what is imported (every DM sees it), and, for the admin only, the 2024 books 5etools has now and import / remove.
 
 (function () {
@@ -39,10 +39,11 @@
       showMsg($('msg'), '');
       $('avail-sec').hidden = false;
       $('avail-info').textContent = `Checked ${new Date(out.checkedAt).toLocaleString()}. 2024 = published on or after ${out.threshold} (the 2024 Player’s Handbook). `
-        + (out.universesBeyondKnown ? `Left out as Universes Beyond: ${out.excluded.join(', ')}.` : 'Could not read 5etools’ Universes Beyond list.');
+        + (out.universesBeyondKnown ? `Left out as Universes Beyond: ${out.excluded.join(', ')}.` : 'Could not read 5etools’ Universes Beyond list.')
+        + (out.uaKnown ? ' Unearthed Arcana documents are playtest material: they may change or never be printed.' : ' Could not read 5etools’ Unearthed Arcana list.');
       $('available').replaceChildren(...out.books.map((b) => row(b, [
         el('button', { type: 'button', class: b.imported ? 'lt-btn' : 'lt-btn lt-btn-primary', onclick: () => importBook(b.code) }, b.imported ? 'Re-import' : 'Import'),
-      ], `${b.kind === 'adventure' ? 'Adventure' : 'Book'} · published ${b.published}${b.imported ? ' · imported' : ''}`)));
+      ], `${b.kind === 'adventure' ? 'Adventure' : b.kind === 'ua' ? 'Unearthed Arcana (playtest)' : 'Book'} · published ${b.published}${b.imported ? ' · imported' : ''}`)));
     } catch (err) {
       showMsg($('msg'), err.message, 'err');
     }

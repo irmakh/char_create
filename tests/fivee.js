@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-21 15:45
+// Written by Irmak Hakman — 2026-12-06 17:20
 // A fake 5etools source for tests: tiny hand-made data in 5etools' shape (made up here, not copied from 5etools).
 
 export function fakeFivee(overrides = {}) {
@@ -50,7 +50,27 @@ export function fakeFivee(overrides = {}) {
     'spells/sources.json': { XPHB: { 'Magic Missile': { class: [{ name: 'Wizard', source: 'XPHB' }] }, 'Fire Bolt': { class: [{ name: 'Wizard', source: 'XPHB' }] }, 'Light': { class: [{ name: 'Wizard', source: 'XPHB' }] }, 'Cure Wounds': { class: [{ name: 'Cleric', source: 'XPHB' }] }, 'Misty Step': { class: [{ name: 'Wizard', source: 'XPHB' }] }, 'Shield': { class: [{ name: 'Wizard', source: 'XPHB' }] }, 'Mage Hand': { class: [{ name: 'Wizard', source: 'XPHB' }] }, 'Bless': { class: [{ name: 'Cleric', source: 'XPHB' }] }, 'Guiding Bolt': { class: [{ name: 'Cleric', source: 'XPHB' }] } } },
     ...overrides,
   };
-  const parserJs = 'Parser.SRC_XO = "XO";\nParser.SOURCES_UNIVERSES_BEYOND = new Set([Parser.SRC_XO]);';
+  // The Unearthed Arcana repository: indexes plus one document per file (made-up names).
+  const uaFiles = {
+    '_generated/index-sources.json': { XUATEST: 'collection/UA Test - Dark Options.json', XUAOLD: 'collection/UA Old.json', XUA14: 'subclass/UA Classic.json' },
+    '_generated/index-meta.json': { 'UA Test - Dark Options.json': { n: ['UA Test: Dark Options'], e: 1 }, 'UA Old.json': { n: ['UA Old'], e: 1 }, 'UA Classic.json': { n: ['UA Classic'], e: 0 } },
+    '_generated/index-timestamps.json': {
+      'collection/UA Test - Dark Options.json': { p: Date.parse('2026-06-18') / 1000 },
+      'collection/UA Old.json': { p: Date.parse('2023-01-01') / 1000 },
+      'subclass/UA Classic.json': { p: Date.parse('2025-01-01') / 1000 },
+    },
+    'collection/UA Test - Dark Options.json': {
+      _meta: { sources: [{ json: 'XUATEST', full: 'UA Test: Dark Options' }] },
+      subclass: [{ name: 'Shadow Tradition', shortName: 'Shadow', source: 'XUATEST', className: 'Wizard', classSource: 'XPHB' }],
+      subclassFeature: [{ name: 'Shadow Step', source: 'XUATEST', className: 'Wizard', classSource: 'XPHB', subclassShortName: 'Shadow', subclassSource: 'XUATEST', level: 3, entries: ['Step.'] }],
+      feat: [{ name: 'Gloom Touched', source: 'XUATEST', category: 'G', entries: ['Dark.'] }, { name: 'Alert Plus', source: 'XUATEST', _copy: { name: 'Alert', source: 'XPHB' } }],
+      spell: [{ name: 'Night Lance', source: 'XUATEST', level: 1, classes: { fromClassList: [{ name: 'Wizard', source: 'XPHB' }] } }],
+      monster: [{ name: 'Not Imported', source: 'XUATEST' }],
+    },
+    ...(overrides.ua || {}),
+  };
+  delete files.ua;
+  const parserJs ='Parser.SRC_XO = "XO";\nParser.SOURCES_UNIVERSES_BEYOND = new Set([Parser.SRC_XO]);';
   const calls = [];
   return {
     calls,
@@ -58,6 +78,11 @@ export function fakeFivee(overrides = {}) {
       calls.push(path);
       if (!(path in files)) throw Object.assign(new Error('missing ' + path), { status: 502 });
       return JSON.parse(JSON.stringify(files[path]));
+    },
+    async ua(path) {
+      calls.push(`ua:${path}`);
+      if (!(path in uaFiles)) throw Object.assign(new Error('missing ua ' + path), { status: 502 });
+      return JSON.parse(JSON.stringify(uaFiles[path]));
     },
     async repoText(path) { calls.push(path); if (path === 'js/parser.js') return parserJs; throw new Error('missing'); },
   };

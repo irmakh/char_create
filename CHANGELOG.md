@@ -2,6 +2,11 @@
 
 All releases, newest first. Each entry is dated and numbered by `version` in `args/app.yaml`.
 
+## 0.6.0 (2026-12-06)
+
+- Unearthed Arcana playtests can now be imported. On the Books page, "Check 5etools for books" also lists the 2024-rules Unearthed Arcana documents, marked "Unearthed Arcana (playtest)", for example *Unearthed Arcana 2026: Villainous Options Update* with the Demonic Sorcery sorcerer subclass. Import one like a book, then allow it in Campaign settings. Its subclasses, feats, species and spells then show up in creation and level-up.
+- Playtest material may change or never be printed.
+
 ## 0.5.0 (2026-11-21)
 
 - Character Creator can now be installed as an app from the browser. On Android and desktop Chrome or Edge, use "Install app"; on iPhone and iPad, Safari's Share → Add to Home Screen. It opens in its own window with the Character Creator icon (the die from the header). Nothing is kept on the device: it needs a connection, as in the browser.

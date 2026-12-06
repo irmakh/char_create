@@ -16,6 +16,11 @@
 
 - **[decided]** **2024 rules only**: import **every data type 5e.tools has, from 2024 books only** (XPHB, XDMG, XMM
   and other 2024 books). No 2014 books (PHB, DMG, older supplements). (2026-11-19)
+- **[decided]** **Unearthed Arcana playtests too** (user, 2026-12-06): 2024-rules UA documents (5etools marks them
+  `e: 1`) released on or after the 2024 PHB are listed on the Books page as "Unearthed Arcana (playtest)" and imported
+  like books, read in memory only from 5etools' UA repository (`TheGiddyLimit/unearthed-arcana`, override with
+  `FIVEE_UA_URL`). Each campaign allows them in Campaign settings like any book. First need: Demonic Sorcery
+  (XUA2026VillainousOptionsUpdate).
 - **[decided]** **"Download book" option** works like char-sheet's "Import from books" (working there today): on a
   user's explicit action, the app fetches a book's data from the **public 5etools GitHub repository**
   (`5etools-mirror-3/5etools-src`) and imports it into the app's SQLite database. (2026-11-19)

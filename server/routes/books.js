@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 15:58
+// Written by Irmak Hakman — 2026-12-06 17:20
 // Books: what is imported (a campaign's DM may look), the 2024 books 5etools has now, and import / remove (admin only).
 
 import { asyncRouter } from '../lib/router.js';
@@ -26,6 +26,7 @@ export function bookRoutes({ db, fivee }) {
       threshold: out.threshold,
       excluded: out.excluded,
       universesBeyondKnown: out.universesBeyondKnown,
+      uaKnown: out.uaKnown,
       books: out.books.map((b) => ({ ...b, imported: have.has(b.code), importedAt: have.get(b.code)?.imported_at || null })),
       importing: busy,
     });
@@ -39,7 +40,7 @@ export function bookRoutes({ db, fivee }) {
       const list = await list2024Books(fivee);
       const book = list.books.find((b) => b.code === code);
       if (!book) return res.status(404).json({ error: `${code} is not a 2024 book in 5etools`, code: 'NOT_2024' });
-      const { entities, stats } = await fetchBookEntities(fivee, code);
+      const { entities, stats } = await fetchBookEntities(fivee, code, book);
       const saved = saveBook(db, book, entities);
       res.json({ code, name: book.name, ...saved, unresolvedCopies: stats.missing, skippedMods: stats.skipped });
     } finally {
