@@ -48,6 +48,7 @@
 - Sync rule (user, 2026-11-20): 'In sync' only when every value cc holds equals char-sheet; Send to char-sheet writes cc's values exactly (makeSame), not deltas. char-sheet play state (current/temp HP, items, coins, notes, AC) is not cc's and is never compared or written.
 - Production URL is https://cc.kimse.me (port 443 via Caddy); 8443 mentions are outdated.
 - Unearthed Arcana (user, 2026-12-06): 2024-rules UA playtests (5etools index-meta e:1, published >= XPHB) are importable like books from TheGiddyLimit/unearthed-arcana (in memory only; FIVEE_UA_URL). Shown as Unearthed Arcana (playtest) on Books.
+- Start over from level 1 (user, 2026-12-08): the DM always may; players only with campaign setting playerRestart. Full backup before; the next Send replaces the old character in char-sheet (items/coins/notes/pictures stay). Players do NOT create their own slots (user dropped that request).
 
 ## Learned Behaviors
 - Fixture tests are not enough for 5etools: always dry-run new rules code against real data in an in-memory DB (found _versions templates and empty 2024 multiclassing requirements that way, 2026-11-19).
