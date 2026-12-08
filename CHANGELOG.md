@@ -2,6 +2,11 @@
 
 All releases, newest first. Each entry is dated and numbered by `version` in `args/app.yaml`.
 
+## 0.7.0 (2026-12-08)
+
+- **Start over from level 1.** A character's ⋯ menu on the Characters page has a new item, "Start over from level 1". It builds a new level 1 character in the same slot with the creation wizard, starting from an empty draft. Before saving, Character Creator takes a full backup of the old character: its own copy, the char-sheet sheet and the pictures. The DM can restore that backup from Backups on the character screen. The next Send to char-sheet replaces the old character there. Class, level, scores, max HP, skills, feats, features and spells become the new ones, and current HP is lowered to the new max HP if it was higher. Items, coins, notes and pictures stay as they are.
+- The DM can always start a character over. A new campaign setting, "Players may start over from level 1" (off by default), lets players start their own characters over too.
+
 ## 0.6.0 (2026-12-06)
 
 - Unearthed Arcana playtests can now be imported. On the Books page, "Check 5etools for books" also lists the 2024-rules Unearthed Arcana documents, marked "Unearthed Arcana (playtest)", for example *Unearthed Arcana 2026: Villainous Options Update* with the Demonic Sorcery sorcerer subclass. Import one like a book, then allow it in Campaign settings. Its subclasses, feats, species and spells then show up in creation and level-up.

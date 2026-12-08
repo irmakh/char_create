@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-21 18:15
+// Written by Irmak Hakman — 2026-12-08 17:53
 // Creation wizard (level 1, 2024 rules). Each step offers only what the earlier choices, the campaign settings and
 // the allowed books permit; the server checks the finished draft again on save.
 
@@ -12,6 +12,9 @@
   const ALIGN = ['Lawful Good', 'Neutral Good', 'Chaotic Good', 'Lawful Neutral', 'Neutral', 'Chaotic Neutral', 'Lawful Evil', 'Neutral Evil', 'Chaotic Evil'];
   const STEPS = ['Class', 'Background', 'Species', 'Ability scores', 'Origin feat', 'Skills', 'Equipment', 'Spells', 'Details', 'Review'];
   const id = new URLSearchParams(location.search).get('id');
+  // Start over from level 1: a new character replaces the one in this slot (a full backup is taken first).
+  const restart = new URLSearchParams(location.search).get('restart') === '1';
+  let oldName = '', oldLevel = null;
 
   let o = null;          // options from the server
   let d = {};            // the draft
@@ -419,14 +422,15 @@
           { label: 'Spells', after: [...d.spells.cantrips, ...d.spells.prepared].map((x) => x.name).join(', ') || '–' },
           featSpellNames().length ? { label: 'Feat spells', after: featSpellNames().join(', ') } : null,
         ] },
-        { heading: 'char-sheet', note: 'Not changed. The character is saved in Character Creator only; Send to char-sheet on the character’s View screen puts it there.' },
-      ],
-      confirmText: 'Confirm and save',
+        restart ? { heading: 'Starting over', note: `The old character${oldName ? ` (${oldName}${oldLevel ? `, level ${oldLevel}` : ''})` : ''} is replaced in Character Creator by this new level 1 character. A full backup of it (Character Creator’s copy, the char-sheet sheet and its pictures) is saved first; the DM can restore it from Backups on the character screen.` } : null,
+        { heading: 'char-sheet', note: restart ? 'Not changed yet. The next Send to char-sheet replaces the old character there: class, level, scores, max HP, skills, feats, features and spells become the new ones; items, coins, notes and pictures stay.' : 'Not changed. The character is saved in Character Creator only; Send to char-sheet on the character’s View screen puts it there.' },
+      ].filter(Boolean),
+      confirmText: restart ? 'Back up and start over' : 'Confirm and save',
     });
     if (!ok) { showMsg($('msg'), 'Not saved. Nothing was changed.', ''); return; }
     showMsg($('msg'), 'Saving…');
     try {
-      await api('PUT', `/api/characters/${encodeURIComponent(id)}/build`, { draft: d });
+      await api('PUT', `/api/characters/${encodeURIComponent(id)}/build`, { draft: d, ...(restart ? { restart: true } : {}) });
       location.href = '/?saved=' + encodeURIComponent(`${d.name || 'Character'} saved in Character Creator. char-sheet does not have it yet: open View and press Send to char-sheet when you want it there.`);
     } catch (err) {
       showMsg($('msg'), err.code === 'BAD_DRAFT' && err.message ? `Not saved: ${err.message}` : err.message, 'err');
@@ -440,7 +444,10 @@
       const [opts, cur] = await Promise.all([api('GET', '/api/build/options'), api('GET', `/api/characters/${encodeURIComponent(id)}`)]);
       o = opts;
       $('books').textContent = o.books.length ? `Books allowed in this campaign: ${o.books.join(', ')}` : 'No books allowed yet';
-      const saved = cur.character && cur.character.draft;
+      oldName = (cur.character && cur.character.name) || cur.name || '';
+      oldLevel = cur.character && Array.isArray(cur.character.classes) ? cur.character.classes.reduce((n, k) => n + (Number(k.level) || 0), 0) || null : null;
+      // Starting over begins from an empty draft (not the old build's choices).
+      const saved = !restart && cur.character && cur.character.draft;
       d = saved ? JSON.parse(JSON.stringify(saved)) : {};
       const firstMethod = ['standardArray', 'pointBuy', 'rolled'].find((k) => o.settings.abilityMethods[k]);
       d.abilities = d.abilities || { method: firstMethod, base: {}, bonus: {} };
@@ -449,7 +456,10 @@
       d.skills = d.skills || [];
       if (cur.character) $('title').textContent = `Edit ${cur.character.name}`;
       if (cur.sync && cur.sync.pulled.length) showMsg($('msg'), `Synced from char-sheet first: ${cur.sync.pulled.join(', ')}.`, 'ok');
-      if (cur.character && !saved) showMsg($('msg'), 'This character came from char-sheet; building it again here starts from level 1.', '');
+      if (restart) {
+        $('title').textContent = `Start ${oldName || 'this character'} over from level 1`;
+        showMsg($('msg'), 'Building a new level 1 character for this slot. Nothing changes until you confirm at the end; then the old character is backed up and replaced.', '');
+      } else if (cur.character && !saved) showMsg($('msg'), 'This character came from char-sheet; building it again here starts from level 1.', '');
       $('main').tabIndex = -1;
       render();
     } catch (err) {

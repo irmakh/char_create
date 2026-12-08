@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-21 17:16
+// Written by Irmak Hakman — 2026-12-08 17:53
 // Campaign settings page (DM): HP method, ability score methods, multiclassing, feats, allowed books. One-of-many
 // settings are radios, on/off settings are switches; a Save bar appears at the bottom only when something changed.
 
@@ -28,6 +28,7 @@
     if (!!s.multiclass !== !!saved.multiclass) n++;
     if (!!s.feats !== !!saved.feats) n++;
     if (!!s.rareLanguages !== !!saved.rareLanguages) n++;
+    if (!!s.playerRestart !== !!saved.playerRestart) n++;
     const a = new Set(allowedOf(s)), b = new Set(allowedOf(saved));
     for (const x of books) if (a.has(x.code) !== b.has(x.code)) n++;
     return n;
@@ -52,7 +53,8 @@
     $('toggles').replaceChildren(
       toggle(!!s.multiclass, 'Multiclassing', 'A level in a second class, when the ability requirements are met.', () => { s.multiclass = !s.multiclass; render(); }),
       toggle(!!s.feats, 'Feats at level up', 'A feat instead of an Ability Score Improvement. Origin feats always apply.', () => { s.feats = !s.feats; render(); }),
-      toggle(!!s.rareLanguages, 'Rare languages at creation', 'The rules give Common and two standard languages. On: rare ones (Abyssal, Celestial, Sylvan…) may be chosen too.', () => { s.rareLanguages = !s.rareLanguages; render(); }));
+      toggle(!!s.rareLanguages, 'Rare languages at creation', 'The rules give Common and two standard languages. On: rare ones (Abyssal, Celestial, Sylvan…) may be chosen too.', () => { s.rareLanguages = !s.rareLanguages; render(); }),
+      toggle(!!s.playerRestart, 'Players may start over from level 1', 'A player can build their own character again from level 1 (a full backup is kept first). The DM always can.', () => { s.playerRestart = !s.playerRestart; render(); }));
 
     const allowed = allowedOf(s);
     $('books').replaceChildren(...(books.length ? books.map((b) => toggle(allowed.includes(b.code), b.name, b.code, () => {

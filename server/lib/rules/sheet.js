@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 19:08
+// Written by Irmak Hakman — 2026-12-08 17:53
 // cc character ⇄ char-sheet sheet. char-sheet stores one flat object of mostly string values keyed by the sheet's
 // data-keys (context/charsheet_api_requests.md). cc writes only the keys it manages and keeps every other key
 // (items, coins, roll history, …) as char-sheet has it.
@@ -408,6 +408,15 @@ export function makeSame(sheet, ch, spellObjects = []) {
   const lines = new Set(String(s.features || '').replace(/\r/g, '').split('\n').map((l) => l.trim().toLowerCase()).filter(Boolean));
   const add = ccFeatures(ch).filter((l) => !lines.has(l.trim().toLowerCase()));
   if (add.length) s.features = [String(s.features || '').trim(), ...add].filter(Boolean).join('\n');
+  const extraChanges = [];
+  // Started over from level 1: the old character's feature lines go (the backup taken before keeps them), and
+  // current HP is brought down to the new max HP when it is above it.
+  if (ch.restarted) {
+    const fresh = ccFeatures(ch).join('\n');
+    if (String((sheet || {}).features || '').trim() !== fresh) { s.features = fresh; extraChanges.push('Features: the old character’s replaced with the new one’s'); }
+    const max = Number(s.hpmax), cur = Number(s.hpcur);
+    if (Number.isFinite(max) && Number.isFinite(cur) && String(s.hpcur ?? '').trim() && cur > max) { s.hpcur = String(max); extraChanges.push(`Current HP: ${cur} → ${max} (the new max HP)`); }
+  }
   // Spells: cc's list; spells already on the sheet stay as char-sheet has them (prepared box set to cc's).
   const want2 = ccSpells(ch);
   const kept = spellList(s).filter((x) => !named(x) || want2.has(String(x.name).toLowerCase()))
@@ -418,7 +427,7 @@ export function makeSame(sheet, ch, spellObjects = []) {
   if (diff.some((d) => d.key === '_spells')) s._spells = JSON.stringify([...kept, ...added]);
   // Current HP is char-sheet's (it changes in play): never compared or changed, only filled in on an empty sheet.
   if (!String(s.hpcur ?? '').trim()) s.hpcur = s.hpmax;
-  return { sheet: s, changes: diff.map((d) => `${d.label}: ${d.sheet} → ${d.cc}`) };
+  return { sheet: s, changes: [...diff.filter((d) => !(ch.restarted && d.key === 'features')).map((d) => `${d.label}: ${d.sheet} → ${d.cc}`), ...extraChanges] };
 }
 
 // Spells in next that prev did not have (cantrips, prepared and known lists).

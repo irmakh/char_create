@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-21 15:55
+// Written by Irmak Hakman — 2026-12-08 17:53
 // Characters: the campaign's char-sheet characters joined with cc's own copies. A DM sees every character and can
 // add empty slots; a player sees only the character they signed in to.
 
@@ -12,6 +12,7 @@ import { levelUpOptions, applyLevelUp, describeChanges } from '../lib/rules/leve
 import { proposeAdoption, applyAdoption, speciesData } from '../lib/rules/adopt.js';
 import { createVersionStore, BackupError } from '../lib/versions.js';
 import { linkSheetSpell } from '../lib/charsheet-spells.js';
+import { readSettings } from './settings.js';
 
 // The full 5etools objects of chosen spells (for the char-sheet sheet).
 function spellObjectsFor(db, refs) {
@@ -315,6 +316,10 @@ export function characterRoutes({ charsheet, db, live, charsheetPublicUrl = '' }
     const user = req.session.user;
     const existing = rowFor(user.campaignId, req.params.id);
     const restart = !!(req.body && req.body.restart);
+    // Starting over from level 1: the DM always may; a player only when the campaign settings allow it.
+    if (restart && user.role !== 'dm' && !readSettings(db, user.campaignId).playerRestart) {
+      return res.status(403).json({ error: 'Only the DM can start a character over in this campaign.', code: 'RESTART_NOT_ALLOWED' });
+    }
     if (existing && levelOf(JSON.parse(existing.data_json)) > 1 && !restart) {
       return res.status(409).json({ error: 'This character is above level 1: saving a new level-1 build would undo its level ups.', code: 'LEVELED' });
     }
@@ -331,6 +336,15 @@ export function characterRoutes({ charsheet, db, live, charsheetPublicUrl = '' }
     const ctx = buildContext(db, user.campaignId);
     const { errors, character } = checkDraft(ctx, req.body && req.body.draft, (cls) => classSpells(db, user.campaignId, cls, 1), { spellIndex: allSpells(db, user.campaignId) });
     if (errors.length) return res.status(400).json({ error: errors[0], errors, code: 'BAD_DRAFT' });
+    if (restart) {
+      // The old character is kept whole first (cc's copy, the char-sheet sheet and its pictures): without that
+      // backup nothing changes (503 BACKUP_FAILED). The next Send then replaces the old one in char-sheet.
+      const fromLevel = existing ? levelOf(JSON.parse(existing.data_json)) : null;
+      await snapshot(req, `Before starting over from level 1${fromLevel ? ` (was level ${fromLevel})` : ''}`);
+      character.restarted = { at: new Date().toISOString(), fromLevel };
+      // Undoing a level up of the old character would bring it back over the new one.
+      db.prepare('DELETE FROM level_undo WHERE campaign_id = ? AND charsheet_id = ?').run(String(user.campaignId), String(req.params.id));
+    }
     const row = saveRow(user, req.params.id, character);
     res.json({ character, status: statusOf(row) });
   }));
@@ -485,7 +499,8 @@ export function characterRoutes({ charsheet, db, live, charsheetPublicUrl = '' }
     // Preview: what would be written, nothing sent (the confirmation window shows it first).
     if (preview) return res.json({ preview: true, changes: first.changes, nothing: !!first.nothing, sync: syncNote(sync) });
     if (first.nothing) {
-      if (row.data_json !== JSON.stringify(ch)) {   // a finished restore was cleared above
+      delete ch.restarted;
+      if (row.data_json !== JSON.stringify(ch)) {   // a finished restore (or start over) was cleared above
         const json = JSON.stringify(ch);
         db.prepare('UPDATE characters SET data_json = ?, synced_hash = ?, synced_json = ? WHERE id = ?').run(json, hashData(json), json, row.id);
       }
@@ -499,6 +514,7 @@ export function characterRoutes({ charsheet, db, live, charsheetPublicUrl = '' }
     // Only the changed keys (char-sheet's partial save): open copies of the sheet reload them over the websocket.
     await charsheet.saveCharacter(auth, req.params.id, plan.sheet, before.data || {});
     delete ch.restoredFrom;   // the snapshot is on the sheet now; the next send is a normal one
+    delete ch.restarted;      // the new character has replaced the old one in char-sheet
     const json = JSON.stringify(ch);
     // The fingerprint is what cc wrote: a player's edit that landed meanwhile makes char-sheet differ from it, so the
     // next sync sees it (instead of it being counted as already synced).

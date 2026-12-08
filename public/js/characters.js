@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-21 16:04
+// Written by Irmak Hakman — 2026-12-08 17:53
 // Characters page: cards for the campaign's characters (all of them for the DM, the player's own otherwise), chips
 // that count what needs attention (a filter too), one main button per card with rare actions under ⋯, and the DM's
 // "Add character slot".
@@ -32,14 +32,16 @@
     // slot; a sheet that already has stats is downloaded, then confirmed and levelled up. Sending, backups and
     // backup files all live on the character screen.
     let main, more;
+    // Start over from level 1 (a full backup first): the DM always, a player when the campaign settings allow it.
+    const restart = canRestart ? itemLink('Start over from level 1', `/wizard?id=${q}&restart=1`) : null;
     if (built) {
       main = [link(c.status === 'synced' ? 'lt-btn' : 'lt-btn lt-btn-primary', `/character?id=${q}`, c.status === 'synced' ? 'View' : 'View & send'),
         link('lt-btn', `/levelup?id=${q}`, c.cc.needsConfirm ? 'Confirm & level up' : 'Level up')];
       more = [c.cc.level === 1 && !c.cc.fromSheet ? itemLink('Edit the build', `/wizard?id=${q}`) : null,
-        item('Download from char-sheet', () => download(c, user)), itemLink('Backups', `/character?id=${q}#backups`)];
+        item('Download from char-sheet', () => download(c, user)), itemLink('Backups', `/character?id=${q}#backups`), restart];
     } else if (c.status === 'charsheet-only') {
       main = [el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: () => download(c, user) }, 'Download to level up')];
-      more = [itemLink('View the char-sheet sheet', `/character?id=${q}`)];
+      more = [itemLink('View the char-sheet sheet', `/character?id=${q}`), restart];
     } else {
       main = [link('lt-btn lt-btn-primary', `/wizard?id=${q}`, 'Build character')];
       more = [itemLink('Upload a backup file', `/character?id=${q}#backups`)];
@@ -121,6 +123,7 @@
       withCopy.length ? el('span', { class: 'cc-small cc-muted' }, groups.length ? 'Checked against char-sheet just now' : 'Everything matches char-sheet · checked just now') : null);
   }
   let lastUser = null;
+  let canRestart = false;
   function draw(list) {
     const g = filter && { unsent: (c) => c.status === 'changed' && !(c.sync && c.sync.conflict), different: (c) => c.status === 'different',
       confirm: (c) => c.sync && (c.sync.needsConfirm || c.sync.blocked), both: (c) => c.sync && c.sync.conflict,
@@ -132,7 +135,8 @@
   async function load(user) {
     lastUser = user;
     try {
-      const list = await api('GET', '/api/characters');
+      const [list, set] = await Promise.all([api('GET', '/api/characters'), api('GET', '/api/settings').catch(() => null)]);
+      canRestart = user.role === 'dm' || !!(set && set.settings.playerRestart);
       draw(list);
       if (!list.length) {
         $('list').replaceChildren(el('p', { class: 'cc-muted' },
