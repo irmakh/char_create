@@ -1,9 +1,11 @@
-// Written by Irmak Hakman — 2026-11-21 18:20
+// Written by Irmak Hakman — 2026-12-11 21:23
 // Level up page: which class gains the level, hit points by the campaign rule, subclass, Ability Score Improvement
 // or a feat (book or homemade), and new spells. The server checks and applies it.
+// Layout: what comes automatically as tiles, each choice as a panel marked done / needs, a before → after aside
+// from the server's preview, and a bottom bar with what is left and "Review level N".
 
 (function () {
-  const { api, el, page, showMsg } = window.CC;
+  const { api, el, page, showMsg, icon } = window.CC;
   const $ = (id) => document.getElementById(id);
   const AB = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
   const ABN = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
@@ -15,11 +17,49 @@
   const spellError = {};     // why a list could not be loaded
   const pickers = {};  // one spell picker per class (reused across redraws)
   let featUi = null;   // the chosen feat's tool / spell choices (featpicks.js)
+  let showOthers = false;   // the other classes (multiclassing) are open
   const same = (a, b) => a && b && a.name === b.name && a.source === b.source;
-  const panel = (title, ...kids) => el('section', { class: 'lt-panel cc-card' }, el('h2', null, title), ...kids);
+  // A choice panel. state: true = done, false = still to choose, null = nothing required (optional or info).
+  // A function state is checked again after every server check (the spell picker changes without a redraw).
+  let dyn = [];
+  const markOf = (state) => (state === null || state === undefined ? null
+    : el('span', { class: `lu-mark ${state ? 'done' : 'needs'}`, 'aria-label': state ? 'Done' : 'Still to choose', html: state ? icon('check') : '!' }));
+  const panelS = (title, state, ...kids) => {
+    const now = typeof state === 'function' ? state() : state;
+    const mk = el('span', { class: 'lu-mark-slot' }, markOf(now));
+    const word = (v) => (v === false ? 'Choose' : v === true ? 'Done' : '');
+    const tag = el('span', { class: `lu-state${now === false ? ' needs' : ''}` }, word(now));
+    const sec = el('section', { class: `lu-panel${now === false ? ' needs' : ''}` }, el('header', null, mk, el('h2', null, title), tag), ...kids);
+    if (typeof state === 'function') dyn.push(() => {
+      const v = state();
+      mk.replaceChildren(markOf(v) || '');
+      tag.textContent = word(v);
+      tag.classList.toggle('needs', v === false);
+      sec.classList.toggle('needs', v === false);
+    });
+    return sec;
+  };
+  const panel = (title, ...kids) => panelS(title, null, ...kids);
+  const autoTile = (title, text) => el('div', null, el('span', { html: icon('check') }),
+    el('span', null, el('strong', null, title), text ? el('span', { class: 't' }, text) : null));
   const opt = (pressed, onclick, ...kids) => el('button', { type: 'button', class: 'cc-opt', 'aria-pressed': String(!!pressed), onclick }, ...kids);
 
   function current() { return data.options.find((o) => same(o, choice.class)); }
+
+  // Ability Score Improvement / feat panel: both points placed, or a feat with its own choices made.
+  function asiDone(o) {
+    if (!(o.boon || choice.asi.mode === 'feat')) {
+      const used = AB.reduce((n, a) => n + (choice.asi.increases[a] || 0), 0);
+      const room = AB.reduce((n, a) => n + Math.max(0, Math.min(2, 20 - data.character.abilities.scores[a])), 0);
+      return used >= Math.min(2, room);
+    }
+    const f = choice.asi.feat && o.featOptions.find((x) => same(x, choice.asi.feat));
+    if (!f) return false;
+    if (f.ability && f.ability.choose && !choice.asi.featAbility) return false;
+    if (f.grants && f.grants.mastery && !(choice.featMastery || []).length && (o.featMastery || []).length) return false;
+    if (f.grants && window.CCFeatPicks.missing && window.CCFeatPicks.missing(f.grants, choice.featPicks || {}) > 0) return false;
+    return true;
+  }
 
   // A class's spell list up to a level, loaded once; null while it loads (render() runs again when it arrives).
   function spellList(listClass, maxLevel) {
@@ -36,41 +76,60 @@
   function render() {
     const ch = data.character;
     const o = current();
+    dyn = [];
     $('lvl').textContent = String(data.newTotal);
     $('title').textContent = `Level up ${ch.name}`;
-    $('sub').textContent = `Level ${data.total} → ${data.newTotal} · ${ch.classes.map((c) => `${c.name} ${c.level}${c.subclass ? ` (${c.subclass.name})` : ''}`).join(' / ')}`;
+    $('sub').textContent = `Level ${data.total} → ${data.newTotal}`;
+    document.title = `Level up ${ch.name} · Character Creator`;
     const parts = [];
+    const auto = [];   // what this level gives without a choice
 
-    parts.push(panel('1. Which class gains the level?',
-      el('div', { class: 'cc-pick', style: 'grid-template-columns:repeat(auto-fill,minmax(min(100%, calc(240px*var(--fs,1))), 1fr))' }, data.paths.map((p) => {
-        const b = opt(same(p, choice.class), () => { if (!p.ok) return; choice = { ...choice, class: { name: p.name, source: p.source }, subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] }, mcSkills: [], featSkills: [], expertise: [], fightingStyle: null, mastery: [], swap: {}, languages: {}, featMastery: [] }; for (const k in pickers) delete pickers[k]; render(); },
-          el('strong', null, p.multiclass ? `${p.name} 1 (multiclass)` : `${p.name} ${p.newClassLevel}`),
-          el('small', null, p.ok ? (p.multiclass ? 'Take level 1 of a new class.' : 'Keep going in your class.') : p.why));
+    // Which class gains the level: the character's own classes as a segmented control, other classes behind
+    // "+ Another class" (multiclassing).
+    const pickClass = (p) => { if (!p.ok) return; choice = { ...choice, class: { name: p.name, source: p.source }, subclass: null, asi: { mode: 'asi', increases: {} }, spells: { cantrips: [], prepared: [] }, mcSkills: [], featSkills: [], expertise: [], fightingStyle: null, mastery: [], swap: {}, languages: {}, featMastery: [] }; for (const k in pickers) delete pickers[k]; render(); };
+    const ownPaths = data.paths.filter((p) => !p.multiclass);
+    const mcPaths = data.paths.filter((p) => p.multiclass);
+    const onMc = mcPaths.some((p) => same(p, choice.class));
+    if (onMc) showOthers = true;
+    const seg = el('div', { class: 'cc-seg', role: 'radiogroup', 'aria-label': 'Class that gains the level' },
+      ...ownPaths.map((p) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(same(p, choice.class)), disabled: p.ok ? null : true, title: p.ok ? null : p.why, onclick: () => pickClass(p) },
+        `${p.name} ${p.newClassLevel - 1} → ${p.newClassLevel}`)),
+      data.settings.multiclass && mcPaths.length ? el('button', { type: 'button', role: onMc ? 'radio' : null, 'aria-checked': onMc ? 'true' : null, 'aria-expanded': onMc ? null : String(showOthers), onclick: () => { showOthers = !showOthers || onMc; render(); } },
+        onMc ? `+ ${choice.class.name} 1` : '+ Another class') : null);
+    parts.push(el('div', { class: 'lu-head' },
+      el('p', { class: 'lu-sec' }, 'Class that gains the level'), seg,
+      showOthers && mcPaths.length ? el('div', { class: 'lu-others' }, mcPaths.map((p) => {
+        const b = opt(same(p, choice.class), () => pickClass(p), el('strong', null, `${p.name} 1`), el('small', null, p.ok ? 'Take level 1 of a new class.' : p.why));
         if (!p.ok) b.disabled = true;
         return b;
-      })),
+      })) : null,
       data.settings.multiclass ? null : el('p', { class: 'cc-muted cc-small', style: 'margin:0' }, 'Multiclassing is off in this campaign.')));
+    parts.push(el('p', { class: 'lu-sec', id: 'auto-h' }, 'You get automatically'));
+    const autoBox = el('div', { class: 'lu-auto' });
+    parts.push(autoBox);
 
     if (o) {
       const method = data.settings.hpMethod === 'choose' ? choice.hpMethod : data.settings.hpMethod;
       const avgGain = Math.max(1, o.hp.average + o.hp.conMod);
-      parts.push(panel('2. Hit points',
-        data.settings.hpMethod === 'choose' ? el('div', { class: 'lu-chips' },
-          el('button', { type: 'button', 'aria-pressed': String(choice.hpMethod === 'average'), onclick: () => { choice.hpMethod = 'average'; render(); } }, `Average (+${avgGain})`),
-          el('button', { type: 'button', 'aria-pressed': String(choice.hpMethod === 'roll'), onclick: () => { choice.hpMethod = 'roll'; render(); } }, `Roll d${o.hp.faces}`)) : null,
-        el('div', { class: 'lu-stats' },
-          el('div', null, el('span', { class: 'cc-small cc-muted' }, 'Gain'), el('span', { class: 'lu-big' }, method === 'roll' ? `d${o.hp.faces}${o.hp.conMod ? (o.hp.conMod > 0 ? ' + ' : ' − ') + Math.abs(o.hp.conMod) : ''}` : `+${avgGain}`)),
-          el('p', { class: 'cc-muted', style: 'margin:0;flex:1 1 280px' }, method === 'roll'
-            ? `The server rolls the d${o.hp.faces} when you apply, then adds your Constitution modifier (${o.hp.conMod >= 0 ? '+' : ''}${o.hp.conMod}). Minimum 1.`
-            : `Hit die d${o.hp.faces}: average ${o.hp.average}, plus Constitution modifier ${o.hp.conMod >= 0 ? '+' : ''}${o.hp.conMod}.`)),
-        el('span', { class: 'cc-chip' }, `Campaign rule: ${({ average: 'average HP', roll: 'roll HP', choose: 'player chooses' })[data.settings.hpMethod]}. The DM can change it in campaign settings.`)));
-
-      if (o.features.length) {
-        parts.push(panel('New features', ...o.features.map((f) => el('div', { class: 'lu-feature' }, el('strong', null, f.name), f.text ? el('div', { class: 'cc-muted cc-small' }, f.text) : null))));
+      const mod = `${o.hp.conMod >= 0 ? '+' : '−'}${Math.abs(o.hp.conMod)}`;
+      const rule = `Campaign rule: ${({ average: 'average HP', roll: 'roll HP', choose: 'player chooses' })[data.settings.hpMethod]}.`;
+      if (data.settings.hpMethod === 'choose') {
+        parts.push(panelS('Hit points', true,
+          el('div', { class: 'lu-radios', role: 'radiogroup', 'aria-label': 'Hit points' },
+            el('button', { type: 'button', class: 'lu-radio', role: 'radio', 'aria-checked': String(choice.hpMethod === 'average'), onclick: () => { choice.hpMethod = 'average'; render(); } },
+              el('span', { class: 'dot' }), el('span', null, el('strong', null, `Take the average: +${avgGain}`), el('br'), el('small', null, `d${o.hp.faces} average ${o.hp.average}, Constitution ${mod}`))),
+            el('button', { type: 'button', class: 'lu-radio', role: 'radio', 'aria-checked': String(choice.hpMethod === 'roll'), onclick: () => { choice.hpMethod = 'roll'; render(); } },
+              el('span', { class: 'dot' }), el('span', null, el('strong', null, `Roll d${o.hp.faces} ${mod}`), el('br'), el('small', null, 'Rolled when you confirm. Minimum 1.')))),
+          el('p', { class: 'cc-muted cc-small' }, `${rule} The DM can change it in campaign settings.`)));
+      } else {
+        auto.push(autoTile(method === 'roll' ? `Hit points: d${o.hp.faces} ${mod}` : `Hit points +${avgGain}`,
+          method === 'roll' ? `Rolled when you confirm, minimum 1. ${rule}` : `d${o.hp.faces} average ${o.hp.average}, Constitution ${mod}. ${rule}`));
       }
 
+      for (const f of o.features) auto.push(autoTile(f.name, f.text));
+
       if (o.subclassChoice) {
-        parts.push(panel(`Choose your ${o.subclassChoice.title}`, o.subclassChoice.options.length
+        parts.push(panelS(`Choose your ${o.subclassChoice.title}`, !o.subclassChoice.options.length ? null : !!choice.subclass, o.subclassChoice.options.length
           ? el('div', { class: 'cc-pick' }, o.subclassChoice.options.map((s) => opt(same(s, choice.subclass), () => {
             // A subclass can bring its own spells and expertise: those choices start fresh.
             choice.subclass = { name: s.name, source: s.source };
@@ -82,7 +141,7 @@
           : el('p', { class: 'cc-muted' }, 'No subclasses in the allowed books.')));
         const picked = choice.subclass && o.bySubclass[`${choice.subclass.name}|${choice.subclass.source}`];
         if (picked && picked.features.length) {
-          parts.push(panel(`${choice.subclass.name} features`, ...picked.features.map((f) => el('div', { class: 'lu-feature' }, el('strong', null, f.name), f.text ? el('div', { class: 'cc-muted cc-small' }, f.text) : null))));
+          for (const f of picked.features) auto.push(autoTile(`${f.name} (${choice.subclass.name})`, f.text));
         }
       }
 
@@ -90,7 +149,7 @@
       const pickedSub = choice.subclass && o.bySubclass[`${choice.subclass.name}|${choice.subclass.source}`];
       const granted = [...(o.granted || []), ...((pickedSub && pickedSub.granted) || [])];
       if (granted.length) {
-        parts.push(panel('Spells you gain (always prepared)', el('ul', { style: 'margin:0' }, granted.map((s) => el('li', null, `${s.name}${s.level !== null && s.level !== undefined ? ` (${s.level === 0 ? 'cantrip' : `level ${s.level}`})` : ''} · ${s.from}`)))));
+        for (const s of granted) auto.push(autoTile(`${s.name}${s.level !== null && s.level !== undefined ? ` (${s.level === 0 ? 'cantrip' : `level ${s.level}`})` : ''}`, `Always prepared · ${s.from}`));
       }
 
       // Skills: a multiclass skill, skills from the chosen feat, and expertise.
@@ -101,6 +160,7 @@
         from: (pickedSub && pickedSub.expertise && pickedSub.expertise.from) || (o.expertise && o.expertise.from) || null,
       };
       const skillRows = [];
+      let skillsOk = true;
       const ALL = ['Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception', 'History', 'Insight', 'Intimidation', 'Investigation', 'Medicine', 'Nature', 'Perception', 'Performance', 'Persuasion', 'Religion', 'Sleight of Hand', 'Stealth', 'Survival'];
       const owned = new Set(o.proficientSkills || []);
       // Fewer skills left than the count: only those are chosen; none left: nothing to choose (never blocks).
@@ -109,6 +169,7 @@
         const need = Math.min(rule.count, pool.length);
         if (!need) return el('div', { class: 'cc-field' }, label, el('span', { class: 'cc-muted cc-small' }, 'You already have every skill it could give; nothing to choose.'));
         choice[key] = choice[key].slice(0, need);
+        if (choice[key].length < need) skillsOk = false;
         return el('div', { class: 'cc-field' }, `${label}: ${choice[key].length} of ${need}`,
           el('div', { class: 'lu-chips' }, pool.map((s) => {
             const on = choice[key].includes(s);
@@ -138,7 +199,7 @@
         const pool = [...owned, ...taken(), ...fixedNew].filter((s) => !(o.expertSkills || []).includes(s) && !viaFeat.has(s) && (!expRule.from || (featGrants && featGrants.expertise) || expRule.from.includes(s)));
         skillRows.push(chips('expertise', expRule, `Expertise (double proficiency)${expRule.from ? ` — one of ${expRule.from.join(', ')}` : ''}`, [...new Set(pool)].sort()));
       }
-      if (skillRows.length) parts.push(panel('Skills', ...skillRows));
+      if (skillRows.length) parts.push(panelS('Skills', skillsOk, ...skillRows));
       else { choice.mcSkills = []; choice.featSkills = []; choice.expertise = []; }
 
       // Languages: a class feature of this level (Rogue 1, Druid 1, Ranger 2) and the chosen feat (Harper Agent…).
@@ -154,7 +215,7 @@
       // Fighting Style feat (Fighter 1, Paladin and Ranger 2).
       if (o.fightingStyle) {
         const picked = o.fightingStyle.options.find((f) => same(f, choice.fightingStyle));
-        parts.push(panel('Fighting Style (choose one)',
+        parts.push(panelS('Fighting Style (choose one)', !!picked,
           el('div', { class: 'lu-chips' }, o.fightingStyle.options.map((f) => el('button', {
             type: 'button', 'aria-pressed': String(same(f, choice.fightingStyle)),
             onclick: () => { choice.fightingStyle = { name: f.name, source: f.source }; render(); },
@@ -166,7 +227,7 @@
       if (o.mastery) {
         choice.mastery = (choice.mastery || []).filter((m) => o.mastery.options.some((w) => same(w, m)));
         const names = choice.mastery.map((m) => m.name);
-        parts.push(panel(`Weapon Mastery: choose ${o.mastery.count} more kind${o.mastery.count === 1 ? '' : 's'} of weapon (${names.length} of ${o.mastery.count})`,
+        parts.push(panelS(`Weapon Mastery: choose ${o.mastery.count} more kind${o.mastery.count === 1 ? '' : 's'} of weapon (${names.length} of ${o.mastery.count})`, names.length >= Math.min(o.mastery.count, o.mastery.options.length),
           el('div', { class: 'lu-chips' }, o.mastery.options.map((w) => el('button', {
             type: 'button', 'aria-pressed': String(names.includes(w.name)),
             onclick: () => {
@@ -277,7 +338,7 @@
             items.push(featUi.ui.el());
           } else { featUi = null; choice.featPicks = {}; }
         }
-        parts.push(panel(o.boon ? 'Epic Boon' : 'Ability Score Improvement or a feat', ...items));
+        parts.push(panelS(o.boon ? 'Epic Boon' : 'Ability Score Improvement or a feat', () => asiDone(o), ...items));
       }
 
       // Spells: the class's own casting, or the chosen/owned subclass's (Eldritch Knight, Arcane Trickster: Wizard list).
@@ -298,7 +359,7 @@
                 .catch((err) => { spellError[cacheKey] = err.message; })
                 .finally(() => { delete spellLoading[cacheKey]; render(); });
             }
-            parts.push(panel(title, el('p', { class: 'cc-muted' }, 'Loading spells…')));
+            parts.push(panelS(title, false, el('p', { class: 'cc-muted' }, 'Loading spells…')));
           }
         } else {
           // The picker keeps its own DOM (search focus, open details), so it is made once per spell setup and reused.
@@ -314,22 +375,60 @@
               groups, chosen: choice.spells, onChange: () => checkSoon(),
             });
           }
-          parts.push(panel(title, pickers[pkKey].el));
+          parts.push(panelS(title, () => (choice.spells.cantrips || []).length >= (sp.cantrips || 0) && (choice.spells.prepared || []).length >= (sp.prepared || 0), pickers[pkKey].el));
         }
       }
     }
 
-    // The bar at the bottom of the screen: the result so far, what is still to choose, and Apply.
-    const hpText = !o ? '' : (data.settings.hpMethod === 'choose' ? choice.hpMethod : data.settings.hpMethod) === 'roll'
-      ? `HP rolled (d${o.hp.faces})` : `+${Math.max(1, o.hp.average + o.hp.conMod)} HP`;
-    parts.push(el('div', { class: 'cc-sticky', id: 'lu-bar' },
+    if (auto.length) autoBox.replaceChildren(...auto);
+    else { autoBox.remove(); parts.splice(parts.indexOf(autoBox) - 1, 1); }
+
+    // The bar at the bottom of the screen: what is still to choose, and "Review level N" (the confirm window).
+    parts.push(el('div', { class: 'cc-bottombar', id: 'lu-bar' },
       el('div', { class: 'cc-sum' },
-        el('strong', null, o ? `Level ${data.newTotal} · ${o.name} ${o.newClassLevel || ''} · ${hpText}`.replace(/ {2}/g, ' ') : `Level ${data.newTotal}`),
+        el('strong', null, o ? `Level ${data.newTotal} · ${o.name} ${o.newClassLevel || ''}`.trim() : `Level ${data.newTotal}`),
+        el('br'),
         el('span', { id: 'lu-left', 'aria-live': 'polite' }, o ? 'Checking your choices…' : 'Choose the class that gains the level.')),
-      el('button', { type: 'button', id: 'lu-apply', class: 'lt-btn lt-btn-primary', disabled: true, onclick: apply }, 'Apply level up'),
-      el('span', { class: 'cc-small cc-muted', style: 'flex-basis:100%' }, 'Changes Character Creator only; Send puts it in char-sheet.')));
+      el('button', { type: 'button', id: 'lu-apply', class: 'lt-btn lt-btn-primary', disabled: true, onclick: apply }, `Review level ${data.newTotal}`)));
     $('body').replaceChildren(...parts.filter(Boolean));
+    drawAside(null);
     if (o) checkSoon();
+  }
+
+  // The aside: before → after from the server's preview (nothing saved), and that char-sheet is not changed.
+  let lastChanges = null;
+  function drawAside(changes) {
+    if (changes) lastChanges = changes;
+    const rows = lastChanges || [];
+    $('aside').replaceChildren(
+      el('p', { class: 'lu-sec' }, 'Before → after'),
+      el('h2', null, `${data.character.name}, level ${data.newTotal}`),
+      rows.length ? el('ul', { class: 'cc-diff' }, rows.map((r) => el('li', null,
+        el('span', { class: 'k' }, r.label),
+        r.before ? el('span', { class: 'was' }, r.before) : null,
+        r.before ? el('span', { class: 'arr', 'aria-hidden': 'true' }, '→') : null,
+        el('span', { class: 'now' }, r.after || '–'))))
+        : el('p', { class: 'cc-muted cc-small' }, lastChanges ? 'Make the choices on the left to see what changes.' : 'Working out the changes…'),
+      el('div', { class: 'cc-note' }, el('span', { html: icon('shield') }),
+        el('span', null, 'Only Character Creator’s copy changes. char-sheet changes when you send the character from its page.')));
+  }
+
+  // Issues button and bottom bar: how many choices are left (panels marked "Choose" plus what the server reports).
+  function showLeft(errors) {
+    for (const f of dyn) f();
+    const needs = [...document.querySelectorAll('#body .lu-panel.needs')];
+    const n = Math.max(needs.length, errors ? errors.length : 0);
+    const btn = $('issues-btn');
+    btn.hidden = !current();
+    btn.classList.toggle('ok', !n);
+    $('issues-n').textContent = n ? String(n) : '✓';
+    $('issues-label').textContent = n ? (n === 1 ? 'choice left' : 'choices left') : 'Ready';
+    btn.onclick = () => {
+      const first = document.querySelector('#body .lu-panel.needs');
+      if (first) { first.scrollIntoView({ behavior: 'smooth', block: 'center' }); const f = first.querySelector('button:not(:disabled), select, input'); if (f) f.focus({ preventScroll: true }); }
+      else if (errors && errors.length) showMsg($('msg'), errors.join(' '), 'err');
+    };
+    return n;
   }
 
   // Asks the server (preview: nothing is saved) whether the choices are complete, and shows what is missing.
@@ -343,16 +442,20 @@
       const btn = $('lu-apply');
       if (!left || !btn) return;
       try {
-        await api('POST', `/api/characters/${encodeURIComponent(id)}/levelup`, { ...choice, preview: true, from: data.character.derived.level });
+        const pv = await api('POST', `/api/characters/${encodeURIComponent(id)}/levelup`, { ...choice, preview: true, from: data.character.derived.level });
         if (seq !== checkSeq || !left.isConnected) return;
-        left.replaceChildren('Ready to apply.');
+        drawAside(pv.changes || []);
+        const n = showLeft(null);
+        left.replaceChildren(n ? `${n} choice${n === 1 ? '' : 's'} left.` : 'Every choice made. Review shows each change before anything is saved.');
         btn.disabled = applying;
       } catch (err) {
         if (seq !== checkSeq || !left.isConnected) return;
         const errors = Array.isArray(err.errors) && err.errors.length ? err.errors : null;
-        if (!errors) { left.replaceChildren(''); btn.disabled = applying; return; }   // not a choice problem: Apply says why
-        left.replaceChildren(el('button', { type: 'button', onclick: () => showMsg($('msg'), errors.join(' '), 'err') },
-          `${errors.length} to choose: ${errors[0]}`));
+        if (!errors) { showLeft(null); left.replaceChildren(''); btn.disabled = applying; return; }   // not a choice problem: Review says why
+        drawAside([]);
+        const n = showLeft(errors);
+        left.replaceChildren(el('button', { type: 'button', class: 'cc-link', onclick: () => $('issues-btn').click() },
+          `${n} choice${n === 1 ? '' : 's'} left: ${errors[0]}`));
         btn.disabled = true;
       }
     }, 250);
@@ -374,7 +477,7 @@
       const ok = await window.CC.confirmChanges({
         title: `Level up ${data.character.name}?`,
         intro: 'Nothing has been changed yet. Check the changes, then confirm.',
-        sections: [{ heading: 'In Character Creator', rows: pv.changes },
+        sections: [{ heading: 'In Character Creator', rows: pv.changes, cols: ['Field', 'Now', `After level ${data.newTotal}`] },
           { heading: 'char-sheet', note: 'Not changed. Send to char-sheet on the character’s View screen adds the level up there when you want it.' }],
         confirmText: 'Confirm level up',
       });
@@ -398,6 +501,8 @@
     $('title').textContent = `Confirm ${out.name}`;
     $('sub').textContent = `Level ${out.level} · from char-sheet. Check what was matched to the imported books, then level up as usual.`;
     $('lvl').textContent = String(out.level);
+    $('aside').hidden = true;   // confirming a downloaded character: one column, no before → after yet
+    $('lu').classList.add('lu-solo');
     const pick = p.classes.map((c) => ({ ...(c.match || { name: '', source: '' }), level: c.level, subclass: c.subclass }));
     const scores = { ...p.scores };
     let hpMax = p.hpMax;
@@ -505,7 +610,7 @@
           el('span', { class: 'cc-muted cc-small', style: 'flex:1 1 100%;white-space:pre-line' }, x.description ? `From the sheet: "${x.line}". Its explanation goes into the draft's Benefits: ${x.description.length > 200 ? x.description.slice(0, 200) + '…' : x.description}` : `From the sheet: "${x.line}"`));
       });
 
-      $('body').replaceChildren(
+      $('body').replaceChildren(...[   // panels that do not apply are null: left out (replaceChildren would print "null")
         panel('Classes', ...rows),
         speciesPanel,
         langPanel,
@@ -517,18 +622,37 @@
           ...missingRows) : null,
         el('div', { class: 'cc-actions', style: 'justify-content:flex-end' },
           el('a', { class: 'lt-btn', href: '/' }, 'Cancel'),
-          el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: confirmIt }, 'Confirm and continue to level up')));
+          el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: confirmIt }, 'Confirm and continue to level up')),
+      ].filter(Boolean));
     }
     const addChoice = {};
 
     async function confirmIt() {
-      showMsg($('msg'), 'Saving…');
       const ticked = Object.entries(addChoice).filter(([, c]) => c.on && c.name.trim());
       const addHomebrew = {
         feats: ticked.filter(([k]) => k.startsWith('feat|')).map(([k, c]) => ({ line: k.slice(5), name: c.name.trim() })),
         background: (ticked.find(([k]) => k.startsWith('background|')) || [null, null])[1] ? { name: ticked.find(([k]) => k.startsWith('background|'))[1].name.trim() } : null,
       };
-      if (ticked.length && !confirm(`Add to Homemade as hidden drafts: ${ticked.map(([, c]) => c.name.trim()).join(', ')}?`)) { showMsg($('msg'), ''); return; }
+      // The confirmation window: what Character Creator keeps for this character, and the Homemade drafts to add.
+      const ok = await window.CC.confirmChanges({
+        title: `Confirm ${out.name}?`,
+        intro: 'Nothing has been saved yet. Character Creator keeps these values for the character.',
+        sections: [
+          { heading: 'In Character Creator', lines: [
+            ...pick.map((c) => `Class: ${c.name || '?'} ${c.level}${c.subclass ? ` (${c.subclass.name})` : ''}`),
+            speciesVersion ? `Lineage: ${speciesVersion}` : null,
+            `Speed: ${speed} ft`,
+            `Ability scores: ${AB.map((k) => `${k.toUpperCase()} ${scores[k]}`).join(' · ')}`,
+            `Max HP: ${hpMax}`,
+            langs ? `Languages: ${langs.join(', ') || 'none'}` : null,
+          ].filter(Boolean) },
+          ticked.length ? { heading: 'Added to Homemade as hidden drafts', lines: ticked.map(([, c]) => c.name.trim()) } : null,
+          { heading: 'char-sheet', note: 'Not changed. Send to char-sheet on the character’s page later makes the sheet the same as Character Creator.' },
+        ].filter(Boolean),
+        confirmText: 'Confirm',
+      });
+      if (!ok) return;
+      showMsg($('msg'), 'Saving…');
       try {
         const res = await api('POST', `/api/characters/${encodeURIComponent(id)}/adopt`, { classes: pick, scores, hpMax, addHomebrew, speciesVersion, speed, ...(langs ? { languages: langs } : {}) });
         const made = [...res.created.feats, ...res.created.backgrounds];
@@ -548,6 +672,8 @@
       if (err.code === 'NEEDS_ADOPT') { showMsg($('msg'), /char-sheet shows/.test(err.message) ? `Synced from char-sheet first: ${err.message}` : ''); return adopt().catch((e) => showMsg($('msg'), e.message, 'err')); }
       throw err;
     }
+    $('aside').hidden = false;
+    $('lu').classList.remove('lu-solo');
     if (data.maxed) { showMsg($('msg'), 'This character is level 20.', ''); return; }
     if (data.sync && data.sync.pulled.length) showMsg($('msg'), `Synced from char-sheet first: ${data.sync.pulled.join(', ')}.`, 'ok');
     else if (data.sync && data.sync.conflict) showMsg($('msg'), 'char-sheet changed since the last sync and this character has changes not sent yet: nothing was overwritten. Send to char-sheet writes Character Creator’s values (you see every change first).', '');
@@ -556,7 +682,7 @@
     render();
   }
 
-  page({ active: 'characters' }).then(async (user) => {
+  page({ active: 'characters', flow: true }).then(async (user) => {
     if (!user) return;
     if (!id) { showMsg($('msg'), 'No character chosen.', 'err'); return; }
     try { await load(); } catch (err) { showMsg($('msg'), err.message, 'err'); }

@@ -1,11 +1,11 @@
 <!doctype html>
-<!-- Written by Irmak Hakman — 2026-11-21 18:35 -->
+<!-- Written by Irmak Hakman — 2026-12-11 19:20 -->
 <html lang="en" class="lamplit" data-keep-template>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#080C15">
+<meta name="theme-color" content="#0A0F1A">
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/img/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -20,64 +20,82 @@
 <script src="/js/lib/template.js"></script>
 </head>
 <body>
-<main class="cc-login">
-  <span class="cc-login-theme" data-tpl-slot></span>
-  <form id="signin" class="lt-panel" novalidate>
-    <div class="head">
-      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M12 2 21 7v10l-9 5-9-5V7z"/><path d="M12 2v6M3 7l9 1 9-1M12 8l-6 9h12z"/></svg>
-      <h1>Character Creator</h1>
-      <p class="cc-muted" style="margin:0">Sign in with your <strong style="color:var(--bone)">char-sheet</strong> password.</p>
+<div class="lg">
+  <section class="lg-brand" aria-label="Character Creator">
+    <div class="lg-logo">
+      <svg aria-hidden="true" viewBox="0 0 34 34" fill="none"><path d="M17 2l13 7.5v15L17 32 4 24.5v-15z" stroke="currentColor" stroke-width="1.8"/><path d="M17 9l6 3.5v7L17 23l-6-3.5v-7z" fill="currentColor" stroke="none"/></svg>
+      <span>Character Creator</span>
     </div>
-
-    <label class="cc-field">Campaign
-      <select id="campaign" required><option value="">Loading…</option></select>
-    </label>
-
-    <div class="cc-seg" role="radiogroup" aria-label="Sign in as">
-      <button type="button" class="cc-opt" role="radio" aria-checked="false" data-type="character">Player<small>Your character</small></button>
-      <button type="button" class="cc-opt" role="radio" aria-checked="false" data-type="dm">DM<small>Campaign DM</small></button>
-      <button type="button" class="cc-opt" role="radio" aria-checked="false" data-type="admin">Admin<small>All campaigns</small></button>
+    <div class="lg-pitch">
+      <h1>Build your hero. Level up between sessions.</h1>
+      <p>Make a D&amp;D character step by step with the 2024 rules, level it up when the DM says so, and send it to your char-sheet sheet when it is ready.</p>
     </div>
-    <p id="closed-note" class="cc-msg" hidden style="margin:0">The admin has closed logins to this campaign. Only the admin can sign in to it now.</p>
+    <svg class="lg-line" aria-hidden="true" viewBox="0 0 520 60" fill="none">
+      <path d="M0 30h170" stroke="currentColor" stroke-opacity=".35"/><path d="M350 30h170" stroke="currentColor" stroke-opacity=".35"/>
+      <path d="M260 8l22 22-22 22-22-22z" stroke="currentColor" stroke-width="1.5"/><circle cx="260" cy="30" r="5" fill="currentColor"/>
+      <circle cx="200" cy="30" r="3" fill="currentColor" fill-opacity=".6"/><circle cx="320" cy="30" r="3" fill="currentColor" fill-opacity=".6"/>
+    </svg>
+  </section>
 
-    <label class="cc-field" id="char-wrap" hidden>Character
-      <select id="character"></select>
-    </label>
-
-    <label class="cc-field" id="pw-wrap">Password
-      <input id="password" type="password" autocomplete="current-password">
-    </label>
-
-    <div class="cc-field">
-      <span id="cap-label">Quick check</span>
-      <div class="cc-captcha">
-        <img id="cap-img" alt="Captcha: a small sum to solve" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
-        <input id="cap-answer" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" autocomplete="off" aria-labelledby="cap-label" placeholder="Answer">
-        <button type="button" id="cap-new" class="lt-btn-quiet">New one</button>
+  <main class="lg-form">
+    <span class="lg-theme" data-tpl-slot></span>
+    <form id="signin" novalidate>
+      <div>
+        <p class="cc-eyebrow" style="margin:0 0 6px">Welcome back</p>
+        <h2>Sign in</h2>
+        <p class="lg-help" style="margin-top:6px">With your <strong style="color:var(--bone)">char-sheet</strong> password.</p>
       </div>
-    </div>
 
-    <div id="msg" class="cc-msg" role="alert"></div>
-    <button type="submit" class="lt-btn lt-btn-primary">Sign in</button>
+      <label class="cc-field">Campaign
+        <select id="campaign" required><option value="">Loading…</option></select>
+      </label>
 
-    <div class="foot">
-      <span>Use your char-sheet password: the campaign's DM password, or your character's.</span>
-      <span>New player? Ask your DM for a character slot.</span>
-    </div>
-  </form>
+      <div class="cc-field">
+        <span id="as-label">Sign in as</span>
+        <div class="cc-seg" role="radiogroup" aria-labelledby="as-label">
+          <button type="button" class="cc-opt" role="radio" aria-checked="false" data-type="character" title="Your character">Player</button>
+          <button type="button" class="cc-opt" role="radio" aria-checked="false" data-type="dm" title="The campaign's DM">DM</button>
+          <button type="button" class="cc-opt" role="radio" aria-checked="false" data-type="admin" title="All campaigns">Admin</button>
+        </div>
+      </div>
+      <p id="closed-note" class="cc-note bad" hidden style="margin:0">The admin has closed logins to this campaign. Only the admin can sign in to it now.</p>
 
-  <form id="setup" class="lt-panel" hidden novalidate>
-    <div class="head">
-      <h1>Choose a password</h1>
-      <p class="cc-muted" style="margin:0"><span id="setup-name">This character</span> has no password yet. Choose one; you will use it in char-sheet too.</p>
-    </div>
-    <label class="cc-field">New password<input id="new1" type="password" autocomplete="new-password"></label>
-    <label class="cc-field">Repeat it<input id="new2" type="password" autocomplete="new-password"></label>
-    <div id="setup-msg" class="cc-msg" role="alert"></div>
-    <button type="submit" class="lt-btn lt-btn-primary">Save and sign in</button>
-    <button type="button" id="setup-back" class="lt-btn-quiet">Back</button>
-  </form>
-</main>
+      <label class="cc-field" id="char-wrap" hidden>Character
+        <select id="character"></select>
+      </label>
+
+      <label class="cc-field" id="pw-wrap">Password
+        <input id="password" type="password" autocomplete="current-password">
+      </label>
+
+      <div class="cc-captcha">
+        <span class="cc-captcha-img"><img id="cap-img" alt="Captcha: a small sum to solve" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></span>
+        <label class="cc-field"><span id="cap-label">Quick check</span>
+          <input id="cap-answer" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" autocomplete="off" placeholder="Answer">
+        </label>
+        <button type="button" id="cap-new" class="lt-btn cc-btn-ghost cc-btn-sm" style="min-height:calc(48px*var(--fs,1))">New one</button>
+      </div>
+
+      <div id="msg" class="cc-msg" role="alert"></div>
+      <button type="submit" class="lt-btn lt-btn-primary">Sign in</button>
+
+      <p class="lg-help">Use your char-sheet password: the campaign's DM password, or your character's. New player? Ask your DM for a character slot.</p>
+    </form>
+
+    <form id="setup" hidden novalidate>
+      <div>
+        <p class="cc-eyebrow" style="margin:0 0 6px">First sign-in</p>
+        <h2>Choose a password</h2>
+        <p class="lg-help" style="margin-top:6px"><span id="setup-name">This character</span> has no password yet. Choose one; you will use it in char-sheet too.</p>
+      </div>
+      <label class="cc-field">New password<input id="new1" type="password" autocomplete="new-password"></label>
+      <label class="cc-field">Repeat it<input id="new2" type="password" autocomplete="new-password"></label>
+      <div id="setup-msg" class="cc-msg" role="alert"></div>
+      <button type="submit" class="lt-btn lt-btn-primary">Save and sign in</button>
+      <button type="button" id="setup-back" class="lt-btn cc-btn-ghost">Back</button>
+    </form>
+  </main>
+</div>
 <script src="/js/shell.js"></script>
 <script src="/js/login.js"></script>
 </body>

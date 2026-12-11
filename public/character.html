@@ -1,11 +1,11 @@
 <!doctype html>
-<!-- Written by Irmak Hakman — 2026-11-21 18:35 -->
+<!-- Written by Irmak Hakman — 2026-12-11 21:23 -->
 <html lang="en" class="lamplit" data-keep-template>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#080C15">
+<meta name="theme-color" content="#0A0F1A">
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/img/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -20,33 +20,25 @@
 <script src="/js/lib/template.js"></script>
 <style>
 /* Phone first: everything stacks in one column; wider screens get more tiles per row. */
-main.cc-main{gap:var(--s3)}
-.cv-headcard{display:flex; flex-direction:column; gap:var(--s3); padding:var(--s4)}
-.cv-id{display:flex; gap:var(--s3); align-items:flex-start}
-.cv-portrait{flex:0 0 auto; width:calc(88px*var(--fs,1)); height:calc(88px*var(--fs,1)); object-fit:cover; border-radius:var(--r-md); border:1px solid var(--rule); background:var(--sunken)}
-.cv-noportrait{display:grid; place-items:center; font-family:var(--display); font-size:calc(40px*var(--fs,1)); color:var(--arc)}
-.cv-head-text{flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:var(--s1)}
-.cv-head-text h1{margin:0; overflow-wrap:anywhere; line-height:1.1}
-.cv-when{display:flex; flex-wrap:wrap; gap:var(--s1) var(--s2); align-items:center; margin-top:var(--s1)}
+main.cc-main{gap:18px}
+.cv-when{display:flex; flex-wrap:wrap; gap:var(--s1) var(--s2); align-items:center; margin-top:2px}
+.cv-extras{display:flex; flex-direction:column; gap:10px}
 .cv-transfers{display:flex; flex-wrap:wrap; gap:2px var(--s4)}
 .cv-transfers b{color:var(--bone); font-weight:600}
-.cv-head-actions .lt-btn{flex:0 1 auto}
+.ch-head .cc-tile img{width:100%; height:100%; object-fit:cover; border-radius:inherit}
 
 /* Tabs stay reachable while scrolling a long character; they scroll sideways rather than wrap. */
-.cv-tabs{position:sticky; top:var(--cc-sticky-top, 0px); z-index:6; display:flex; align-items:center; gap:var(--s2); background:var(--ink); border-bottom:1px solid var(--rule); margin:0 calc(-1*var(--s2)); padding:0 var(--s2)}
-.cv-tablist{flex:1 1 auto; min-width:0; display:flex; gap:var(--s1); overflow-x:auto; scrollbar-width:none}
-.cv-tablist::-webkit-scrollbar{display:none}
-.cv-tablist button{flex:0 0 auto; font:inherit; font-weight:600; padding:var(--s2) var(--s3); min-height:44px; border:0; border-bottom:3px solid transparent; background:none; color:var(--ash); cursor:pointer; white-space:nowrap}
-.cv-tablist button[aria-selected="true"]{color:var(--bone); border-bottom-color:var(--arc)}
-.cv-tabs-send{flex:none; min-height:calc(36px*var(--fs,1)) !important; padding:0 var(--s4)}
-.cv-print{flex:none; text-decoration:none; font-weight:600; padding:var(--s2); min-height:44px; display:inline-flex; align-items:center}
-@media (max-width:560px){ .cv-print{display:none} }
+.cv-tabs{position:sticky; top:var(--cc-sticky-top, 0px); z-index:6; display:flex; align-items:center; gap:var(--s2); background:var(--ink); border-bottom:1px solid var(--rule)}
+.cv-tablist{flex:1 1 auto; min-width:0; border-bottom:0 !important}
+.cv-tab-n{display:inline-grid; place-items:center; min-width:20px; height:20px; padding:0 6px; margin-left:6px; border-radius:var(--r-full); background:var(--arc); color:var(--ink); font-size:var(--t-xs); font-weight:700}
+.cv-tabs-send{flex:none}
+.cv-chg-cols{display:flex; justify-content:space-between; gap:8px; font-size:var(--t-xs); font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--ash); border-bottom:1px solid var(--rule); padding-bottom:6px; margin-bottom:-14px}
 
-section.cv-sec{padding:var(--s4)}
-section.cv-sec h2{margin:0}
+.cv-sec h2{margin:0; font-size:calc(22px*var(--fs,1))}
 .cv-sec{display:flex; flex-direction:column; gap:var(--s4)}
-.cv-sub{display:flex; flex-direction:column; gap:var(--s2)}
-.cv-sub h3{margin:0; font-size:var(--t-md)}
+.cv-sub{display:flex; flex-direction:column; gap:10px; background:var(--slate); border:1px solid var(--rule); border-radius:var(--r-md); padding:16px 18px}
+.cv-sub h3{margin:0; font-size:var(--t-xs); font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--ash); font-family:var(--sans, inherit)}
+.cv-sub .cv-sub{background:none; border:0; padding:0}
 
 .cv-kv{display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%, calc(130px*var(--fs,1))), 1fr)); gap:var(--s2)}
 .cv-kv div{display:flex; flex-direction:column; padding:var(--s2) var(--s3); background:var(--sunken); border:1px solid var(--rule); border-radius:var(--r-sm); min-width:0}
@@ -54,18 +46,19 @@ section.cv-sec h2{margin:0}
 .cv-kv strong{overflow-wrap:anywhere; font-weight:600}
 
 /* Stat and ability tiles. A changed value (not sent yet) gets the accent border and a "was" line. */
-.cv-tiles{display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%, calc(100px*var(--fs,1))), 1fr)); gap:var(--s2)}
+.cv-tiles{display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%, calc(120px*var(--fs,1))), 1fr)); gap:10px}
 .cv-abil{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--s2)}
-.cv-tile{display:flex; flex-direction:column; align-items:center; text-align:center; gap:2px; padding:var(--s2); background:var(--sunken); border:1px solid var(--rule); border-radius:var(--r-md); min-width:0}
-.cv-tile .k{font-size:var(--t-xs); text-transform:uppercase; letter-spacing:.05em; color:var(--ash); font-weight:700}
-.cv-tile .v{font-size:var(--t-lg); font-weight:700; line-height:1.15; font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
+.cv-tile{display:flex; flex-direction:column; align-items:center; text-align:center; gap:2px; padding:12px; background:var(--slate); border:1px solid var(--rule); border-radius:var(--r-sm); min-width:0}
+.cv-tile .k{font-size:var(--t-xs); text-transform:uppercase; letter-spacing:.08em; color:var(--ash); font-weight:700}
+.cv-tile .v{font-size:calc(26px*var(--fs,1)); font-weight:700; line-height:1.15; color:var(--arc); font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
 .cv-tile .s{font-size:var(--t-sm); color:var(--bone)}
 .cv-tile .save{font-size:var(--t-xs); color:var(--ash)}
 .cv-tile .save.prof{color:var(--verdigris)}
 .cv-tile .save.prof::before{content:'● '}
-.cv-tile .was, .cv-new{font-size:var(--t-xs); font-weight:700; color:var(--arc)}
+.cv-tile .was{font-size:var(--t-xs); color:var(--ash)}
+.cv-new{font-size:var(--t-xs); font-weight:700; color:var(--arc)}
 .cv-tile.chg, .cv-row.chg, .cv-chipx.chg, .cv-kv > div.chg{border-color:var(--arc); box-shadow:inset 0 0 0 1px var(--arc)}
-.cv-sub.chg{border-left:3px solid var(--arc); padding-left:var(--s2)}
+.cv-sub.chg{border-color:var(--arc)}
 .cv-dl > div.chg{background:var(--arc-fill)}
 
 .cv-chips{display:flex; flex-wrap:wrap; gap:var(--s1)}
@@ -78,13 +71,6 @@ section.cv-sec h2{margin:0}
 .cv-row > div{display:flex; flex-wrap:wrap; gap:var(--s2); align-items:baseline}
 .cv-row strong{font-weight:600; overflow-wrap:anywhere}
 
-/* Not sent yet: the first thing on the page when there is something. */
-.cv-changes{border-color:var(--arc); background:linear-gradient(var(--arc-fill),var(--arc-fill)), var(--slate)}
-.cv-chg-list{margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:var(--s1)}
-.cv-chg-list li{display:flex; flex-wrap:wrap; gap:2px var(--s3); padding:var(--s1) 0; border-bottom:1px solid var(--rule)}
-.cv-chg-list li:last-child{border-bottom:0}
-.cv-chg-list .lbl{min-width:calc(130px*var(--fs,1)); color:var(--ash); font-weight:600}
-.cv-chg-list strong{overflow-wrap:anywhere}
 
 .cv-list{margin:0; padding-left:1.2em; display:flex; flex-direction:column; gap:2px}
 .cv-text{white-space:pre-line; margin:0; overflow-wrap:anywhere}
@@ -106,8 +92,9 @@ details.cv-more summary{cursor:pointer; font-weight:600; min-height:44px; displa
 .cv-bk-what{display:flex; flex-direction:column; min-width:0}
 
 @media (max-width:560px){
-  section.cv-sec, .cv-headcard{padding:var(--s3)}
-  .cv-portrait{width:calc(64px*var(--fs,1)); height:calc(64px*var(--fs,1))}
+  html.lamplit .ch-head .cv-print{display:none}
+  .ch-head > .cc-actions .lt-btn{white-space:nowrap; padding:0 12px}
+  .cv-sub{padding:14px}
   .cv-head-actions .lt-btn, #send .cc-actions .lt-btn, .cv-tabpanel .cc-actions .lt-btn{flex:1 1 auto; justify-content:center; text-align:center}
 }
 @media (min-width:700px){
@@ -120,7 +107,7 @@ details.cv-more summary{cursor:pointer; font-weight:600; min-height:44px; displa
 </head>
 <body>
 <main class="cc-main" style="max-width:1100px">
-  <a href="/" class="cc-small" style="text-decoration:none;font-weight:600">Back to characters</a>
+  <a href="/" class="cc-back" style="align-self:flex-start"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>Characters</span></a>
   <div id="head"><h1>Character</h1></div>
   <div id="msg" class="cc-msg" role="status"></div>
   <div id="body" class="cv-sec" aria-live="polite"><p class="cc-muted">Loading…</p></div>

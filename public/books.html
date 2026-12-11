@@ -1,11 +1,11 @@
 <!doctype html>
-<!-- Written by Irmak Hakman — 2026-12-06 17:20 -->
+<!-- Written by Irmak Hakman — 2026-12-11 18:25 -->
 <html lang="en" class="lamplit" data-keep-template>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#080C15">
+<meta name="theme-color" content="#0A0F1A">
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/img/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -18,37 +18,27 @@
 <link rel="stylesheet" href="/css/templates.css">
 <link rel="stylesheet" href="/css/app.css">
 <script src="/js/lib/template.js"></script>
-<style>
-.bk-list{display:flex; flex-direction:column; border:1px solid var(--rule); border-radius:var(--r-md); overflow:hidden; background:var(--slate)}
-.bk-row{display:flex; flex-wrap:wrap; align-items:center; gap:var(--s3) var(--s5); padding:var(--s4); border-bottom:1px solid var(--rule)}
-.bk-row:last-child{border-bottom:0}
-.bk-main{flex:1 1 280px; min-width:0; display:flex; flex-direction:column; gap:6px}
-.bk-types{display:flex; flex-wrap:wrap; gap:6px}
-.bk-types span{padding:1px 8px; border-radius:var(--r-full); font-size:var(--t-xs); color:var(--ash); background:var(--wash)}
-</style>
 </head>
 <body>
 <main class="cc-main">
   <div class="cc-title">
     <div>
       <h1>Books</h1>
-      <p>The 2024 books and Unearthed Arcana playtests in Character Creator. Each campaign chooses which ones it allows.</p>
-    </div>
-    <div class="cc-actions" id="dm-actions" hidden>
-      <button type="button" id="check" class="lt-btn">Check 5etools for books</button>
+      <p id="sub">The 2024 books and Unearthed Arcana playtests in Character Creator. Each campaign chooses which ones it allows.</p>
     </div>
   </div>
   <div id="msg" class="cc-msg" role="status"></div>
-  <section aria-labelledby="h-imp" style="display:flex;flex-direction:column;gap:var(--s3)">
-    <h2 id="h-imp" style="font-size:var(--t-lg)">Imported</h2>
-    <div id="imported" class="bk-list"></div>
-  </section>
-  <section id="avail-sec" aria-labelledby="h-av" hidden style="display:flex;flex-direction:column;gap:var(--s3)">
-    <h2 id="h-av" style="font-size:var(--t-lg)">2024 books and Unearthed Arcana in 5etools</h2>
-    <div class="cc-bar cc-muted" id="avail-info"></div>
-    <div id="available" class="bk-list"></div>
-  </section>
-  <p class="cc-muted cc-small">Removing a book does not change characters that already use it.</p>
+  <div class="bk">
+    <section aria-labelledby="h-imp" style="display:flex;flex-direction:column;gap:12px;min-width:0">
+      <h2 id="h-imp" class="cc-h-small">Imported</h2>
+      <div style="overflow-x:auto"><table class="cc-table bk-table">
+        <thead><tr><th scope="col">Book</th><th scope="col">Entries</th><th scope="col">Published</th><th scope="col">Imported</th><th scope="col"><span class="cc-sr">Actions</span></th></tr></thead>
+        <tbody id="imported"></tbody>
+      </table></div>
+      <p class="cc-muted cc-small" style="margin:0">Removing a book does not change characters that already use it.</p>
+    </section>
+    <aside class="bk-side" id="side" aria-label="Import books"></aside>
+  </div>
 </main>
 <script src="/js/shell.js"></script>
 <script src="/js/books.js"></script>

@@ -1,11 +1,11 @@
 <!doctype html>
-<!-- Written by Irmak Hakman — 2026-11-21 18:35 -->
+<!-- Written by Irmak Hakman — 2026-12-11 18:45 -->
 <html lang="en" class="lamplit" data-keep-template>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#080C15">
+<meta name="theme-color" content="#0A0F1A">
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/img/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -20,7 +20,7 @@
 <script src="/js/lib/template.js"></script>
 </head>
 <body>
-<main class="cc-main" style="max-width:1000px">
+<main class="cc-main" style="max-width:calc(1100px*var(--fs,1))">
   <div class="cc-title">
     <div>
       <h1>Campaign settings</h1>
@@ -29,35 +29,39 @@
   </div>
   <div id="msg" class="cc-msg" role="status"></div>
 
-  <section class="lt-panel cc-card" aria-labelledby="h-hp">
-    <h2 id="h-hp">Hit points on level up</h2>
-    <div class="cc-choices" role="radiogroup" aria-labelledby="h-hp" id="hp"></div>
-  </section>
+  <div class="st-grid">
+    <section class="cc-card" aria-labelledby="h-hp">
+      <h2 id="h-hp" class="cc-h-small">Hit points on level up</h2>
+      <div class="cc-seg" role="radiogroup" aria-labelledby="h-hp" id="hp"></div>
+      <p class="cc-muted cc-small" id="hp-why" style="margin:0"></p>
+    </section>
 
-  <section class="lt-panel cc-card" aria-labelledby="h-ab">
-    <h2 id="h-ab">Ability score methods</h2>
-    <p class="cc-muted cc-small" style="margin:0">Players choose among the methods turned on. Keep at least one.</p>
-    <div class="cc-choices" id="methods"></div>
-  </section>
+    <section class="cc-card" aria-labelledby="h-ab">
+      <h2 id="h-ab" class="cc-h-small">Ability score methods</h2>
+      <div class="cc-filters" id="methods" role="group" aria-labelledby="h-ab"></div>
+      <p class="cc-muted cc-small" id="ab-why" style="margin:0">Players choose among the methods turned on. Keep at least one.</p>
+    </section>
 
-  <section class="lt-panel cc-card" aria-labelledby="h-opt">
-    <h2 id="h-opt">Options</h2>
-    <div class="cc-choices" id="toggles"></div>
-  </section>
+    <section class="cc-card st-wide" aria-labelledby="h-opt" style="padding:6px 0">
+      <h2 id="h-opt" class="cc-h-small" style="padding:12px 20px 0">Options</h2>
+      <div class="cc-switches" id="toggles"></div>
+    </section>
 
-  <section class="lt-panel cc-card" aria-labelledby="h-books">
-    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s2);align-items:baseline">
-      <h2 id="h-books">Allowed books</h2>
-      <a href="/books" class="cc-small">See books</a>
-    </div>
-    <p class="cc-muted cc-small" style="margin:0">Books the admin has imported.</p>
-    <div class="cc-choices" id="books"></div>
-  </section>
+    <section class="cc-card st-wide" aria-labelledby="h-books">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s2);align-items:baseline">
+        <h2 id="h-books" class="cc-h-small">Allowed books</h2>
+        <a href="/books" class="cc-link cc-small">See books</a>
+      </div>
+      <div class="cc-filters" id="books" role="group" aria-labelledby="h-books"></div>
+      <p class="cc-muted cc-small" style="margin:0">Books the admin has imported. Characters keep what they already have from a book that is turned off.</p>
+    </section>
+  </div>
 
-  <div class="cc-sticky" id="savebar" hidden>
-    <div class="cc-sum"><strong id="changed">Not saved</strong></div>
-    <button type="button" id="undo" class="lt-btn">Undo</button>
-    <button type="button" id="save" class="lt-btn lt-btn-primary">Save settings</button>
+  <div class="cc-savebar" id="savebar" hidden>
+    <span class="dot" aria-hidden="true"></span>
+    <div class="cc-sum" aria-live="polite"><strong id="changed">Not saved</strong> <span id="changed-what"></span></div>
+    <button type="button" id="undo" class="lt-btn cc-btn-ghost">Undo</button>
+    <button type="button" id="save" class="lt-btn lt-btn-primary">Review and save</button>
   </div>
 </main>
 <script src="/js/shell.js"></script>

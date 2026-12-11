@@ -1,4 +1,4 @@
-/* Written by Irmak Hakman — 2026-10-15 14:25 */
+/* Written by Irmak Hakman — 2026-12-11 15:20 */
 /* Copyright (c) 2026 Irmak Hakman — SPDX-License-Identifier: BUSL-1.1 (see LICENSE) */
 
 /* ============================================================================
@@ -30,28 +30,28 @@
 
 :root{
   /* ── Surfaces: near-black navy, the colour of a lit screen in a dark room ─ */
-  --ink:#080C15;          /* page ground                                    */
-  --slate:#101A2C;        /* raised panel                                   */
-  --slate-hi:#1B2740;     /* hover, or a panel on a panel                   */
-  --sunken:#05080F;       /* wells, insets, the map surround                */
+  --ink:#0A0F1A;          /* page ground                                    */
+  --slate:#111B2E;        /* raised panel                                   */
+  --slate-hi:#1A2640;     /* hover, or a panel on a panel                   */
+  --sunken:#070B13;       /* wells, insets, the map surround                */
 
   /* ── Ink on that: a cool near-white, never pure #fff ──────────────────── */
-  --bone:#E6EDF7;         /* primary text                                   */
-  --ash:#7F8FA8;          /* secondary text, labels, dormant icons          */
-  --ash-dim:#637189;      /* disabled, placeholder                          */
+  --bone:#E8EEF8;         /* primary text                                   */
+  --ash:#97A5BC;          /* secondary text, labels, dormant icons          */
+  --ash-dim:#6F7D94;      /* disabled, placeholder                          */
 
   /* ── The accent. Gold. Values, and the active thing. Nothing else. ────── */
-  --arc:#E0A93F;
+  --arc:#E7B04A;
   --arc-hi:#F2C468;       /* hover/focus of an already-active thing         */
-  --arc-fill:#E0A93F24;   /* the wash behind an active row                  */
-  --arc-line:#E0A93F66;   /* the edge of an active thing                    */
+  --arc-fill:#E7B04A24;   /* the wash behind an active row                  */
+  --arc-line:#E7B04A66;   /* the edge of an active thing                    */
 
   /* ── Status, earned by state ──────────────────────────────────────────── */
-  --blood:#E4666B;        /* damage taken, danger, destructive actions      */
+  --blood:#F28286;        /* damage taken, danger, destructive actions      */
   --blood-deep:#C2434A;   /* rings and arcs only - never under text */
-  --blood-fill:#E4666B21;
-  --verdigris:#3DD68C;    /* healing, success, "ok"                         */
-  --verdigris-fill:#3DD68C21;
+  --blood-fill:#F2828624;
+  --verdigris:#46D592;    /* healing, success, "ok"                         */
+  --verdigris-fill:#46D59221;
 
   /* Every colour above is AA on ink, slate, slate-hi and sunken alike.
      The one rule that falls out of that: a SOLID fill of --arc, --blood or
@@ -60,15 +60,15 @@
      with --blood text, not a solid red block.                              */
 
   /* ── Structure. Hairlines, not boxes. ─────────────────────────────────── */
-  --wash:#E6EDF70F;       /* 5% bone - a neutral fill for a raised row      */
-  --rule:#E6EDF71C;       /* 10% bone - the default separator               */
-  --rule-hi:#E6EDF733;    /* 18% bone - the edge of something raised        */
+  --wash:#E8EEF80F;       /* 5% bone - a neutral fill for a raised row      */
+  --rule:#E8EEF81A;       /* 10% bone - the default separator               */
+  --rule-hi:#E8EEF838;    /* 18% bone - the edge of something raised        */
   --scrim:#04060BCC;      /* modal backdrop                                 */
 
   /* ── Light. Depth comes from a lamp above-left, not from drop shadows.
         --lift is the top edge that catches it; --cast is the falloff.  ──── */
   --lift:#CFE0FF1F;
-  --cast:0 1px 2px #0000006B, 0 10px 28px #00000047;
+  --cast:0 1px 2px #00000073, 0 14px 34px #00000059;
 
   /* ── Type ─────────────────────────────────────────────────────────────── */
   --ui:'Atkinson Hyperlegible Next', system-ui, 'Segoe UI', sans-serif;
@@ -93,8 +93,9 @@
   --s7:calc(48px*var(--fs, 1));
 
   /* ── Radius carries hierarchy; one radius on everything is a tell ─────── */
-  --r-sm:calc(3px*var(--fs, 1));   /* inputs, chips                         */
-  --r-md:calc(6px*var(--fs, 1));   /* panels, cards                         */
+  --r-sm:calc(10px*var(--fs, 1));  /* inputs, buttons, cards (redesign A: one 10px radius) */
+  --r-md:calc(10px*var(--fs, 1));  /* panels, cards                         */
+  --r-lg:calc(16px*var(--fs, 1));  /* dialogs, bottom sheets                */
   --r-full:999px;         /* rings, avatars, tokens                         */
 }
 

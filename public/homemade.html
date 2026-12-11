@@ -1,11 +1,11 @@
 <!doctype html>
-<!-- Written by Irmak Hakman — 2026-11-21 18:35 -->
+<!-- Written by Irmak Hakman — 2026-12-11 19:00 -->
 <html lang="en" class="lamplit" data-keep-template>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#080C15">
+<meta name="theme-color" content="#0A0F1A">
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/img/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -18,40 +18,24 @@
 <link rel="stylesheet" href="/css/templates.css">
 <link rel="stylesheet" href="/css/app.css">
 <script src="/js/lib/template.js"></script>
-<style>
-.hb-tabs{display:flex; gap:4px; border-bottom:1px solid var(--rule)}
-.hb-tabs button{background:transparent; border:0; border-bottom:2px solid transparent; border-radius:0; color:var(--ash)}
-.hb-tabs button[aria-selected="true"]{color:var(--arc); border-bottom-color:var(--arc)}
-.hb-wrap{display:flex; flex-wrap:wrap; gap:var(--s5); align-items:flex-start}
-.hb-list{flex:1 1 260px; max-width:100%; display:flex; flex-direction:column; background:var(--slate); border:1px solid var(--rule); border-radius:var(--r-md); overflow:hidden}
-.hb-list button{display:flex; align-items:center; gap:8px; width:100%; text-align:left; border:0; border-bottom:1px solid var(--rule); border-radius:0; background:transparent; padding:var(--s2) var(--s3)}
-.hb-list button[aria-current="true"]{background:var(--arc-fill); box-shadow:inset 3px 0 0 var(--arc)}
-.hb-list .nm{flex:1; display:flex; flex-direction:column; line-height:1.3}
-.hb-form{flex:999 1 560px; min-width:0}
-.hb-chips{display:flex; flex-wrap:wrap; gap:var(--s2)}
-.hb-chips button{border-radius:var(--r-full); font-size:var(--t-sm)}
-.hb-chips button[aria-pressed="true"]{border-color:var(--arc); background:var(--arc-fill)}
-</style>
 </head>
 <body>
-<main class="cc-main" style="max-width:1240px">
-  <div class="cc-title">
-    <div>
-      <h1>Homemade</h1>
-      <p>Your own feats and backgrounds for this campaign. Shown ones appear next to the book options.</p>
+<div class="hm">
+  <nav class="hm-list" aria-label="Homemade items">
+    <div class="hm-list-head">
+      <div class="cc-title" style="margin:0"><h1>Homemade</h1></div>
+      <button type="button" id="new" class="lt-btn hm-add" aria-label="New homemade item" title="New">+</button>
     </div>
-    <button type="button" id="new" class="lt-btn lt-btn-primary">New</button>
-  </div>
-  <div class="hb-tabs" role="tablist" aria-label="Kind">
-    <button type="button" role="tab" data-kind="background" aria-selected="true">Backgrounds</button>
-    <button type="button" role="tab" data-kind="feat" aria-selected="false">Feats</button>
-  </div>
-  <div id="msg" class="cc-msg" role="status"></div>
-  <div class="hb-wrap">
-    <nav class="hb-list" id="list" aria-label="Homemade items"></nav>
-    <form class="hb-form lt-panel cc-card" id="form" novalidate></form>
-  </div>
-</main>
+    <div class="cc-seg" role="tablist" aria-label="Kind">
+      <button type="button" role="tab" data-kind="feat" aria-selected="false">Feats</button>
+      <button type="button" role="tab" data-kind="background" aria-selected="true">Backgrounds</button>
+    </div>
+    <div id="msg" class="cc-msg" role="status"></div>
+    <div class="hm-items" id="list"></div>
+  </nav>
+  <form class="hm-edit" id="form" novalidate></form>
+  <aside class="hm-preview" id="preview" aria-label="How players see it"></aside>
+</div>
 <script src="/js/shell.js"></script>
 <script src="/js/homemade.js"></script>
 </body>

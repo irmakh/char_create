@@ -2,6 +2,21 @@
 
 All releases, newest first. Each entry is dated and numbered by `version` in `args/app.yaml`.
 
+## 0.9.0 (2026-12-11)
+
+- **New look (design A, "Lamplit") on every screen except the print sheet.** Deep ink background, amber for choices and actions, a left sidebar on computers (Characters, and for the DM Books, Homemade, Campaign settings, plus Campaign logins for the admin) with the account menu at the bottom, and a bottom tab bar on phones. Theme and size are in the account menu. All 21 themes and 6 sizes still work.
+- **Characters:** a banner says how many characters need you, with filters (needs you, ready to level up, empty slots) and search. Each card shows one status pill and the one next step ("Level up to 5", "Review and send"…).
+- **Creation wizard:** a step rail shows which steps are done, need a choice, or no longer fit after a change, for example skills from the old class after a class change. An "Issues to fix" list jumps straight to the field and highlights it; J and K move between issues. Option cards can be filtered and searched, and up to three compared side by side, with a details panel showing what the choice puts on your sheet. The draft is kept on the device, with "Start from the saved build" or "Start again". Save is enabled once nothing is missing.
+- **Level up:** choose the class at the top, with "+ Another class" for multiclassing. "You get automatically" lists hit points and new features. Each choice is a panel marked done or still to choose. A side panel shows before → after, and the bottom bar shows how many choices are left, with "Review level N".
+- **Character screen:** a new header with "Level up to N" and "Send to char-sheet". Tabs: Sheet, Changes (with a count), In char-sheet, Backups, Pictures. The Send confirmation shows a "In char-sheet now → After sending" table and that a full backup is made first.
+- **Books:** imported books as a table. The admin checks 5etools, ticks several books and imports them in one go, with a progress card.
+- **Campaign settings:** hit points as a segmented choice, ability methods and books as check chips, options as switches. The save bar names what changed; "Review and save" shows each change before saving.
+- **Homemade:** three panes: the list, with items that still need details marked; the editor; and "How players see it". Missing fields are named before saving.
+- **Sign-in:** a new split page; Player, DM and Admin, the quick check and the first-password form work as before. **Campaign logins** is now a table.
+- **A confirmation window now appears before every change** that did not have one, or that used the browser's own box: importing or removing a book, saving campaign settings, adding, saving or deleting homemade items, opening or closing campaign logins, and confirming a character downloaded from char-sheet.
+- Fixed: "null" could appear as text on the screen that confirms a character downloaded from char-sheet.
+- Server: a new check of a wizard draft that saves nothing, sidebar counts for Books and Homemade, and more class and species details for the option cards.
+
 ## 0.8.0 (2026-12-11)
 
 - **Level 1 class features are now written on new characters.** Before, the creation wizard left them out, for example the Sorcerer's Innate Sorcery or the Wizard's Arcane Recovery. They now appear like the features of later levels ("Sorcerer 1: Innate Sorcery"), and Send puts them on the char-sheet sheet.

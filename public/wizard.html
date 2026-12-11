@@ -1,11 +1,11 @@
 <!doctype html>
-<!-- Written by Irmak Hakman — 2026-11-21 18:35 -->
+<!-- Written by Irmak Hakman — 2026-12-11 17:00 -->
 <html lang="en" class="lamplit" data-keep-template>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#080C15">
+<meta name="theme-color" content="#0A0F1A">
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/img/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -18,77 +18,30 @@
 <link rel="stylesheet" href="/css/templates.css">
 <link rel="stylesheet" href="/css/app.css">
 <script src="/js/lib/template.js"></script>
-<style>
-.wz{display:flex; flex-wrap:wrap; gap:var(--s5); align-items:flex-start}
-.wz-side{flex:1 1 240px; max-width:100%; display:flex; flex-direction:column; gap:var(--s4)}
-.wz-steps{display:flex; flex-direction:column; background:var(--slate); border:1px solid var(--rule); border-radius:var(--r-md); overflow:hidden}
-.wz-steps button{display:flex; align-items:center; gap:10px; width:100%; text-align:left; border:0; border-bottom:1px solid var(--rule); border-radius:0; background:transparent; padding:var(--s2) var(--s3); font-weight:400}
-.wz-steps button[aria-current="step"]{background:var(--arc-fill); box-shadow:inset 3px 0 0 var(--arc)}
-.wz-steps .num{width:26px; height:26px; flex:none; border-radius:var(--r-full); display:grid; place-items:center; font-size:var(--t-sm); font-weight:700; border:1px solid var(--ash); color:var(--ash)}
-.wz-steps [aria-current="step"] .num{border-color:var(--arc); color:var(--arc)}
-.wz-steps .done .num{border-color:var(--verdigris); color:var(--verdigris)}
-.wz-steps .lbl{display:flex; flex-direction:column; line-height:1.25}
-.wz-steps .lbl small{color:var(--ash); font-size:var(--t-xs)}
-.wz-main{flex:999 1 560px; min-width:0; padding:var(--s5); display:flex; flex-direction:column; gap:var(--s4)}
-.wz-nav{display:flex; justify-content:space-between; gap:var(--s2); padding-top:var(--s4); border-top:1px solid var(--rule)}
-.wz-table{width:100%; border-collapse:collapse; min-width:520px}
-.wz-table th{text-align:left; color:var(--ash); font-size:var(--t-sm); padding:var(--s2) var(--s3)}
-.wz-table td{padding:var(--s2) var(--s3); border-top:1px solid var(--rule)}
-.wz-table select, .wz-table input{font:inherit; color:var(--bone); background:var(--sunken); border:1px solid var(--rule-hi); border-radius:var(--r-sm); padding:6px 8px; min-height:40px; width:90px}
-.wz-mod{font-weight:700; color:var(--arc)}
-.wz-spell{display:flex; gap:var(--s2); align-items:flex-start; padding:var(--s2) var(--s3); border-bottom:1px solid var(--rule)}
-.wz-spell input{width:20px; height:20px; margin-top:3px; accent-color:var(--arc)}
-.wz-spells{max-height:420px; overflow-y:auto; border:1px solid var(--rule); border-radius:var(--r-md)}
-.wz-review{display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, calc(200px*var(--fs,1))), 1fr)); gap:var(--s3)}
-.wz-review div{display:flex; flex-direction:column; padding:var(--s3); background:var(--sunken); border:1px solid var(--rule); border-radius:var(--r-md)}
-.wz-review span{font-size:var(--t-sm); color:var(--ash); font-weight:600}
-.wz-review strong{color:var(--bone)}
-/* Phones: the compact progress replaces the step list (opened with "All steps"); Back / Next stay at the bottom. */
-.wz-prog{display:none; flex-direction:column; gap:var(--s2)}
-.wz-prog-row{display:flex; align-items:center; justify-content:space-between; gap:var(--s2)}
-.wz-bar{display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:3px}
-.wz-bar span{height:4px; border-radius:2px; background:var(--rule-hi)}
-.wz-bar span.d{background:var(--arc)}
-.wz-bar span.c{background:var(--arc-hi)}
-.wz-bar span.s{background:var(--rule)}
-.wz-so{display:flex; flex-wrap:wrap; gap:var(--s1)}
-@media (max-width:640px){
-  .wz-prog{display:flex}
-  .wz-side{display:none}
-  .wz-side.open{display:flex}
-  .wz-side > section{display:none}
-  .wz-main{padding:var(--s4)}
-  .wz-main > div:first-child > span:first-child{display:none}
-  .wz-nav{position:sticky; bottom:calc(64px*var(--fs,1) + env(safe-area-inset-bottom, 0px)); z-index:15; margin:0 calc(-1 * var(--s4)) calc(-1 * var(--s4));
-    padding:var(--s3) var(--s4); background:var(--slate); border-top:1px solid var(--rule-hi); box-shadow:0 -10px 24px #0000004D}
-  html:not(.cc-has-tabs) .wz-nav{bottom:env(safe-area-inset-bottom, 0px)}
-  .wz-nav .lt-btn-primary{flex:1}
-  .cc-title #books{display:none}
-}
-</style>
 </head>
 <body>
-<main class="cc-main" style="max-width:1240px">
-  <div class="cc-title">
-    <div>
-      <a href="/" class="cc-small" style="text-decoration:none;font-weight:600">Back to characters</a>
-      <h1 id="title">Build character</h1>
-    </div>
-    <span class="cc-muted cc-small" id="books"></span>
+<header class="cc-flowbar">
+  <a href="/" class="cc-back" aria-label="Back to characters"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>Characters</span></a>
+  <span class="cc-divider" aria-hidden="true"></span>
+  <div class="wz-title">
+    <span class="cc-eyebrow wz-phone" id="phone-step"></span>
+    <h1><span class="wz-desk" id="title">Build character</span><span class="wz-phone" id="phone-title"></span></h1>
   </div>
-  <div id="msg" class="cc-msg" role="alert"></div>
-  <div class="wz-prog" id="prog"></div>
-  <div class="wz">
-    <aside class="wz-side">
-      <nav class="wz-steps" id="steps" aria-label="Steps"></nav>
-      <section class="cc-bar" style="flex-direction:column;align-items:flex-start" aria-label="So far">
-        <span class="cc-small cc-muted" style="font-weight:600">So far</span>
-        <span id="sofar"></span>
-      </section>
-    </aside>
-    <section class="wz-main lt-panel" id="main" aria-live="polite"></section>
-  </div>
-</main>
+  <span class="cc-sub" id="saved-at" aria-live="polite"></span>
+  <button type="button" class="cc-issues-btn" id="issues-btn" aria-haspopup="dialog"><span class="n" id="issues-n">0</span><span id="issues-label">Issues to fix</span></button>
+  <span data-tpl-slot></span>
+</header>
+<div class="wz-prog" id="prog"></div>
+<div id="msg" class="cc-msg" role="alert" style="margin:12px 24px 0"></div>
+<div class="wz" id="wz">
+  <nav class="wz-rail" id="rail" aria-label="Steps">
+    <div id="steps" style="display:flex;flex-direction:column;gap:2px"></div>
+    <div class="wz-live" id="live" aria-label="Live sheet"></div>
+  </nav>
+  <main class="wz-main" id="main" tabindex="-1" aria-live="polite"></main>
+  <aside class="wz-aside" id="aside"></aside>
+</div>
+<div class="cc-pop wz-tray" id="tray" role="dialog" aria-label="Issues to fix"></div>
 <script src="/js/shell.js"></script>
 <script src="/js/lib/spellpicker.js"></script>
 <script src="/js/lib/featpicks.js"></script>

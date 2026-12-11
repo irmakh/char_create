@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-12-11 11:51
+// Written by Irmak Hakman — 2026-12-11 15:55
 // Character building (2024 rules, level 1): the options a campaign offers (from its allowed books, its settings and
 // its shown homemade content) and the check of a finished draft. The client walks the steps; the server decides.
 
@@ -54,6 +54,8 @@ function classOption(c) {
     armor: ((c.startingProficiencies && c.startingProficiencies.armor) || []).map((a) => plain(typeof a === 'string' ? a : a.proficiency || '')),
     weapons: ((c.startingProficiencies && c.startingProficiencies.weapons) || []).map((a) => plain(typeof a === 'string' ? a : a.proficiency || '')),
     spellAbility: c.spellcastingAbility || null, cantrips, prepared, caster: cantrips > 0 || prepared > 0,
+    // full | 1/2 | 1/3 | pact (the wizard's class filters); null for a class without spellcasting.
+    progression: c.casterProgression || null,
     equipment: plain(((c.startingEquipment && c.startingEquipment.entries) || [])[0] || ''),
     multiclassReq: (c.multiclassing && c.multiclassing.requirements) || null,
     priority: priorityOf(c),
@@ -115,6 +117,8 @@ function speciesOption(s) {
     skillChoice: skillChoice(s.skillProficiencies),
     originFeat,
     traits: (s.entries || []).filter((e) => e && e.name).map((e) => e.name),
+    // The traits with their rules text (the wizard's species details).
+    traitText: (s.entries || []).filter((e) => e && e.name).map((e) => ({ name: e.name, text: entriesText(e.entries || []).join('\n').slice(0, 1200) })),
   };
 }
 

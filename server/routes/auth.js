@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 16:06
+// Written by Irmak Hakman — 2026-12-11 15:25
 // Sign-in through char-sheet: campaign list, captcha (char-sheet's image, shown by cc), DM or character login,
 // a character's first-password setup, sign-out and "who am I".
 
@@ -10,7 +10,7 @@ const str = (v, max = 200) => (typeof v === 'string' && v.length <= max ? v : nu
 
 const CLOSED = { error: 'The admin has closed logins to this campaign. Only the admin can sign in to it now.', code: 'CAMPAIGN_CLOSED' };
 
-export function authRoutes({ charsheet, sessions, access, live }) {
+export function authRoutes({ db, charsheet, sessions, access, live }) {
   const r = asyncRouter();
 
   r.get('/campaigns', async (req, res) => {
@@ -111,7 +111,13 @@ export function authRoutes({ charsheet, sessions, access, live }) {
 
   r.get('/me', (req, res) => {
     if (!req.session) return req.closedOut ? res.status(401).json(CLOSED) : res.status(401).json({ error: 'Please sign in', code: 'SIGNED_OUT' });
-    res.json({ user: { ...req.session.user, ...(req.session.user.admin ? { campaignClosed: access.isClosed(req.session.user.campaignId) } : {}) } });
+    const u = req.session.user;
+    // The side menu's counts (the DM's pages): imported books and this campaign's homemade feats and backgrounds.
+    const counts = u.role === 'dm' && db ? {
+      books: db.prepare('SELECT COUNT(*) AS n FROM books').get().n,
+      homemade: db.prepare('SELECT COUNT(*) AS n FROM homebrew WHERE campaign_id = ?').get(String(u.campaignId)).n,
+    } : undefined;
+    res.json({ user: { ...u, ...(u.admin ? { campaignClosed: access.isClosed(u.campaignId) } : {}) }, counts });
   });
 
   // ── The admin: every campaign with its login state; close or open logins; move to another campaign ──

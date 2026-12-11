@@ -1,11 +1,11 @@
 <!doctype html>
-<!-- Written by Irmak Hakman — 2026-11-21 18:35 -->
+<!-- Written by Irmak Hakman — 2026-12-11 17:40 -->
 <html lang="en" class="lamplit" data-keep-template>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#080C15">
+<meta name="theme-color" content="#0A0F1A">
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/img/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -19,34 +19,26 @@
 <link rel="stylesheet" href="/css/app.css">
 <script src="/js/lib/template.js"></script>
 <style>
-.lu-big{font-size:var(--t-2xl); font-weight:700; color:var(--arc)}
-.lu-stats{display:flex; flex-wrap:wrap; gap:var(--s4) var(--s6); align-items:center}
-.lu-stats > div{display:flex; flex-direction:column}
-.lu-feature{padding:var(--s2) 0; border-top:1px solid var(--rule)}
-.lu-spells{max-height:360px; overflow-y:auto; border:1px solid var(--rule); border-radius:var(--r-md)}
-.lu-spells label{display:flex; gap:var(--s2); padding:var(--s2) var(--s3); border-bottom:1px solid var(--rule); color:var(--bone); font-weight:400}
-.lu-spells input{width:20px; height:20px; accent-color:var(--arc)}
-.lu-chips{display:flex; flex-wrap:wrap; gap:var(--s2)}
-.lu-chips button{border-radius:var(--r-full); font-size:var(--t-sm)}
-.lu-chips button[aria-pressed="true"]{border-color:var(--arc); background:var(--arc-fill)}
 .wz-table td{padding:var(--s2) var(--s3); border-top:1px solid var(--rule); vertical-align:top}
 .wz-table input[type="text"]{font:inherit; color:var(--bone); background:var(--sunken); border:1px solid var(--rule-hi); border-radius:var(--r-sm); padding:6px 8px; min-height:40px}
 label input[type="text"]{font:inherit; color:var(--bone); background:var(--sunken); border:1px solid var(--rule-hi); border-radius:var(--r-sm); padding:8px 10px; min-height:40px}
 </style>
 </head>
 <body>
-<main class="cc-main" style="max-width:1100px">
-  <a href="/" class="cc-small" style="text-decoration:none;font-weight:600">Back to characters</a>
-  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--s4) var(--s5)">
-    <span class="cc-level" id="lvl" style="width:72px;height:72px;font-size:var(--t-xl)">–</span>
-    <div style="flex:1 1 300px">
-      <h1 id="title">Level up</h1>
-      <p class="cc-muted" id="sub" style="margin:0"></p>
-    </div>
-  </div>
-  <div id="msg" class="cc-msg" role="alert"></div>
-  <div id="body" style="display:flex;flex-direction:column;gap:var(--s5)"></div>
-</main>
+<header class="cc-flowbar">
+  <a href="/" class="cc-back" aria-label="Back to characters"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>Characters</span></a>
+  <span class="cc-divider" aria-hidden="true"></span>
+  <h1 id="title">Level up</h1>
+  <span class="cc-sub" id="sub"></span>
+  <span id="lvl" hidden></span>
+  <button type="button" class="cc-issues-btn" id="issues-btn" hidden><span class="n" id="issues-n">0</span><span id="issues-label">Choices left</span></button>
+  <span data-tpl-slot></span>
+</header>
+<div id="msg" class="cc-msg" role="alert" style="margin:12px 24px 0"></div>
+<div class="lu" id="lu">
+  <main class="lu-main" id="body" tabindex="-1"></main>
+  <aside class="lu-aside" id="aside" aria-label="What changes"></aside>
+</div>
 <script src="/js/shell.js"></script>
 <script src="/js/lib/spellpicker.js"></script>
 <script src="/js/lib/featpicks.js"></script>

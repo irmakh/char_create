@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-20 02:57
+// Written by Irmak Hakman — 2026-12-11 16:50
 // Choices a feat (or a background) asks for beyond ability scores: tools (Crafter, Musician, a background's
 // "one Gaming Set"), "skills or tools" (Skilled) and spells (Magic Initiate: spell list, spellcasting ability, two
 // cantrips and a level 1 spell). Used by the creation wizard and by level up; the server checks the same picks.
@@ -129,6 +129,25 @@
           isChosen(f) ? el('span', { class: 'cc-chip ok', style: 'margin-left:6px' }, 'Chosen') : null),
         el('div', { class: 'cc-small', style: 'white-space:pre-line;margin:4px 0' }, f.text || 'No description.'),
         isChosen(f) ? null : el('button', { type: 'button', class: 'lt-btn', onclick: () => onPick(f) }, 'Choose ' + f.name)))));
+  };
+  // How many choices of a grant are still open (the wizard's step states and issues). Spells count only once their
+  // list is chosen; an unchosen list counts as one.
+  window.CCFeatPicks.missing = (g, picks) => {
+    if (!g) return 0;
+    picks = picks || {};
+    let n = 0;
+    if (g.tools && g.tools.choose) n += Math.max(0, g.tools.choose.count - (picks.tools || []).filter((t) => g.tools.choose.from.includes(t)).length);
+    else if (g.skillsOrTools) n += Math.max(0, g.skillsOrTools.count - (picks.skills || []).length - (picks.tools || []).length);
+    if (g.spells) {
+      const opts = g.spells.options;
+      const o = opts.length === 1 ? opts[0] : (picks.option === undefined || picks.option === null ? null : opts[Number(picks.option)]);
+      if (!o) n += 1;
+      else {
+        if (Array.isArray(o.ability) && !picks.ability) n += 1;
+        for (const c of o.choose) n += Math.max(0, c.count - (((picks.spells || {})[c.key]) || []).length);
+      }
+    }
+    return n;
   };
   window.CCFeatPicks.asks = (g) => !!(g && ((g.tools && g.tools.choose) || g.skillsOrTools || (g.spells && g.spells.options.some((o) => o.choose.length || Array.isArray(o.ability))) || (g.spells && g.spells.options.length > 1)));
 })();

@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-12-11 11:51
+// Written by Irmak Hakman — 2026-12-11 21:23
 // Character screen: the whole character, now or as a backup saved it, in tabs (Character Creator's copy, the
 // char-sheet sheet, Backups with backup files, and the pictures shown from char-sheet). Send to char-sheet is the
 // changes panel's button and the button at the end of the sticky tab bar; both open the same confirmation window.
@@ -19,7 +19,7 @@
   const yes = (v) => v === true || v === 'true' || v === 1 || v === '1';
   const parse = (s) => { try { const v = JSON.parse(s || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
   const when = (iso) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  const STATUS = { synced: ['In sync', 'ok'], changed: ['Not sent', 'gold'], different: ['Different from char-sheet', 'gold'], empty: ['Not in Character Creator yet', ''] };
+  const STATUS = { synced: ['In sync with char-sheet', 'ok'], changed: ['Not sent', 'ac'], different: ['Different from char-sheet', 'ac'], empty: ['Not in Character Creator yet', ''] };
 
   // ── Building blocks (phone first: tiles and stacked rows instead of wide tables) ──
   const kv = (pairs) => {
@@ -69,19 +69,22 @@
     if (versionId || !ch || !v.character) return null;
     // Each difference: what char-sheet has now (struck through) → what Character Creator has (a Send writes it).
     const li = (r) => el('li', null,
-      el('span', { class: 'lbl' }, r.label),
-      r.before ? el('span', null, el('s', { class: 'cc-muted' }, r.before), ' → ', el('strong', null, r.after)) : el('strong', null, `+ ${r.after}`));
+      el('span', { class: 'k' }, r.label),
+      r.before ? el('span', { class: 'was' }, r.before) : null,
+      r.before ? el('span', { class: 'arr', 'aria-hidden': 'true' }, '→') : null,
+      el('span', { class: 'now' }, r.before ? r.after : `+ ${r.after}`));
     const n = ch.rows.length;
     const title = ch.never ? 'Not on char-sheet yet'
       : `${n ? `${n} ` : ''}${ch.unsent ? `change${n === 1 ? '' : 's'} not sent to char-sheet` : `difference${n === 1 ? '' : 's'} from char-sheet`}`.replace(/^c/, 'C').replace(/^d/, 'D');
     const done = { restored: DONE.restored, uploaded: DONE.uploaded }[doneKey];
-    return el('section', { id: 'send', class: 'lt-panel cv-sec cv-changes', 'aria-labelledby': 'cv-chg-h' },
+    return el('div', { id: 'send', class: 'cv-sec', 'aria-labelledby': 'cv-chg-h' },
       el('h2', { id: 'cv-chg-h' }, title),
       done ? el('p', { class: 'cc-msg ok', style: 'margin:0' }, done) : null,
       v.pendingRestore ? el('p', { class: 'cc-msg', style: 'margin:0' }, `Send puts back the whole char-sheet sheet ${v.pendingRestore.what === 'file' ? 'from the uploaded backup file' : `of the backup from ${when(v.pendingRestore.at)}`}.`) : null,
       ch.never ? el('p', { style: 'margin:0' }, 'The char-sheet sheet is empty: Send puts the whole character there.') : null,
-      !ch.never && n ? el('ul', { class: 'cv-chg-list' }, ch.rows.slice(0, SHOW_ROWS).map(li)) : null,
-      !ch.never && n > SHOW_ROWS ? el('details', { class: 'cv-more' }, el('summary', null, `Show all ${n}`), el('ul', { class: 'cv-chg-list' }, ch.rows.slice(SHOW_ROWS).map(li))) : null,
+      !ch.never && n ? el('div', { class: 'cv-chg-cols' }, el('span', null, 'Field'), el('span', null, 'In char-sheet now → After sending')) : null,
+      !ch.never && n ? el('ul', { class: 'cc-diff' }, ch.rows.slice(0, SHOW_ROWS).map(li)) : null,
+      !ch.never && n > SHOW_ROWS ? el('details', { class: 'cv-more' }, el('summary', null, `Show all ${n}`), el('ul', { class: 'cc-diff' }, ch.rows.slice(SHOW_ROWS).map(li))) : null,
       !ch.never && !n ? el('p', { style: 'margin:0' }, 'Changed here since char-sheet last matched it.') : null,
       ch.sendError ? el('p', { class: 'cc-msg err', style: 'margin:0' }, ch.sendError) : null,
       el('div', { class: 'cc-actions' }, el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: (e) => window.CC.busy(e.currentTarget, () => send(v, user)) }, n ? `Send ${n} change${n === 1 ? '' : 's'}` : 'Send to char-sheet')),
@@ -226,7 +229,7 @@
     if (!c) return [el('p', { class: 'cc-muted', style: 'margin:0' }, versionId ? 'Character Creator had no copy of this character then.' : 'Character Creator has no copy of this character yet.')];
     if (!v.ccSheet) return ccPart(c, v.changes && v.changes.sent);   // a download not confirmed yet: what cc read
     return [
-      ...sheetPart(v.ccSheet, null, { cc: true, diff: v.diff }),
+      ...sheetPart(v.ccSheet, null, { cc: true, diff: v.changes && v.changes.never ? [] : v.diff }),   // never sent: nothing to mark
       (c.levelLog || []).length ? sub('Level ups (kept in Character Creator)', rows(c.levelLog.slice().reverse().map((l) => ({
         title: `Level ${l.level}: ${l.class} ${l.classLevel}`,
         meta: [l.hp ? `+${l.hp.gain} HP${l.hp.method ? ` (${l.hp.method}${l.hp.rolled ? `, rolled ${l.hp.rolled}` : ''})` : ''}` : '', l.subclass, (l.feats || []).join(', ')].filter(Boolean).join(' · '),
@@ -320,7 +323,7 @@
     const meta = versionId
       ? [el('span', { class: 'cc-chip gold' }, `Backup from ${when(v.at)}`), el('span', { class: 'cc-small cc-muted' }, [v.reason, v.actor ? `by ${v.actor}` : ''].filter(Boolean).join(' · ')),
         v.complete ? el('span', { class: 'cc-chip ok' }, 'Complete') : el('span', { class: 'cc-chip', style: 'color:var(--blood)' }, 'Incomplete')]
-      : [label ? el('span', { class: 'cc-chip ' + kind }, v.changes && v.changes.rows && v.changes.rows.length && v.status !== 'synced'
+      : [label ? el('span', { class: 'cc-pill ' + kind }, v.changes && v.changes.rows && v.changes.rows.length && v.status !== 'synced'
         ? `${label} · ${v.changes.rows.length}` : label) : null];
     // Header: portrait, name, one summary line, status chips, when it last went to / came from char-sheet, actions.
     const transfers = !versionId && v.character ? el('div', { class: 'cv-transfers cc-small cc-muted' },
@@ -329,21 +332,15 @@
     const summary = v.character
       ? [`Level ${v.character.derived.level}`, (v.character.classes || []).map((k) => `${k.name} ${k.level}`).join(' / '), v.character.species && v.character.species.name, v.character.background && v.character.background.name].filter(Boolean).join(' · ')
       : v.sheet && v.sheet.class ? [v.sheet.level ? `Level ${v.sheet.level}` : '', v.sheet.class, v.sheet.species].filter(Boolean).join(' · ') : '';
-    $('head').replaceChildren(el('div', { class: 'lt-panel cv-headcard' },
-      el('div', { class: 'cv-id' },
-        portrait ? el('img', { class: 'cv-portrait', src: portrait.url, alt: `Portrait of ${name}`,
-          // char-sheet unreachable or the file gone: the initial letter, as for a character with no portrait.
-          onerror: (e) => { e.currentTarget.replaceWith(el('span', { class: 'cv-portrait cv-noportrait', 'aria-hidden': 'true' }, name.slice(0, 1).toUpperCase())); } })
-          : el('span', { class: 'cv-portrait cv-noportrait', 'aria-hidden': 'true' }, name.slice(0, 1).toUpperCase()),
-        el('div', { class: 'cv-head-text' },
-          el('h1', null, name),
-          summary ? el('p', { class: 'cc-muted', style: 'margin:0' }, summary) : null,
-          el('div', { class: 'cv-when' }, ...meta))),
+    const canSend = !versionId && v.character && v.status !== 'synced';
+    const lv = v.character && v.character.derived ? Number(v.character.derived.level) || 0 : 0;
+    const nChg = v.changes && v.changes.rows ? v.changes.rows.length : 0;
+    const extras = [
       transfers,
       // The last level up, while it is not sent yet: one tap takes it back.
       !versionId && v.undo ? el('div', { class: 'cc-actions cv-head-actions' },
         el('span', { class: 'cc-small cc-muted' }, `Levelled up to ${v.undo.level} on ${when(v.undo.at)}, not sent yet.`),
-        el('button', { type: 'button', class: 'lt-btn', onclick: (e) => window.CC.busy(e.currentTarget, async () => {
+        el('button', { type: 'button', class: 'lt-btn cc-btn-sm', onclick: (e) => window.CC.busy(e.currentTarget, async () => {
           try {
             const out = await window.CC.undoLevelUp(id, name, v.undo);
             if (!out) return;
@@ -354,35 +351,51 @@
       // Class features (and feature choices) the character has by its levels but cc's copy lacks (built before 0.7.1).
       !versionId && ((v.missingFeatures || []).length || (v.missingChoices || []).length) ? missingPanel(v, name, user) : null,
       versionId ? el('p', { class: 'cc-msg', style: 'margin:0' }, 'You are looking at a backup, not the character as it is now. Nothing changes unless you press Restore this backup.') : null,
-      versionId ? el('div', { class: 'cc-actions cv-head-actions' },
-        el('a', { class: 'lt-btn', href: `/character?id=${q}` }, 'Back to now'),
-        v.character ? el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: (e) => window.CC.busy(e.currentTarget, () => restore(v, user)) }, 'Restore this backup') : null) : null));
+    ].filter(Boolean);
+    const initialTile = () => el('span', { class: 'cc-tile', 'aria-hidden': 'true' }, window.CC.initial(name));
+    $('head').replaceChildren(
+      el('div', { class: 'ch-head' },
+        portrait ? el('span', { class: 'cc-tile' }, el('img', { src: portrait.url, alt: `Portrait of ${name}`,
+          // char-sheet unreachable or the file gone: the initial letter, as for a character with no portrait.
+          onerror: (e) => { e.currentTarget.parentElement.replaceWith(initialTile()); } })) : initialTile(),
+        el('div', { class: 'ch-head-text' },
+          el('h1', null, name),
+          summary ? el('p', null, summary) : null,
+          el('div', { class: 'cv-when' }, ...meta)),
+        el('div', { class: 'cc-actions' },
+          versionId ? el('a', { class: 'lt-btn', href: `/character?id=${q}` }, 'Back to now') : null,
+          versionId && v.character ? el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: (e) => window.CC.busy(e.currentTarget, () => restore(v, user)) }, 'Restore this backup') : null,
+          !versionId && v.character && lv && lv < 20 ? el('a', { class: 'lt-btn', href: `/levelup?id=${q}` }, `Level up to ${lv + 1}`) : null,
+          canSend ? el('button', { type: 'button', class: 'lt-btn lt-btn-primary', onclick: (e) => window.CC.busy(e.currentTarget, () => send(v, user)) }, 'Send to char-sheet') : null,
+          !versionId ? el('a', { class: 'lt-btn cc-btn-ghost cv-print', href: `/print?id=${q}`, target: '_blank', rel: 'noopener', title: 'Print this character' }, 'Print') : null)),
+      extras.length ? el('div', { class: 'cc-card cv-extras' }, ...extras) : '');
 
     // Tabs: one part at a time keeps a long character readable. They stay at the top while scrolling, with the Send
     // button at their end whenever there is something to send, so it is always one tap away.
+    const chgPanel = changesPanel(v, user);
     const parts = {
-      cc: ['Character', () => ccTab(v)],
-      sheet: ['char-sheet', () => sheetPart(v.sheet, v.sheetError, { diff: v.diff })],
+      cc: ['Sheet', () => ccTab(v)],
+      ...(chgPanel ? { changes: [el('span', null, 'Changes', nChg ? el('span', { class: 'cv-tab-n' }, String(nChg)) : null), () => chgPanel] } : {}),
+      sheet: ['In char-sheet', () => sheetPart(v.sheet, v.sheetError, { diff: v.diff })],
       backups: ['Backups', () => backupsPanel(v, versions, user)],
       pics: [`Pictures${v.pictures ? ` (${v.pictures.length})` : ''}`, () => picturesPart(v.pictures)],
     };
     let tab = (() => { try { return sessionStorage.getItem('cv-tab') || 'cc'; } catch { return 'cc'; } })();
     if (!scrolled && location.hash === '#backups') tab = 'backups';
+    if (!scrolled && location.hash === '#send' && parts.changes) tab = 'changes';
     if (!parts[tab]) tab = 'cc';
-    const canSend = !versionId && v.character && v.status !== 'synced';
     const draw = () => {
       const tabs = el('div', { class: 'cv-tabs' },
-        el('div', { class: 'cv-tablist', role: 'tablist', 'aria-label': 'Character parts' }, Object.entries(parts).map(([k, [t]]) => el('button', {
+        el('div', { class: 'cv-tablist cc-tabs', role: 'tablist', 'aria-label': 'Character parts' }, Object.entries(parts).map(([k, [t]]) => el('button', {
           type: 'button', role: 'tab', 'aria-selected': String(k === tab), id: `cv-tab-${k}`, 'aria-controls': 'cv-tabpanel',
           onclick: () => { tab = k; try { sessionStorage.setItem('cv-tab', k); } catch { /* not kept */ } draw(); },
         }, t))),
-        canSend ? el('button', { type: 'button', class: 'lt-btn lt-btn-primary cv-tabs-send', onclick: (e) => window.CC.busy(e.currentTarget, () => send(v, user)) }, 'Send') : null,
-        !versionId ? el('a', { class: 'lt-btn-quiet cv-print', href: `/print?id=${q}`, target: '_blank', rel: 'noopener', title: 'Print this character' }, 'Print') : null);
-      const panel = el('section', { id: 'cv-tabpanel', class: 'lt-panel cv-sec cv-tabpanel', role: 'tabpanel', 'aria-labelledby': `cv-tab-${tab}` }, ...[].concat(parts[tab][1]()).filter(Boolean));
-      $('body').replaceChildren(...[changesPanel(v, user), tabs, panel].filter(Boolean));
+        canSend ? el('button', { type: 'button', class: 'lt-btn lt-btn-primary cc-btn-sm cv-tabs-send', onclick: (e) => window.CC.busy(e.currentTarget, () => send(v, user)) }, 'Send') : null);
+      const panel = el('section', { id: 'cv-tabpanel', class: 'cv-sec cv-tabpanel', role: 'tabpanel', 'aria-labelledby': `cv-tab-${tab}` }, ...[].concat(parts[tab][1]()).filter(Boolean));
+      $('body').replaceChildren(tabs, panel);
     };
     draw();
-    if (!scrolled && (location.hash === '#backups' || location.hash === '#send')) { scrolled = true; (location.hash === '#send' ? $('send') : $('cv-tabpanel'))?.scrollIntoView(); }
+    if (!scrolled && (location.hash === '#backups' || location.hash === '#send')) { scrolled = true; $('cv-tabpanel')?.scrollIntoView(); }
   }
 
   // ── Backups: taken only before a Send to char-sheet (and by hand); backup files to download and upload ──
@@ -544,11 +557,19 @@
       const pv = await api('POST', `/api/characters/${q}/push`, { preview: true });
       if (pv.nothing) { window.CC.toast(`${name}: nothing new to send; char-sheet already has it.`); return; }
       const n = (pv.changes || []).length;
+      const rows = (v.changes && v.changes.rows) || [];
+      const shown = new Set(rows.map((r) => `${r.label}: ${r.before || 'missing'} → ${r.after}`.toLowerCase()));
+      const extra = (pv.changes || []).filter((line) => !shown.has(String(line).toLowerCase()));
       const ok = await window.CC.confirmChanges({
         title: `Send ${name} to char-sheet?`,
-        intro: 'A backup is taken first. Current HP, armor class, items, coins and notes in char-sheet stay as they are.',
-        sections: [{ heading: `Written to the char-sheet sheet${n ? ` (${n})` : ''}`, lines: pv.changes }],
-        confirmText: 'Send',
+        intro: 'Nothing has been sent yet. Current HP, armor class, items, coins and notes in char-sheet stay as they are.',
+        sections: [
+          rows.length ? { heading: 'What changes in char-sheet', rows, cols: ['Field', 'In char-sheet now', 'After sending'] } : null,
+          // The server's list of what is written; lines the table already shows word for word are left out.
+          extra.length ? { heading: rows.length ? 'Also written to the sheet' : `Written to the char-sheet sheet${n ? ` (${n})` : ''}`, lines: extra } : null,
+        ].filter(Boolean),
+        safe: 'A full backup of both copies is made first. You can restore it from Backups.',
+        confirmText: 'Send to char-sheet',
       });
       if (!ok) return;
       const out = await api('POST', `/api/characters/${q}/push`);

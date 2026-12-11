@@ -1,11 +1,11 @@
 <!doctype html>
-<!-- Written by Irmak Hakman — 2026-11-21 18:35 -->
+<!-- Written by Irmak Hakman — 2026-12-11 16:30 -->
 <html lang="en" class="lamplit" data-keep-template>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#080C15">
+<meta name="theme-color" content="#0A0F1A">
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/img/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="/css/templates.css">
 <link rel="stylesheet" href="/css/app.css">
 <script src="/js/lib/template.js"></script>
+<script type="speculationrules">{"prerender":[{"where":{"href_matches":"/character*"},"eagerness":"moderate"}]}</script>
 </head>
 <body>
 <main class="cc-main">
@@ -26,28 +27,39 @@
       <h1>Characters</h1>
       <p id="scope"></p>
     </div>
-    <div class="cc-actions" id="dm-actions" hidden>
-      <button type="button" id="add-slot" class="lt-btn lt-btn-primary">Add character slot</button>
+    <div class="cc-actions">
+      <label class="cc-search"><svg class="lt-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input type="search" id="q" placeholder="Find a character" aria-label="Find a character"></label>
+      <button type="button" id="add-slot" class="lt-btn lt-btn-primary" aria-label="Add character slot" hidden><span aria-hidden="true">+</span><span class="cc-phone-hide">Character slot</span></button>
     </div>
   </div>
 
-  <form id="slot-form" class="lt-panel cc-card" hidden novalidate>
-    <h2>New character slot</h2>
-    <p class="cc-muted" style="margin:0">An empty character in char-sheet for a player. Leave the password empty to let the player set one on first sign-in.</p>
-    <div class="cc-form-grid">
-      <label class="cc-field">Slot name<input id="slot-name" type="text" maxlength="100" placeholder="e.g. Ana's character"></label>
-      <label class="cc-field">Password (optional)<input id="slot-pw" type="text" autocomplete="off"></label>
-    </div>
-    <div class="cc-actions">
-      <button type="submit" class="lt-btn lt-btn-primary">Create slot</button>
-      <button type="button" id="slot-cancel" class="lt-btn-quiet">Cancel</button>
-    </div>
-  </form>
-
   <div id="msg" class="cc-msg" role="status"></div>
-  <div id="summary"></div>
+  <div id="attention"></div>
+  <div id="filters" class="cc-filters" role="group" aria-label="Filter"></div>
   <div id="list" class="cc-grid" aria-live="polite"></div>
 </main>
+
+<dialog id="slot-form" class="cc-dialog" aria-labelledby="slot-title">
+  <form novalidate>
+    <span class="cc-sheet-handle" aria-hidden="true"></span>
+    <div class="cc-dlg-head">
+      <p class="cc-eyebrow cc-accent">New character slot</p>
+      <h2 id="slot-title">Add a character slot</h2>
+      <p class="cc-dlg-intro">An empty character in char-sheet for a player. Leave the password empty to let the player set one on first sign-in.</p>
+    </div>
+    <div class="cc-dlg-body">
+      <div class="cc-form-grid">
+        <label class="cc-field">Slot name<input id="slot-name" type="text" maxlength="100" placeholder="e.g. Ana’s character"></label>
+        <label class="cc-field">Password (optional)<input id="slot-pw" type="text" autocomplete="off"></label>
+      </div>
+      <div id="slot-msg" class="cc-msg" role="alert"></div>
+    </div>
+    <div class="cc-dlg-foot">
+      <button type="button" id="slot-cancel" class="lt-btn cc-btn-ghost">Cancel</button>
+      <button type="submit" class="lt-btn lt-btn-primary">Create slot</button>
+    </div>
+  </form>
+</dialog>
 <script src="/js/shell.js"></script>
 <script src="/js/characters.js"></script>
 </body>

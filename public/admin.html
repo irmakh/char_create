@@ -1,11 +1,11 @@
 <!doctype html>
-<!-- Written by Irmak Hakman — 2026-11-21 18:35 -->
+<!-- Written by Irmak Hakman — 2026-12-11 19:30 -->
 <html lang="en" class="lamplit" data-keep-template>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#080C15">
+<meta name="theme-color" content="#0A0F1A">
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 <link rel="icon" href="/img/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -18,27 +18,21 @@
 <link rel="stylesheet" href="/css/templates.css">
 <link rel="stylesheet" href="/css/app.css">
 <script src="/js/lib/template.js"></script>
-<style>
-.ad-list{display:flex; flex-direction:column; border:1px solid var(--rule); border-radius:var(--r-md); overflow:hidden; background:var(--slate)}
-.ad-row{display:flex; flex-wrap:wrap; gap:var(--s3); align-items:center; justify-content:space-between; padding:var(--s3) var(--s4); border-bottom:1px solid var(--rule)}
-.ad-row:last-child{border-bottom:0}
-.ad-row.closed{background:var(--blood-fill)}
-.ad-what{display:flex; flex-direction:column; gap:4px; min-width:0; flex:1 1 240px}
-.ad-what strong{font-size:var(--t-md)}
-.ad-row .cc-actions{flex:0 1 auto}
-@media (max-width:560px){ .ad-row .cc-actions{width:100%} .ad-row .cc-actions .lt-btn{flex:1 1 auto} }
-</style>
 </head>
 <body>
-<main class="cc-main" style="max-width:1000px">
+<main class="cc-main" style="max-width:calc(1100px*var(--fs,1))">
   <div class="cc-title">
     <div>
       <h1>Campaign logins</h1>
-      <p>Close logins to a campaign to keep everyone out of it in Character Creator: its DM and its players are signed out at once, and nobody but you can sign in until you open it again. You can still open and work in a closed campaign. char-sheet itself is not affected.</p>
+      <p>Close logins to a campaign to keep everyone out of it in Character Creator. Its DM and players are signed out at once, and only you can sign in until you open it again.</p>
     </div>
   </div>
   <div id="msg" class="cc-msg" role="status"></div>
-  <div id="list" class="ad-list" aria-live="polite"><div class="ad-row cc-muted">Loading…</div></div>
+  <div style="overflow-x:auto"><table class="cc-table ad-table">
+    <thead><tr><th scope="col">Campaign</th><th scope="col">Logins</th><th scope="col">Signed in now</th><th scope="col">Last changed</th><th scope="col"><span class="cc-sr">Actions</span></th></tr></thead>
+    <tbody id="list" aria-live="polite"><tr><td colspan="5" class="cc-muted">Loading…</td></tr></tbody>
+  </table></div>
+  <p class="cc-note"><span>You can still open and work in a closed campaign. char-sheet itself is not affected.</span></p>
 </main>
 <script src="/js/shell.js"></script>
 <script src="/js/admin.js"></script>

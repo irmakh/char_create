@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-12-06 17:20
+// Written by Irmak Hakman — 2026-12-11 15:25
 // Builds the Express app. Kept separate from server.js so tests can create an app with an in-memory database and
 // fake char-sheet / 5etools clients.
 
@@ -57,7 +57,7 @@ export function createApp({ db, config, charsheet, sessions, fivee, live }) {
   app.get('/api/health', (req, res) => {
     res.json({ ok: true, name: config.name, version: config.version });
   });
-  app.use('/api/auth', authRoutes({ charsheet, sessions, access, live }));
+  app.use('/api/auth', authRoutes({ db, charsheet, sessions, access, live }));
   // Open cc pages listen here for changes char-sheet announced (server-sent events).
   app.get('/api/live', requireSignIn, (req, res) => live.addBrowser(req, res));
   app.use('/api/characters', characterRoutes({ charsheet, db, live, charsheetPublicUrl: config.charsheetPublicUrl }));
