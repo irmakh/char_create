@@ -2,6 +2,10 @@
 
 All releases, newest first. Each entry is dated and numbered by `version` in `args/app.yaml`.
 
+## 0.9.2 (2026-12-11)
+
+- Fixed: players saw the DM's "+ Character slot" button on the Characters page, and on phones the "Add a character slot" form showed open below the list. Both are for the DM only again, and a closed window never shows on phones any more.
+
 ## 0.9.1 (2026-12-11)
 
 - Phones: in Books, the list of books to import no longer draws entries on top of each other.
