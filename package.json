@@ -1,6 +1,7 @@
 {
   "name": "character-creator",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "version": "0.0.1",
   "description": "Private D&D 5e (2024) character creation and level-up app; syncs with char-sheet.",
   "type": "module",
