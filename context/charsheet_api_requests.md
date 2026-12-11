@@ -81,3 +81,32 @@ Asked for (user fixes in char-sheet): after `recalcAll()` in `applyData`/`applyP
 fields (`ac`, `speed`) out of the saved snapshot when they differ from the stored data (or save them right away),
 so the autosave writes them; the token's copy of AC should then follow (token-updated / qroll). cc never writes `ac`
 (it is sheet-only in cc) and needs no change.
+
+### 4. "Import from books" should also offer Unearthed Arcana playtests, as cc does — [open] (asked 2026-12-06)
+
+cc 0.6.0 imports 2024-rules Unearthed Arcana (UA) documents like books (first need: the Demonic Sorcery sorcerer
+subclass, `XUA2026VillainousOptionsUpdate`). char-sheet's DM button **Import from books** on `spells.html`
+(`GET /api/spells/books` + `POST /api/spells/import-books`) lists only books from `5etools-src`, so its spell library
+cannot bring in playtest spells by itself.
+
+Where UA lives: 5etools keeps it in its own public repository, `TheGiddyLimit/unearthed-arcana` (branch `master`), not
+in `5etools-src`. Each document is one file in 5etools' homebrew layout (`spell`, `subclass`, `feat`, ... arrays,
+`_meta.sources[0]` with `json`, `full`, `dateReleased`). Three indexes list them:
+- `_generated/index-sources.json`: source code → file path (e.g. `collection/Unearthed Arcana 2026 - Villainous Options Update.json`)
+- `_generated/index-meta.json`: file name → `{ n: [full name], a: [abbreviation], e: 1 }` (`e: 1` = 2024 rules)
+- `_generated/index-timestamps.json`: file path → `{ p: published, unix seconds }`
+
+cc keeps documents with `e: 1` published on or after the 2024 PHB (`server/lib/fivee/books.js` `listUaDocuments`;
+the file is read in memory only, `server/lib/fivee/source.js` `ua()`). A UA spell names its classes itself in
+`classes.fromClassList` (there is no `spells/sources.json` entry for it).
+
+Spells in the UA documents today (2026-12-06): XUA2024Artificer (1), XUA2025Psion (7), XUA2025PsionUpdate (17),
+XUA2026UnderdarkOptions (1). Villainous Options Update has none (Demonic Sorcery's spells are XPHB).
+
+Asked for (user, in char-sheet): `GET /api/spells/books` also lists those UA documents (marked as playtest), and
+`POST /api/spells/import-books` imports a UA document's spells by its code, reading the file from the UA repository.
+char-sheet names no data source in its code (`lib/book-data.js`, `BOOK_DATA_URL` in `.env`), so the UA location would
+be a second `.env` setting. The user gave char-sheet a ready prompt for this (2026-12-06), instead of a memory note.
+
+Not needed for cc: cc's sends already add missing spells through `POST /api/spells/import`, which accepts UA source
+codes (char-sheet caps `source` at 24 characters; the longest UA code today, `XUA2026UnderdarkOptions`, is 23).

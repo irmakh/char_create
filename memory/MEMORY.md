@@ -49,6 +49,7 @@
 - Production URL is https://cc.kimse.me (port 443 via Caddy); 8443 mentions are outdated.
 - Unearthed Arcana (user, 2026-12-06): 2024-rules UA playtests (5etools index-meta e:1, published >= XPHB) are importable like books from TheGiddyLimit/unearthed-arcana (in memory only; FIVEE_UA_URL). Shown as Unearthed Arcana (playtest) on Books.
 - Start over from level 1 (user, 2026-12-08): the DM always may; players only with campaign setting playerRestart. Full backup before; the next Send replaces the old character in char-sheet (items/coins/notes/pictures stay). Players do NOT create their own slots (user dropped that request).
+- GIT REMOTE (user, 2026-12-11): origin = https://github.com/irmakh/char_create.git (PUBLIC repo at the time of the first push; user was warned that server details and memory get published and asked to push anyway). Push from the Windows host with Git Credential Manager (same login as char-sheet); push only when the user asks. Supersedes 'local only, never push'.
 
 ## Learned Behaviors
 - Fixture tests are not enough for 5etools: always dry-run new rules code against real data in an in-memory DB (found _versions templates and empty 2024 multiclassing requirements that way, 2026-11-19).

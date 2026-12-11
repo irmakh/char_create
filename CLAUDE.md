@@ -15,7 +15,7 @@
 | char-sheet API | Changes cc needs are made by the user in the char-sheet project: record each in `context/charsheet_api_requests.md` **and** note it in char-sheet's memory (ask first) |
 | Hosting | Dev: Docker on this PC. **Production: https://cc.kimse.me** on the char-sheet server behind Caddy (cc on 127.0.0.1:3100; `context/deploy.md`). Claude uploads with pscp when asked; **server commands are the user's** |
 | Dev environment | **Windows PC + Docker** (repo at `E:\cc`): the `dev` container in `compose.yaml` (Node + Python for the tools) |
-| Git | Local repository, branch `main`. **Local only: no remote, never push** (user, 2026-11-19). A remote, if added later, will be private |
+| Git | Branch `main`, remote `origin` = `https://github.com/irmakh/char_create.git` (added 2026-12-11; push with the Windows Git Credential Manager login, same as char-sheet). Push only when the user asks |
 
 Open questions and everything decided so far: `context/project.md`. Plan: `context/roadmap.md`. Reference project on the same framework and stack: **char-sheet** (D&D virtual tabletop, Node.js + SQLite) at `F:\proj\char_sheet`. Reuse its patterns where they fit, but never build or change it from here.
 
