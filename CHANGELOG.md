@@ -2,6 +2,13 @@
 
 All releases, newest first. Each entry is dated and numbered by `version` in `args/app.yaml`.
 
+## 0.8.0 (2026-12-11)
+
+- **Level 1 class features are now written on new characters.** Before, the creation wizard left them out, for example the Sorcerer's Innate Sorcery or the Wizard's Arcane Recovery. They now appear like the features of later levels ("Sorcerer 1: Innate Sorcery"), and Send puts them on the char-sheet sheet.
+- **New wizard step "Class features"** right after Class. It lists what your class gives at level 1, with the rules text, and asks for the choices those features need: the Cleric's Divine Order (Protector or Thaumaturge), the Druid's Primal Order (Magician or Warden), and the Warlock's first Eldritch Invocation (only the ones a level 1 Warlock can take). Fighting Style and Weapon Mastery moved to this step. The choice is written on the feature ("Cleric 1: Divine Order (Protector)"). Protector and Warden add their armor and weapon training. Thaumaturge and Magician allow one more cantrip in the Spells step.
+- **Add missing features** for characters built before this. The character screen shows the class features a character should have but doesn't. If a choice is still open (such as Divine Order), it asks for it, including the extra cantrip for Thaumaturge or Magician. A confirmation window shows the changes first. Only Character Creator's copy changes; Send then puts the features on the sheet. Characters downloaded from char-sheet are left alone, because their earlier features are in the sheet's own text.
+- Level-ups no longer write a feature's options as features of their own. They now follow the class's own feature list.
+
 ## 0.7.0 (2026-12-08)
 
 - **Start over from level 1.** A character's ⋯ menu on the Characters page has a new item, "Start over from level 1". It builds a new level 1 character in the same slot with the creation wizard, starting from an empty draft. Before saving, Character Creator takes a full backup of the old character: its own copy, the char-sheet sheet and the pictures. The DM can restore that backup from Backups on the character screen. The next Send to char-sheet replaces the old character there. Class, level, scores, max HP, skills, feats, features and spells become the new ones, and current HP is lowered to the new max HP if it was higher. Items, coins, notes and pictures stay as they are.

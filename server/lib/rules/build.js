@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-21 17:55
+// Written by Irmak Hakman — 2026-12-11 11:51
 // Character building (2024 rules, level 1): the options a campaign offers (from its allowed books, its settings and
 // its shown homemade content) and the check of a finished draft. The client walks the steps; the server decides.
 
@@ -8,7 +8,7 @@ import {
 } from './core.js';
 import { readSettings, allowedBookCodes } from '../../routes/settings.js';
 import { shownHomebrew } from '../../routes/homebrew.js';
-import { classFeaturesAt, expertiseFrom, featTraining, addTraining } from './levelup.js';
+import { classFeaturesAt, classFeatureChoices, checkFeatureChoices, featureLinesWithChoices, expertiseFrom, featTraining, addTraining } from './levelup.js';
 import { languageList, featLanguageGrant, classLanguageGrant, checkLanguageGrants, joinLanguages } from './languages.js';
 import { extraHitPoints, alertBonus, speedBonus, featChoicesAt, masteryCount, speciesSpeed } from './features.js';
 import { toolLists, toolGrants, featGrants, checkFeatPicks, parseFilter, matchesFilter } from './featgrants.js';
@@ -143,11 +143,12 @@ export function buildContext(db, campaignId) {
     // when the DM allows them).
     languages: langList,
     startLanguages: { key: 'start', label: 'Starting languages', fixed: ['Common'], choose: 2, rare: !!settings.rareLanguages, ifKnownChoose: 0 },
-    // Level-1 class features that grant Expertise (Rogue: two of your skill proficiencies).
+    // Level-1 class features (written on the character: "Sorcerer 1: Innate Sorcery"), the ones that grant Expertise
+    // (Rogue: two of your skill proficiencies) and languages.
     classes: entities(db, 'class', codes).map((c) => {
       const fs = featChoicesAt(c, 1).find((x) => x.categories.some((k) => /^FS/.test(k)));
       const f1 = classFeaturesAt(db, codes, c, 1);
-      return { ...classOption(c), expertise: expertiseFrom(f1), languages: classLanguageGrant(f1, c.name, langList),
+      return { ...classOption(c), features: f1.map((f) => ({ name: f.name, text: f.text })), choices: classFeatureChoices(db, codes, c, 1), expertise: expertiseFrom(f1), languages: classLanguageGrant(f1, c.name, langList),
         fightingStyle: fs ? { count: fs.count, categories: fs.categories } : null, mastery: masteryCount(c, 1) || 0 };
     }),
     // Fighting Style feats (Fighter 1) and weapons with a mastery (Weapon Mastery at level 1).
@@ -318,13 +319,20 @@ export function checkDraft(ctx, draft, spellsOf, extra = {}) {
 
   if (d.equipment !== 'A' && d.equipment !== 'B') errors.push('Choose starting gear or gold.');
 
+  // Level-1 class feature choices (Divine Order, Primal Order, an Eldritch Invocation) and what they give: training
+  // and extra cantrips (Thaumaturge, Magician).
+  const fc = checkFeatureChoices(cls ? cls.choices : [], d.featureChoices);
+  errors.push(...fc.errors);
+  const optEffects = fc.picks.flatMap((p) => p.options.map((o) => o.effects || {}));
+  const extraCantrips = optEffects.reduce((n, e) => n + (Number(e.cantrips) || 0), 0);
+
   // Spells.
   const cantrips = (d.spells && d.spells.cantrips) || [];
   const prepared = (d.spells && d.spells.prepared) || [];
   if (cls && cls.caster) {
     const list = spellsOf(cls.name);
     const has = (s, lvl) => list.some((x) => x.name === s.name && x.source === s.source && x.level === lvl);
-    if (cantrips.length > cls.cantrips || cantrips.some((s) => !has(s, 0))) errors.push(`Choose up to ${cls.cantrips} ${cls.name} cantrips.`);
+    if (cantrips.length > cls.cantrips + extraCantrips || cantrips.some((s) => !has(s, 0))) errors.push(`Choose up to ${cls.cantrips + extraCantrips} ${cls.name} cantrips.`);
     if (prepared.length > cls.prepared || prepared.some((s) => !has(s, 1))) errors.push(`Choose up to ${cls.prepared} level 1 ${cls.name} spells.`);
   } else if (cantrips.length || prepared.length) errors.push(`A level 1 ${cls ? cls.name : 'character'} has no class spells.`);
 
@@ -377,7 +385,12 @@ export function checkDraft(ctx, draft, spellsOf, extra = {}) {
       level: 1, proficiencyBonus: pb, hpMax: firstLevelHp(cls.hd, conMod), speed: (sp.versionSpeed && sp.versionSpeed[d.speciesVersion]) || sp.speed,
       hitDice: `1d${cls.hd}`, initiative: mod(scores.dex),
       armor: cls.armor, weapons: cls.weapons, tool: tools.join(', '), traits: sp.traits,
+      // The class's level-1 features, in the lines a level up writes for later levels, with the choices made
+      // ("Cleric 1: Divine Order (Protector)").
+      features: featureLinesWithChoices(cls.name, 1, cls.features || [], fc.picks),
     },
+    // The feature choices, for later levels and the character screen.
+    ...(fc.picks.length ? { featureChoices: fc.picks.map((p) => ({ className: cls.name, level: 1, feature: p.key, picks: p.names })) } : {}),
     draft: d,
   };
   // Tough and Dwarven Toughness add hit points from level 1; Alert adds the proficiency bonus to initiative.
@@ -385,7 +398,7 @@ export function checkDraft(ctx, draft, spellsOf, extra = {}) {
   character.derived.initiative += alertBonus(character);
   // Origin feats' speed (Transmuted Anatomy) and armor / weapon training (Tavern Brawler: improvised weapons).
   character.derived.speed += speedBonus(character);
-  for (const t of [bg.featTraining, speciesFeatOpt && speciesFeatOpt.training].filter(Boolean)) {
+  for (const t of [bg.featTraining, speciesFeatOpt && speciesFeatOpt.training, ...optEffects].filter(Boolean)) {
     character.derived.armor = addTraining(character.derived.armor, t.armor);
     character.derived.weapons = addTraining(character.derived.weapons, t.weapons);
   }

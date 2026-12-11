@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-12-06 17:20
+// Written by Irmak Hakman — 2026-12-11 11:51
 // A fake 5etools source for tests: tiny hand-made data in 5etools' shape (made up here, not copied from 5etools).
 
 export function fakeFivee(overrides = {}) {
@@ -29,7 +29,7 @@ export function fakeFivee(overrides = {}) {
     'skills.json': { skill: [{ name: 'Arcana', source: 'XPHB', ability: 'int' }] },
     'class/index.json': { wizard: 'class-wizard.json', fighter: 'class-fighter.json', rogue: 'class-rogue.json', cleric: 'class-cleric.json' },
     'class/class-wizard.json': {
-      class: [{ name: 'Wizard', source: 'XPHB', hd: { number: 1, faces: 6 }, proficiency: ['int', 'wis'], primaryAbility: [{ int: true }], spellcastingAbility: 'int', casterProgression: 'full', cantripProgression: [3, 3, 3, 4, 4], preparedSpellsProgression: [4, 5, 6, 7, 9], multiclassing: { requirements: { int: 13 } }, subclassTitle: 'Wizard Subclass', classFeatures: ['Spellcasting|Wizard|XPHB|1', 'Scholar|Wizard|XPHB|2', { classFeature: 'Wizard Subclass|Wizard|XPHB|3', gainSubclassFeature: true }, 'Ability Score Improvement|Wizard|XPHB|4'], startingProficiencies: { skills: [{ choose: { from: ['arcana', 'history', 'insight', 'investigation', 'medicine', 'nature', 'religion'], count: 2 } }], weapons: ['simple'] }, startingEquipment: { entries: ['(A) gear; or (B) gold'] } }, { name: 'Wizard', source: 'PHB' }],
+      class: [{ name: 'Wizard', source: 'XPHB', hd: { number: 1, faces: 6 }, proficiency: ['int', 'wis'], primaryAbility: [{ int: true }], spellcastingAbility: 'int', casterProgression: 'full', cantripProgression: [3, 3, 3, 4, 4], preparedSpellsProgression: [4, 5, 6, 7, 9], multiclassing: { requirements: { int: 13 } }, subclassTitle: 'Wizard Subclass', classFeatures: ['Spellcasting|Wizard|XPHB|1', 'Scholar|Wizard|XPHB|2', { classFeature: 'Wizard Subclass|Wizard|XPHB|3', gainSubclassFeature: true }, 'Ability Score Improvement|Wizard|XPHB|4', 'Ability Score Improvement|Wizard|XPHB|8'], startingProficiencies: { skills: [{ choose: { from: ['arcana', 'history', 'insight', 'investigation', 'medicine', 'nature', 'religion'], count: 2 } }], weapons: ['simple'] }, startingEquipment: { entries: ['(A) gear; or (B) gold'] } }, { name: 'Wizard', source: 'PHB' }],
       subclass: [
         { name: 'Evoker', shortName: 'Evoker', source: 'XPHB', className: 'Wizard', classSource: 'XPHB' },
         { name: 'Old School', shortName: 'Old', source: 'PHB', className: 'Wizard', classSource: 'XPHB' },

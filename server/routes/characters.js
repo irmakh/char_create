@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-12-08 17:53
+// Written by Irmak Hakman — 2026-12-11 11:51
 // Characters: the campaign's char-sheet characters joined with cc's own copies. A DM sees every character and can
 // add empty slots; a player sees only the character they signed in to.
 
@@ -8,7 +8,7 @@ import { csAuth } from '../lib/charsheet.js';
 import { requireSignIn, requireDm } from '../lib/sessions.js';
 import { buildContext, classSpells, checkDraft, allSpells } from '../lib/rules/build.js';
 import { fromSheet, refreshFromSheet, sheetDiff, makeSame, fillFromSheet } from '../lib/rules/sheet.js';
-import { levelUpOptions, applyLevelUp, describeChanges } from '../lib/rules/levelup.js';
+import { levelUpOptions, applyLevelUp, describeChanges, missingFeatures, missingChoices, addMissingFeatures } from '../lib/rules/levelup.js';
 import { proposeAdoption, applyAdoption, speciesData } from '../lib/rules/adopt.js';
 import { createVersionStore, BackupError } from '../lib/versions.js';
 import { linkSheetSpell } from '../lib/charsheet-spells.js';
@@ -305,6 +305,9 @@ export function characterRoutes({ charsheet, db, live, charsheetPublicUrl = '' }
       sheet: got ? got.data || {} : null, sheetError: got ? null : 'char-sheet could not be reached: the sheet is not shown.',
       // Pictures are shown straight from char-sheet (cc keeps no copies).
       undo: row ? undoFor(req.session.user.campaignId, req.params.id) : null,
+      // Class features the character has by its levels that cc's copy lacks (built before 0.7.1): Add missing features.
+      missingFeatures: row ? missingFeatures(db, req.session.user.campaignId, JSON.parse(now.data_json)) : [],
+      missingChoices: row ? missingChoices(db, req.session.user.campaignId, JSON.parse(now.data_json)) : [],
       pictures: Array.isArray(media) ? media.map((m) => ({ name: m.name || 'picture', isPortrait: !!m.isPortrait, url: pictureUrl(m.dataUrl) })) : null,
       sync: syncNote(sync),
     });
@@ -457,6 +460,31 @@ export function characterRoutes({ charsheet, db, live, charsheetPublicUrl = '' }
       .run(before.name, u.before_json, u.before_synced_hash, new Date().toISOString(), row.id);
     db.prepare('DELETE FROM level_undo WHERE id = ?').run(u.id);
     res.json({ character: before, status: statusOf(rowFor(user.campaignId, req.params.id)), undone: u.level, undo: undoFor(user.campaignId, req.params.id) });
+  }));
+
+  // Add the class and subclass features the character has by its levels but cc's copy does not list, and the
+  // feature choices not made yet (level-1 features of characters built before 0.7.1). body: { choices, cantrips }
+  // (lib/rules/levelup.js addMissingFeatures). preview: the changes, nothing saved. Only cc's copy changes; the next
+  // Send to char-sheet writes them on the sheet.
+  r.post('/:id/features', requireSignIn, locked(async (req, res) => {
+    if (!guard(req, res)) return;
+    const user = req.session.user;
+    const row = rowFor(user.campaignId, req.params.id);
+    if (!row) return res.status(404).json({ error: 'Build the character here first', code: 'NOT_BUILT' });
+    const ch = JSON.parse(row.data_json);
+    if (ch.importedFromSheet || ch.adopted) return res.status(409).json({ error: 'This character came from char-sheet: its earlier features are in the sheet’s own text.', code: 'FROM_SHEET' });
+    if (!missingFeatures(db, user.campaignId, ch).length && !missingChoices(db, user.campaignId, ch).length) {
+      return res.status(409).json({ error: 'No features are missing.', code: 'NOTHING_MISSING' });
+    }
+    const out = addMissingFeatures(db, user.campaignId, ch, req.body || {});
+    if (out.errors.length) return res.status(400).json({ error: out.errors[0], errors: out.errors, code: 'BAD_CHOICE' });
+    if (req.body && req.body.preview) return res.json({ preview: true, changes: out.changes });
+    // Same pattern as a level up: a copy in sync keeps a "last matched" copy, so the Send adds only this.
+    if (!row.synced_json && row.synced_hash === hashData(row.data_json)) {
+      db.prepare('UPDATE characters SET synced_json = ? WHERE id = ?').run(row.data_json, row.id);
+    }
+    const saved = saveRow(user, req.params.id, out.character);
+    res.json({ character: out.character, changes: out.changes, status: statusOf(saved) });
   }));
 
   // Send cc's copy to char-sheet: cc's keys over the sheet char-sheet has.

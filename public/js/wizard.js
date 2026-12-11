@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-12-08 17:53
+// Written by Irmak Hakman — 2026-12-11 11:51
 // Creation wizard (level 1, 2024 rules). Each step offers only what the earlier choices, the campaign settings and
 // the allowed books permit; the server checks the finished draft again on save.
 
@@ -10,7 +10,7 @@
   const ARRAY = [15, 14, 13, 12, 10, 8];
   const COST = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
   const ALIGN = ['Lawful Good', 'Neutral Good', 'Chaotic Good', 'Lawful Neutral', 'Neutral', 'Chaotic Neutral', 'Lawful Evil', 'Neutral Evil', 'Chaotic Evil'];
-  const STEPS = ['Class', 'Background', 'Species', 'Ability scores', 'Origin feat', 'Skills', 'Equipment', 'Spells', 'Details', 'Review'];
+  const STEPS = ['Class', 'Class features', 'Background', 'Species', 'Ability scores', 'Origin feat', 'Skills', 'Equipment', 'Spells', 'Details', 'Review'];
   const id = new URLSearchParams(location.search).get('id');
   // Start over from level 1: a new character replaces the one in this slot (a full backup is taken first).
   const restart = new URLSearchParams(location.search).get('restart') === '1';
@@ -30,7 +30,10 @@
   const speciesFeat = () => (sp() && sp().originFeat ? o.originFeats.find((f) => same(f, d.speciesFeat)) : null);
   const asks = (g) => window.CCFeatPicks.asks(g);
   const featStepNeeded = () => !!((bg() && ((bg().tools && bg().tools.choose) || asks(bg().featGrants))) || (speciesFeat() && asks(speciesFeat().grants)));
-  const skip = (i) => (i === 7 && !(cls() && cls().caster)) || (i === 4 && !featStepNeeded());
+  const skip = (i) => (STEPS[i] === 'Spells' && !(cls() && cls().caster)) || (STEPS[i] === 'Origin feat' && !featStepNeeded());
+  // Level-1 feature choices (Divine Order, Primal Order, an Eldritch Invocation) and the extra cantrips they give.
+  const pickedOptions = () => ((cls() && cls().choices) || []).flatMap((c) => ((d.featureChoices || {})[c.key] || []).map((n) => c.options.find((x) => x.name === n)).filter(Boolean));
+  const extraCantrips = () => pickedOptions().reduce((n, x) => n + ((x.effects && x.effects.cantrips) || 0), 0);
   // Skills and tools the origin feats give (Skilled), and every tool the character has so far.
   const featSkillPicks = () => Object.values(d.featPicks || {}).flatMap((p) => (p && p.skills) || []);
   const allOwnedSkills = () => [...new Set([...(bg() ? bg().skills : []), ...(d.skills || []), ...(d.speciesSkills || []), ...featSkillPicks()])];
@@ -63,14 +66,48 @@
   function stepClass() {
     if (!o.classes.length) return [el('p', null, 'No classes yet: the DM has to import a book (Books page) and allow it.')];
     return [el('div', { class: 'cc-pick' }, o.classes.map((c) => opt(same(c, d.class), () => {
-      if (!same(c, d.class)) { d.class = { name: c.name, source: c.source }; d.skills = []; d.expertise = []; d.spells = { cantrips: [], prepared: [] }; d.fightingStyle = null; d.weaponMastery = []; suggestScores(); }
+      if (!same(c, d.class)) { d.class = { name: c.name, source: c.source }; d.skills = []; d.expertise = []; d.spells = { cantrips: [], prepared: [] }; d.fightingStyle = null; d.weaponMastery = []; d.featureChoices = {}; suggestScores(); }
       render();
     }, el('strong', null, c.name), el('small', null, `d${c.hd} · ${c.primary}`),
     el('small', { style: `color:var(${c.caster ? '--arc' : '--ash'})` }, c.caster ? 'Spellcaster' : 'No spells at level 1'),
-    c.source !== 'XPHB' ? el('small', null, c.source) : null))), ...classChoices()].filter(Boolean);
+    c.source !== 'XPHB' ? el('small', null, c.source) : null)))].filter(Boolean);
   }
 
-  // What the chosen class asks for at level 1: a Fighting Style feat (Fighter) and Weapon Mastery weapons.
+  // The class's level-1 features with their text, and what they ask for: an option of a feature (Divine Order,
+  // Primal Order), optional features (an Eldritch Invocation), a Fighting Style feat (Fighter) and Weapon Mastery.
+  function stepFeatures() {
+    const c = cls();
+    if (!c) return [el('p', null, 'Choose a class first.')];
+    const out = [];
+    const asked = new Set((c.choices || []).map((x) => x.key));
+    if ((c.features || []).length) {
+      out.push(el('div', { class: 'cc-bar', style: 'display:grid;gap:var(--s2)' }, el('strong', null, `${c.name} level 1 features`),
+        ...(c.features || []).map((f) => el('details', { class: 'cc-how' }, el('summary', null, f.name, asked.has(f.name) ? el('span', { class: 'cc-chip gold', style: 'margin-left:6px' }, 'choose below') : null),
+          el('p', { class: 'cc-small', style: 'margin:0;white-space:pre-line' }, f.text || '')))));
+    }
+    d.featureChoices = d.featureChoices && typeof d.featureChoices === 'object' ? d.featureChoices : {};
+    for (const ch of c.choices || []) {
+      const picked = d.featureChoices[ch.key] = (d.featureChoices[ch.key] || []).filter((n) => ch.options.some((x) => x.name === n));
+      out.push(el('div', { class: 'cc-field' }, el('strong', null, `${ch.label}: choose ${ch.count === 1 ? 'one' : ch.count} (${picked.length} of ${ch.count})`),
+        el('div', { class: 'wz-chips' }, ch.options.map((x) => el('button', {
+          type: 'button', 'aria-pressed': String(picked.includes(x.name)),
+          onclick: () => {
+            const i = picked.indexOf(x.name);
+            if (i >= 0) picked.splice(i, 1); else if (ch.count === 1) picked.splice(0, picked.length, x.name); else if (picked.length < ch.count) picked.push(x.name);
+            // Fewer extra cantrips now: drop the cantrips over the new limit.
+            const max = (c.cantrips || 0) + extraCantrips();
+            if (d.spells.cantrips.length > max) d.spells.cantrips.splice(max);
+            render();
+          },
+        }, x.name))),
+        ...ch.options.filter((x) => picked.includes(x.name)).map((x) => el('p', { class: 'cc-muted cc-small', style: 'margin:0;white-space:pre-line' }, `${x.name}: ${x.text}`))));
+    }
+    out.push(...classChoices());
+    if (!(c.choices || []).length && !c.fightingStyle && !c.mastery) out.push(el('p', { class: 'cc-muted', style: 'margin:0' }, `A level 1 ${c.name}’s features ask for no choices.`));
+    return out;
+  }
+
+  // Fighting Style feat (Fighter) and Weapon Mastery weapons.
   function classChoices() {
     const c = cls();
     if (!c) return [];
@@ -296,12 +333,12 @@
       return [el('p', { class: 'cc-muted' }, 'Loading spells…')];
     }
     // One picker per class and spell choice (a new class starts a new choice); it keeps its own DOM across redraws.
-    if (!picker || picker.cls !== c.name || picker.ref !== d.spells) {
+    if (!picker || picker.cls !== c.name || picker.ref !== d.spells || picker.extra !== extraCantrips()) {
       const groups = [
-        c.cantrips ? { key: 'cantrips', label: 'Cantrips', max: c.cantrips, test: (s) => s.level === 0 } : null,
+        c.cantrips ? { key: 'cantrips', label: extraCantrips() ? `Cantrips (${c.cantrips} + ${extraCantrips()} from ${pickedOptions().filter((x) => x.effects && x.effects.cantrips).map((x) => x.name).join(', ')})` : 'Cantrips', max: c.cantrips + extraCantrips(), test: (s) => s.level === 0 } : null,
         c.prepared ? { key: 'prepared', label: 'Level 1 spells', max: c.prepared, test: (s) => s.level === 1 } : null,
       ].filter(Boolean);
-      picker = { cls: c.name, ref: d.spells, ui: window.CCSpellPicker({ spells: list.filter((s) => groups.some((g) => g.test(s))), groups, chosen: d.spells, onChange: render }) };
+      picker = { cls: c.name, ref: d.spells, extra: extraCantrips(), ui: window.CCSpellPicker({ spells: list.filter((s) => groups.some((g) => g.test(s))), groups, chosen: d.spells, onChange: render }) };
     }
     return [picker.ui.el];
   }
@@ -322,7 +359,9 @@
     const hp = c ? Math.max(1, c.hd + mod(sc.con || 10)) : '–';
     const best = c ? c.priority[0] : 'int';
     const items = [
-      ['Name', d.name || '–'], ['Class', c ? `${c.name} 1` : '–'], ['Background', b ? `${b.name}${b.feat ? ' · ' + b.feat.name : ''}` : '–'],
+      ['Name', d.name || '–'], ['Class', c ? `${c.name} 1` : '–'],
+      ['Class features', c ? (c.features || []).map((f) => { const ch = (c.choices || []).find((x) => x.key === f.name); const p = ch && (d.featureChoices || {})[ch.key]; return p && p.length ? `${f.name} (${p.join(', ')})` : f.name; }).join(', ') || '–' : '–'],
+['Background', b ? `${b.name}${b.feat ? ' · ' + b.feat.name : ''}` : '–'],
       ['Species', s ? s.name + (d.speciesVersion ? ` (${d.speciesVersion})` : '') : '–'], ['Hit points', String(hp)],
       [ABN[best], sc[best] ? `${sc[best]} (${sg(mod(sc[best]))})` : '–'],
       ['Skills', allOwnedSkills().join(', ') || '–'],
@@ -338,9 +377,10 @@
         el('span', { class: 'cc-muted cc-small' }, 'char-sheet does not change. Open the character’s View screen and press Send to char-sheet when you want it there.'))];
   }
 
-  const RENDER = [stepClass, stepBackground, stepSpecies, stepAbilities, stepFeats, stepSkills, stepEquipment, stepSpells, stepDetails, stepReview];
+  const RENDER = [stepClass, stepFeatures, stepBackground, stepSpecies, stepAbilities, stepFeats, stepSkills, stepEquipment, stepSpells, stepDetails, stepReview];
   const HINTS = [
     'Your class decides hit points, skills, spells and most of what comes next.',
+    'What your class gives at level 1, and the choices its features ask for.',
     'Your background gives ability score increases, an origin feat and two skills.',
     'Your species gives traits like speed, senses and resistances. Some ask for one more choice.',
     'Set your six ability scores, then add your background increases.',
@@ -354,7 +394,10 @@
 
   function notes() {
     const c = cls();
-    return [d.class && d.class.name, d.background && d.background.name, d.species && d.species.name,
+    const fChoices = (c && c.choices) || [];
+    const fNote = !c ? '' : pickedOptions().length ? pickedOptions().map((x) => x.name).join(', ')
+      : fChoices.length || c.fightingStyle || c.mastery ? 'Choices to make' : 'No choices';
+    return [d.class && d.class.name, fNote, d.background && d.background.name, d.species && d.species.name,
       ({ standardArray: 'Standard array', pointBuy: 'Point buy', rolled: 'Rolled' })[d.abilities.method] || '',
       featStepNeeded() ? 'Choices to make' : 'No choices',
       c && c.skillChoice ? `${(d.skills || []).length} of ${c.skillChoice.count} chosen` : '',
@@ -412,7 +455,9 @@
       intro: 'Nothing has been saved yet. Check the character, then confirm.',
       sections: [
         { heading: 'New level 1 character', rows: [
-          { label: 'Class', after: c ? c.name : '–' }, { label: 'Background', after: b ? b.name : '–' },
+          { label: 'Class', after: c ? c.name : '–' },
+          pickedOptions().length ? { label: 'Feature choices', after: pickedOptions().map((x) => x.name).join(', ') } : null,
+          { label: 'Background', after: b ? b.name : '–' },
           { label: 'Species', after: s ? s.name + (d.speciesVersion ? ` (${d.speciesVersion})` : '') : '–' },
           { label: 'Max HP', after: c ? String(Math.max(1, c.hd + mod(sc.con || 10))) : '–' },
           ...AB.map((a) => ({ label: ABN[a], after: sc[a] ? String(sc[a]) : '–' })),

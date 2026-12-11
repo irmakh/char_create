@@ -1,8 +1,8 @@
-// Written by Irmak Hakman — 2026-11-21 17:30
+// Written by Irmak Hakman — 2026-12-11 11:51
 // Level up (2024 rules): what the next level offers for a character in a campaign, and applying the chosen options.
 
 import crypto from 'node:crypto';
-import { extraHitPoints, alertBonus, speedBonus, featChoicesAt, hasFightingStyle, masteryCount, featQualifies, spellSlotLevel } from './features.js';
+import { extraHitPoints, alertBonus, speedBonus, featChoicesAt, hasFightingStyle, masteryCount, featQualifies, spellSlotLevel, featureOptionEffects } from './features.js';
 import { ABILITIES, ABILITY_NAMES, mod, proficiencyBonus, averageHitDie, levelUpHp, entriesText, skillName, plain } from './core.js';
 import { readSettings, allowedBookCodes } from '../../routes/settings.js';
 import { shownHomebrew } from '../../routes/homebrew.js';
@@ -51,10 +51,106 @@ export function requirementOf(classData) {
   return { anyOf: prim.map((o) => Object.fromEntries(Object.keys(o).filter((k) => o[k]).map((k) => [k, 13]))) };
 }
 
-export function classFeaturesAt(db, codes, cls, level) {
+// A class's feature reference ("Divine Order|Cleric|XPHB|1" or { classFeature: … }) → { name, level }.
+const featureRef = (r) => { const p = String(typeof r === 'object' && r ? r.classFeature : r).split('|'); return { name: p[0], level: Number(p[3]) }; };
+
+// The choices inside a feature's text: 5etools "options" blocks of class features (Divine Order: Protector or
+// Thaumaturge). → [{ count, names }]
+function optionBlocks(entries) {
+  const out = [];
+  const walk = (e) => {
+    if (Array.isArray(e)) { e.forEach(walk); return; }
+    if (!e || typeof e !== 'object') return;
+    if (e.type === 'options' && Array.isArray(e.entries)) {
+      const names = e.entries.filter((x) => x && x.type === 'refClassFeature').map((x) => featureRef(x.classFeature).name);
+      if (names.length) out.push({ count: Number(e.count) || 1, names });
+    }
+    walk(e.entries); walk(e.items);
+  };
+  walk(entries);
+  return out;
+}
+
+// The features a class gains at a class level: only the class's own list (classFeatures). The option features the
+// data keeps beside them (Cleric 1: Protector, Thaumaturge) are choices, not features of their own; a bare list of
+// options ("Eldritch Invocation Options") is no feature either. Without a list, every feature of that level.
+function topClassFeatures(db, codes, cls, level) {
+  const top = Array.isArray(cls.classFeatures)
+    ? new Set(cls.classFeatures.map(featureRef).filter((r) => r.level === level).map((r) => r.name.toLowerCase())) : null;
   return rows(db, 'classFeature', codes, `AND json_extract(data_json, '$.className') = ? AND json_extract(data_json, '$.level') = ?`, [cls.name, level])
     .filter((f) => !f.classSource || f.classSource === cls.source)
-    .map((f) => ({ name: f.name, text: entriesText(f.entries).join(' ').slice(0, 600) }));
+    .filter((f) => (top ? top.has(f.name.toLowerCase()) : true) && !/\boptions$/i.test(f.name));
+}
+export function classFeaturesAt(db, codes, cls, level) {
+  return topClassFeatures(db, codes, cls, level).map((f) => ({ name: f.name, text: entriesText(f.entries).join(' ').slice(0, 600) }));
+}
+
+// Does an optional feature (Eldritch Invocation) qualify at this class level? Only when it has no prerequisite or
+// one of its prerequisites asks for nothing but a level (of this class) the character has.
+function optionalQualifies(of, cls, classLevel) {
+  const alts = of.prerequisite || [];
+  if (!alts.length) return true;
+  return alts.some((p) => Object.keys(p).every((k) => k === 'level') && (() => {
+    const lv = typeof p.level === 'object' ? Number(p.level.level) : Number(p.level);
+    const forClass = typeof p.level === 'object' && p.level.class ? p.level.class.name : null;
+    return lv <= classLevel && (!forClass || forClass === cls.name);
+  })());
+}
+
+// The choices a class's features ask for at a class level: an option of a feature (Divine Order, Primal Order) and
+// optional features the class gains (optionalfeatureProgression: Eldritch Invocations). Each option carries its
+// text and the effects cc applies (featureOptionEffects). → [{ key, label, count, options: [{ name, source, text, effects }] }]
+export function classFeatureChoices(db, codes, cls, level) {
+  const out = [];
+  const subs = rows(db, 'classFeature', codes, `AND json_extract(data_json, '$.className') = ? AND json_extract(data_json, '$.level') = ?`, [cls.name, level])
+    .filter((f) => !f.classSource || f.classSource === cls.source);
+  for (const f of topClassFeatures(db, codes, cls, level)) {
+    for (const b of optionBlocks(f.entries)) {
+      const options = b.names.map((n) => subs.find((x) => x.name === n)).filter(Boolean).map((x) => {
+        const text = entriesText(x.entries).join(' ');
+        return { name: x.name, source: x.source, text: text.slice(0, 1200), effects: featureOptionEffects(text) };
+      });
+      if (options.length) out.push({ key: f.name, label: f.name, count: Math.min(b.count, options.length), options });
+    }
+  }
+  for (const p of cls.optionalfeatureProgression || []) {
+    const at = (l) => (l < 1 ? 0 : Array.isArray(p.progression) ? Number(p.progression[l - 1]) || 0 : Number(Object.entries(p.progression || {}).filter(([k]) => Number(k) <= l).sort((x, y) => Number(x[0]) - Number(y[0])).pop()?.[1]) || 0);
+    const count = at(level) - at(level - 1);
+    if (count <= 0) continue;
+    const types = new Set(p.featureType || []);
+    const options = rows(db, 'optionalFeature', codes)
+      .filter((x) => (x.featureType || []).some((t) => types.has(t)) && optionalQualifies(x, cls, level))
+      .map((x) => { const text = entriesText(x.entries).join(' '); return { name: x.name, source: x.source, text: text.slice(0, 1200), effects: featureOptionEffects(text) }; });
+    if (options.length) out.push({ key: p.name, label: p.name, count: Math.min(count, options.length), options, optional: true });
+  }
+  return out;
+}
+
+// Checks feature choices (draft.featureChoices: { key: [names] }) against what the class asks. → { errors, picks:
+// [{ key, names, options }] } with the chosen option objects.
+export function checkFeatureChoices(choices, picked) {
+  const errors = [];
+  const picks = [];
+  const given = picked && typeof picked === 'object' ? picked : {};
+  for (const c of choices || []) {
+    const names = Array.isArray(given[c.key]) ? given[c.key].map(String) : [];
+    const options = names.map((n) => c.options.find((o) => o.name === n));
+    if (names.length !== c.count || new Set(names).size !== names.length || options.some((o) => !o)) {
+      errors.push(`${c.label}: choose ${c.count === 1 ? 'one option' : `${c.count} options`}.`);
+    } else picks.push({ key: c.key, names, options });
+  }
+  return { errors, picks };
+}
+
+// The feature line with its choice: "Cleric 1: Divine Order (Protector)".
+export function featureLinesWithChoices(className, level, features, picks) {
+  const lines = features.map((f) => {
+    const p = picks.find((x) => x.key === f.name);
+    return featureLine(className, level, p ? `${f.name} (${p.names.join(', ')})` : f.name);
+  });
+  // A choice whose name is no feature of this level (an optional feature list named otherwise) gets its own line.
+  for (const p of picks) if (!features.some((f) => f.name === p.key)) lines.push(featureLine(className, level, `${p.key} (${p.names.join(', ')})`));
+  return lines;
 }
 
 function subclassFeaturesAt(db, codes, cls, sub, level) {
@@ -62,6 +158,119 @@ function subclassFeaturesAt(db, codes, cls, sub, level) {
   return rows(db, 'subclassFeature', codes, `AND json_extract(data_json, '$.className') = ? AND json_extract(data_json, '$.level') = ?`, [cls.name, level])
     .filter((f) => f.subclassShortName === sub.shortName && f.subclassSource === sub.source)
     .map((f) => ({ name: f.name, text: entriesText(f.entries).join(' ').slice(0, 600) }));
+}
+
+// The feature line cc writes for a class or subclass feature: "Sorcerer 1: Innate Sorcery".
+export const featureLine = (className, level, name) => `${className} ${level}: ${name}`;
+
+// Class and subclass features a character has by its class levels that cc's copy does not list (characters built
+// before 0.7.1 lack their level-1 class features). Only characters built in cc: a character from char-sheet keeps
+// its earlier features in the sheet's own text. → lines in class and level order ([] when nothing is missing).
+export function missingFeatures(db, campaignId, ch) {
+  if (!ch || ch.importedFromSheet || ch.adopted || !Array.isArray(ch.classes)) return [];
+  const codes = allowedBookCodes(db, readSettings(db, campaignId));
+  const have = ((ch.derived && ch.derived.features) || []).map((l) => String(l).trim().toLowerCase());
+  // "Cleric 1: Divine Order" is there when the line, or the line with its choice ("… (Protector)"), is.
+  const has = (line) => { const l = line.toLowerCase(); return have.some((h) => h === l || h.startsWith(`${l} (`)); };
+  const classes = rows(db, 'class', codes);
+  const out = [];
+  for (const c of ch.classes) {
+    if (!c || !c.name) continue;
+    const data = classes.find((x) => x.name === c.name && (!c.source || x.source === c.source)) || c;
+    for (let lvl = 1; lvl <= (Number(c.level) || 0); lvl++) {
+      const fs = [...classFeaturesAt(db, codes, data, lvl), ...subclassFeaturesAt(db, codes, data, c.subclass, lvl)];
+      for (const f of fs) {
+        const line = featureLine(c.name, lvl, f.name);
+        if (!has(line) && !out.includes(line)) out.push(line);
+      }
+    }
+  }
+  return out;
+}
+
+// Feature choices a character built in cc has not made (characters built before 0.7.1: Divine Order, Primal Order,
+// Eldritch Invocations). A choice is made when ch.featureChoices holds it or its feature line names it
+// ("Cleric 1: Divine Order (Protector)"). Options already taken for the same feature are left out. For options that
+// give extra cantrips, the class's cantrips the character does not know yet (cantripList).
+// → [{ id: 'Cleric|1|Divine Order', className, level, key, label, count, options, cantripList }]
+export function missingChoices(db, campaignId, ch) {
+  if (!ch || ch.importedFromSheet || ch.adopted || !Array.isArray(ch.classes)) return [];
+  const codes = allowedBookCodes(db, readSettings(db, campaignId));
+  const lines = ((ch.derived && ch.derived.features) || []).map((l) => String(l).toLowerCase());
+  const made = ch.featureChoices || [];
+  const classes = rows(db, 'class', codes);
+  const known = new Set([...(ch.spells?.cantrips || []), ...(ch.spells?.prepared || []), ...(ch.spells?.known || []), ...(ch.spells?.granted || [])].map((s) => String(s.name).toLowerCase()));
+  let spells = null;
+  const out = [];
+  for (const c of ch.classes) {
+    const data = c && classes.find((x) => x.name === c.name && (!c.source || x.source === c.source));
+    if (!data) continue;
+    for (let lvl = 1; lvl <= (Number(c.level) || 0); lvl++) {
+      for (const choice of classFeatureChoices(db, codes, data, lvl)) {
+        const done = made.some((m) => m.className === c.name && Number(m.level) === lvl && m.feature === choice.key)
+          || lines.some((l) => l.startsWith(`${featureLine(c.name, lvl, choice.key)} (`.toLowerCase()));
+        if (done) continue;
+        const taken = new Set(made.filter((m) => m.className === c.name && m.feature === choice.key).flatMap((m) => m.picks || []));
+        const options = choice.options.filter((o) => !taken.has(o.name));
+        if (!options.length) continue;
+        let cantripList = null;
+        if (options.some((o) => o.effects && o.effects.cantrips)) {
+          spells = spells || rows(db, 'spell', codes);
+          cantripList = spells.filter((s) => (s.level ?? 9) === 0 && (s._classes || []).some((k) => k.name === c.name) && !known.has(s.name.toLowerCase()))
+            .map((s) => ({ name: s.name, source: s.source }));
+        }
+        out.push({ ...choice, id: `${c.name}|${lvl}|${choice.key}`, className: c.name, level: lvl, count: Math.min(choice.count, options.length), options, cantripList });
+      }
+    }
+  }
+  return out;
+}
+
+// Adds what missingFeatures and missingChoices found to a copy of the character. body: { choices: { id: [names] },
+// cantrips: { id: [{ name, source }] } } (every choice must be made). → { errors, character, changes }
+export function addMissingFeatures(db, campaignId, ch, body = {}) {
+  const lines = missingFeatures(db, campaignId, ch);
+  const choices = missingChoices(db, campaignId, ch);
+  const errors = [];
+  const next = JSON.parse(JSON.stringify(ch));
+  const feats = [...(next.derived.features || [])];
+  const changes = [];
+  const added = [];
+  for (const choice of choices) {
+    const fc = checkFeatureChoices([choice], { [choice.key]: (body.choices || {})[choice.id] });
+    if (fc.errors.length) { errors.push(`${choice.className} ${choice.level}: ${fc.errors[0]}`); continue; }
+    const pick = fc.picks[0];
+    // Several levels of the same feature at once (Eldritch Invocations at 1, 2 and 5): no option twice.
+    const before = new Set((next.featureChoices || []).filter((m) => m.className === choice.className && m.feature === choice.key).flatMap((m) => m.picks || []));
+    const twice = pick.names.find((n) => before.has(n));
+    if (twice) { errors.push(`${choice.className} ${choice.level}: ${twice} is chosen already.`); continue; }
+    const line = featureLine(choice.className, choice.level, `${choice.key} (${pick.names.join(', ')})`);
+    // The bare line ("Cleric 1: Divine Order") becomes the one with the choice; a missing one is added.
+    const bare = featureLine(choice.className, choice.level, choice.key).toLowerCase();
+    const i = feats.findIndex((l) => String(l).toLowerCase() === bare);
+    const j = lines.findIndex((l) => l.toLowerCase() === bare);
+    if (i >= 0) { changes.push({ label: 'Feature', before: feats[i], after: line }); feats[i] = line; }
+    else { if (j >= 0) lines.splice(j, 1); added.push(line); }
+    next.featureChoices = [...(next.featureChoices || []), { className: choice.className, level: choice.level, feature: choice.key, picks: pick.names }];
+    for (const o of pick.options) {
+      const e = o.effects || {};
+      const armor = addTraining(next.derived.armor, e.armor || []);
+      const weapons = addTraining(next.derived.weapons, e.weapons || []);
+      if (armor.length !== (next.derived.armor || []).length) changes.push({ label: 'Armor training', before: (next.derived.armor || []).join(', '), after: armor.join(', ') });
+      if (weapons.length !== (next.derived.weapons || []).length) changes.push({ label: 'Weapon proficiency', before: (next.derived.weapons || []).join(', '), after: weapons.join(', ') });
+      next.derived.armor = armor;
+      next.derived.weapons = weapons;
+      if (e.cantrips) {
+        const want = (body.cantrips || {})[choice.id];
+        const got = (Array.isArray(want) ? want : []).map((s) => (choice.cantripList || []).find((x) => x.name === (s && s.name) && x.source === (s && s.source))).filter(Boolean);
+        if (got.length !== e.cantrips || new Set(got.map((s) => s.name)).size !== got.length) { errors.push(`${o.name}: choose ${e.cantrips} ${choice.className} cantrip${e.cantrips > 1 ? 's' : ''}.`); continue; }
+        next.spells = { ...next.spells, cantrips: [...(next.spells.cantrips || []), ...got] };
+        changes.push({ label: 'New cantrip', before: '', after: got.map((s) => s.name).join(', ') });
+      }
+    }
+  }
+  next.derived.features = [...lines, ...added, ...feats];
+  return { errors, character: next, changes: [...[...lines, ...added].map((l) => ({ label: 'New feature', before: '', after: l })), ...changes] };
 }
 
 // Does the class gain its subclass at this level? (classFeatures entries flagged gainSubclassFeature)
@@ -774,7 +983,7 @@ export function applyLevelUp(db, campaignId, ch, choice, rng = (n) => crypto.ran
     // A bonus on top of the Dexterity modifier (Alert, taken from the sheet) stays.
     initiative: mod(scores.dex) + ((Number.isFinite(Number(ch.derived.initiative)) ? Number(ch.derived.initiative) : mod(ch.abilities.scores.dex)) - mod(ch.abilities.scores.dex)),
     tool: [...splitTools(next.derived.tool), ...featTools].join(', '),
-    features: [...(next.derived.features || []), ...[...o.features, ...subclassFeatsNow].map((f) => `${o.name} ${own.level}: ${f.name}`)],
+    features: [...(next.derived.features || []), ...[...o.features, ...subclassFeatsNow].map((f) => featureLine(o.name, own.level, f.name))],
   };
   // Extra hit points (Tough, Dwarven Toughness, Draconic Sorcery), Alert's initiative and Monk/Barbarian speed: what
   // this level adds to them (a feat or subclass taken now counts for every level, as the rules say).

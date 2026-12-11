@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-21 17:18
+// Written by Irmak Hakman — 2026-12-11 11:51
 // 2024 class, species and feat effects cc works out itself (no I/O): extra hit points per level (Tough, Dwarven
 // Toughness, Draconic Sorcery), Alert's initiative, Monk, Barbarian and feat speed (Speedy, Boon of Speed), Boon of Fortitude, feat prerequisites, Fighting Style
 // feat choices and Weapon Mastery counts. The class data's own tables are used where it has them (featProgression,
@@ -59,6 +59,26 @@ export function speciesSpeed(speciesData, versionText) {
   const base = walkOf(speciesData && speciesData.speed) ?? 30;
   const v = lineageOf(speciesData, versionText);
   return { base, speed: (v && walkOf(v.speed)) ?? base };
+}
+
+// What a chosen feature option gives that cc writes on the character, read from its rules text (the data has no
+// fields for it): "proficiency with Martial weapons" and "training with Heavy armor" (Protector, Warden), "one extra
+// cantrip from the Cleric spell list" (Thaumaturge, Magician). Other benefits stay in the feature's text.
+// → { armor: ['heavy'], weapons: ['martial'], cantrips: 1 }
+const COUNT_WORDS = { one: 1, two: 2, three: 3, an: 1, a: 1 };
+export function featureOptionEffects(text) {
+  const t = String(text || '').toLowerCase();
+  const out = { armor: [], weapons: [], cantrips: 0 };
+  for (const m of t.matchAll(/(?:proficiency|training) with ((?:(?:simple|martial|light|medium|heavy)(?: weapons| armor)?(?:,? and |, | or )?)+)/g)) {
+    const words = m[1];
+    for (const w of ['simple', 'martial']) if (new RegExp(`\\b${w}\\b(?=[^.]*weapons)`).test(words) && words.includes('weapon')) out.weapons.push(w);
+    for (const a of ['light', 'medium', 'heavy']) if (new RegExp(`\\b${a}\\b`).test(words) && words.includes('armor')) out.armor.push(a);
+  }
+  const c = t.match(/know (one|two|three|an?) extra cantrips?/);
+  if (c) out.cantrips = COUNT_WORDS[c[1]] || 1;
+  out.armor = [...new Set(out.armor)];
+  out.weapons = [...new Set(out.weapons)];
+  return out;
 }
 
 // Feat choices a class gives at a class level besides the ASI and the Epic Boon (2024: the Fighting Style feat,

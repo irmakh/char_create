@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-11-21 16:02
+// Written by Irmak Hakman — 2026-12-11 11:51
 // Character screen: the whole character, now or as a backup saved it, in tabs (Character Creator's copy, the
 // char-sheet sheet, Backups with backup files, and the pictures shown from char-sheet). Send to char-sheet is the
 // changes panel's button and the button at the end of the sticky tab bar; both open the same confirmation window.
@@ -245,6 +245,65 @@
       el('figcaption', { class: 'cc-small' }, p.name, p.isPortrait ? el('span', { class: 'cc-chip ok', style: 'margin-left:6px' }, 'portrait') : null))))];
   }
 
+  // Missing class features: the lines, each choice still to make (Divine Order: Protector or Thaumaturge…) with the
+  // extra cantrips an option gives, and the button that adds them after the confirmation window.
+  const mf = { choices: {}, cantrips: {} };
+  function missingPanel(v, name, user) {
+    const box = el('div', { class: 'cc-bar', style: 'display:grid;gap:var(--s2);margin-top:var(--s2)' });
+    const chips = (list, chosen, max, label, onToggle) => el('div', { class: 'wz-chips', role: 'group', 'aria-label': label }, list.map((x) => el('button', {
+      type: 'button', 'aria-pressed': String(chosen.includes(x)),
+      onclick: () => { const i = chosen.indexOf(x); if (i >= 0) chosen.splice(i, 1); else if (max === 1) chosen.splice(0, chosen.length, x); else if (chosen.length < max) chosen.push(x); onToggle(); },
+    }, x)));
+    const draw = () => {
+      const lines = v.missingFeatures || [];
+      const parts = [el('strong', null, 'Missing class features'),
+        el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, 'This character was built before Character Creator wrote these features. Add them here; Send then puts them on the sheet.')];
+      if (lines.length) parts.push(el('p', { class: 'cc-small', style: 'margin:0' }, lines.join(' · ')));
+      for (const c of v.missingChoices || []) {
+        mf.choices[c.id] = mf.choices[c.id] || [];
+        const picked = mf.choices[c.id];
+        parts.push(el('div', { class: 'cc-field' }, el('span', null, `${c.className} ${c.level}: ${c.label} (choose ${c.count})`),
+          chips(c.options.map((o) => o.name), picked, c.count, c.label, draw)));
+        for (const o of c.options.filter((x) => picked.includes(x.name))) {
+          parts.push(el('p', { class: 'cc-small cc-muted', style: 'margin:0' }, `${o.name}: ${o.text}`));
+          const n = (o.effects && o.effects.cantrips) || 0;
+          if (n && c.cantripList) {
+            mf.cantrips[c.id] = mf.cantrips[c.id] || [];
+            const names = mf.cantrips[c.id].map((s) => s.name);
+            parts.push(el('div', { class: 'cc-field' }, el('span', null, `${o.name}: choose ${n} extra ${c.className} cantrip${n > 1 ? 's' : ''}`),
+              chips(c.cantripList.map((s) => s.name), names, n, 'Extra cantrip', () => { mf.cantrips[c.id] = names.map((nm) => c.cantripList.find((s) => s.name === nm)); draw(); })));
+          }
+        }
+      }
+      parts.push(el('div', { class: 'cc-actions' }, el('button', { type: 'button', class: 'lt-btn', onclick: (e) => window.CC.busy(e.currentTarget, () => addFeatures(name, user)) }, 'Add missing features')));
+      box.replaceChildren(...parts);
+    };
+    draw();
+    return box;
+  }
+
+  // Add the missing class features to cc's copy, after the confirmation window (the server's preview lists them).
+  async function addFeatures(name, user) {
+    const url = `/api/characters/${encodeURIComponent(id)}/features`;
+    const body = { choices: mf.choices, cantrips: mf.cantrips };
+    try {
+      const pre = await window.CC.api('POST', url, { ...body, preview: true });
+      if (!pre.changes.length) { window.CC.toast('No features are missing.'); await load(user); return; }
+      const ok = await window.CC.confirmChanges({
+        title: `Add missing features to ${name}?`,
+        intro: `These class features come with ${name}’s levels but were never written on the character.`,
+        sections: [{ heading: 'In Character Creator', rows: pre.changes },
+          { heading: 'char-sheet', note: 'Not changed now: Send writes them below the sheet’s features.' }],
+        confirmText: 'Add features',
+      });
+      if (!ok) return;
+      await window.CC.api('POST', url, body);
+      mf.choices = {}; mf.cantrips = {};
+      window.CC.toast('Features added. Not sent to char-sheet yet.');
+      await load(user);
+    } catch (err) { showMsg($('msg'), err.message, 'err'); }
+  }
+
   function render(v, versions, user) {
     const name = v.name || (v.character && v.character.name) || (v.sheet && v.sheet.name) || 'Unnamed';
     document.title = `${name} · Character Creator`;
@@ -292,6 +351,8 @@
             await load(user);
           } catch (err) { showMsg($('msg'), err.message, 'err'); }
         }) }, `Undo level up (back to ${v.undo.toLevel})`)) : null,
+      // Class features (and feature choices) the character has by its levels but cc's copy lacks (built before 0.7.1).
+      !versionId && ((v.missingFeatures || []).length || (v.missingChoices || []).length) ? missingPanel(v, name, user) : null,
       versionId ? el('p', { class: 'cc-msg', style: 'margin:0' }, 'You are looking at a backup, not the character as it is now. Nothing changes unless you press Restore this backup.') : null,
       versionId ? el('div', { class: 'cc-actions cv-head-actions' },
         el('a', { class: 'lt-btn', href: `/character?id=${q}` }, 'Back to now'),
