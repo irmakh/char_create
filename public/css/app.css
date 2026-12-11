@@ -1,4 +1,4 @@
-/* Written by Irmak Hakman — 2026-12-11 21:23 */
+/* Written by Irmak Hakman — 2026-12-11 21:50 */
 /* app.css - Character Creator's own components (redesign A, "Lamplit"), built on the tokens in tokens.css so every
    template in templates.css recolours them. Load order: tokens.css, fonts.css, base.css, templates.css, app.css.
 
@@ -128,7 +128,9 @@ html.lamplit .lt-btn-primary:disabled{background:var(--slate-hi); border-color:v
 :where(html.lamplit) input[type=checkbox], :where(html.lamplit) input[type=radio]{width:18px; height:18px; accent-color:var(--arc); flex:none}
 /* The customizable select where the browser has it. */
 @supports (appearance:base-select){
-  :where(html.lamplit) select{appearance:base-select}
+  /* A base-select is laid out like a button: centre the chosen text, arrow at the end. */
+  :where(html.lamplit) select{appearance:base-select; display:flex; align-items:center; gap:8px; padding-block:0}
+  :where(html.lamplit) select::picker-icon{margin-left:auto}
   :where(html.lamplit) select::picker(select){appearance:base-select; background:var(--slate); color:var(--bone); border:1px solid var(--rule-hi); border-radius:var(--r-md); box-shadow:var(--cast); padding:4px}
   :where(html.lamplit) select option{padding:8px 10px; border-radius:var(--r-sm)}
   :where(html.lamplit) select option:checked{background:var(--arc-fill)}
@@ -538,9 +540,12 @@ html.lamplit .bk-pick[aria-checked="true"]{border:2px solid var(--arc); backgrou
 .bk-pick[aria-checked="true"] .cc-box{background:var(--arc); border-color:var(--arc)}
 .bk-pick[aria-checked="true"] .cc-box::after{content:""; width:8px; height:4px; border:2px solid var(--ink); border-top:0; border-right:0; transform:rotate(-45deg) translate(1px,-1px)}
 .bk-pick .cc-box{width:16px; height:16px; border-radius:4px; border:1.5px solid var(--ash); display:grid; place-items:center; flex:none}
-.bk-picks{display:flex; flex-direction:column; gap:8px; max-height:min(52vh, 520px); overflow-y:auto}
+.bk-picks{display:flex; flex-direction:column; gap:8px; max-height:min(52vh, 520px); overflow-y:auto; overscroll-behavior:contain}
+.bk-picks > .bk-pick{flex:none; height:auto; min-height:0}
+.bk-pick > span{min-width:0; overflow-wrap:anywhere}
 .cc-sr{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
 .bk-table td{vertical-align:middle}
+.bk-unit{display:none}
 .ad-table td{vertical-align:middle}
 .ad-table td:not(:first-child){white-space:nowrap}
 .ad-table td:last-child{text-align:right}
@@ -677,11 +682,23 @@ details[open]::details-content{height:auto}
   .cc-tiles, .wz-abil{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media (max-width:760px){
-  .bk-table th:nth-child(3), .bk-table td:nth-child(3), .bk-table th:nth-child(4), .bk-table td:nth-child(4){display:none}
-  .bk-table td:first-child{min-width:0}
-  .ad-table th:nth-child(4), .ad-table td:nth-child(4){display:none}
-  .ad-table .cc-actions{flex-direction:column; align-items:stretch}
-  .bk-table .cc-actions{flex-direction:column; align-items:stretch}
+  /* Books and Campaign logins: each row is a small card (name, details, then the buttons on their own line). */
+  .bk-table, .ad-table, .bk-table tbody, .ad-table tbody{display:block}
+  .bk-table thead, .ad-table thead{display:none}
+  .bk-table tr, .ad-table tr{display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; padding:14px; border-bottom:1px solid var(--rule)}
+  .bk-table tbody tr:last-child, .ad-table tbody tr:last-child{border-bottom:0}
+  .bk-table td, .ad-table td{display:block; padding:0; border:0 !important; white-space:normal !important; font-size:var(--t-sm)}
+  .bk-table td:first-child, .ad-table td:first-child{flex:1 1 100%; min-width:0}
+  .bk-unit{display:inline !important}
+  .bk-table td:nth-child(3), .bk-table td:nth-child(4), .ad-table td:nth-child(4){display:none}
+  .ad-table td:nth-child(3)::after{content:" signed in"}
+  .bk-table td:last-child, .ad-table td:last-child{flex:1 1 100%; text-align:left}
+  .bk-table .cc-actions, .ad-table .cc-actions{flex-wrap:wrap !important; justify-content:flex-start !important}
+  .bk-table .cc-actions > *, .ad-table .cc-actions > *{flex:1 1 0}
+  .lu-why-text{display:none}
+  .lu .cc-bottombar{flex-wrap:nowrap}
+  .lu .cc-bottombar .cc-sum{min-width:0}
+  .lu .cc-bottombar .lt-btn{flex:none}
   html.cc-app:not(.cc-flow) body{display:block; padding-bottom:calc(72px*var(--fs,1) + env(safe-area-inset-bottom, 0px))}
   .cc-side{display:none}
   .cc-tabbar{display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); position:fixed; z-index:30; left:0; right:0; bottom:0;

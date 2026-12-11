@@ -2,6 +2,13 @@
 
 All releases, newest first. Each entry is dated and numbered by `version` in `args/app.yaml`.
 
+## 0.9.1 (2026-12-11)
+
+- Phones: in Books, the list of books to import no longer draws entries on top of each other.
+- Phones: the Books and Campaign logins tables show each row as a small card, so the buttons are no longer cut off.
+- Drop-down lists show their text centred instead of at the top of the box.
+- Phones: the level up bottom bar stays on one line and only says how many choices are left; the choices-left button at the top still jumps to the first one.
+
 ## 0.9.0 (2026-12-11)
 
 - **New look (design A, "Lamplit") on every screen except the print sheet.** Deep ink background, amber for choices and actions, a left sidebar on computers (Characters, and for the DM Books, Homemade, Campaign settings, plus Campaign logins for the admin) with the account menu at the bottom, and a bottom tab bar on phones. Theme and size are in the account menu. All 21 themes and 6 sizes still work.

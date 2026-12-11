@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-12-11 21:23
+// Written by Irmak Hakman — 2026-12-11 21:50
 // Level up page: which class gains the level, hit points by the campaign rule, subclass, Ability Score Improvement
 // or a feat (book or homemade), and new spells. The server checks and applies it.
 // Layout: what comes automatically as tiles, each choice as a panel marked done / needs, a before → after aside
@@ -455,7 +455,7 @@
         drawAside([]);
         const n = showLeft(errors);
         left.replaceChildren(el('button', { type: 'button', class: 'cc-link', onclick: () => $('issues-btn').click() },
-          `${n} choice${n === 1 ? '' : 's'} left: ${errors[0]}`));
+          `${n} choice${n === 1 ? '' : 's'} left`, el('span', { class: 'lu-why-text' }, `: ${errors[0]}`)));
         btn.disabled = true;
       }
     }, 250);

@@ -1,4 +1,4 @@
-// Written by Irmak Hakman — 2026-12-11 18:30
+// Written by Irmak Hakman — 2026-12-11 21:55
 // Books: what is imported (every DM sees it), and, for the admin only, the 2024 books 5etools has now and import / remove.
 // Layout: the imported books as a table with coloured spines; the admin's aside checks 5etools, picks books and imports
 // them one by one (after the confirmation window) with a progress card.
@@ -26,7 +26,7 @@
         el('td', null, el('div', { class: 'bk-name' }, spine(b),
           el('span', null, el('strong', null, b.name), el('small', null, b.code),
             b.types && b.types.length ? el('span', { class: 'bk-types', title: b.types.map((t) => TYPE_LABEL[t] || t).join(', ') }, b.types.map((t) => TYPE_LABEL[t] || t).join(' · ')) : null))),
-        el('td', null, String(b.entityCount)),
+        el('td', null, String(b.entityCount), el('span', { class: 'bk-unit' }, b.entityCount === 1 ? ' entry' : ' entries')),
         el('td', null, b.published || '?'),
         el('td', null, (b.importedAt || '').slice(0, 10)),
         el('td', null, isAdmin ? el('div', { class: 'cc-actions', style: 'justify-content:flex-end;flex-wrap:nowrap' },
